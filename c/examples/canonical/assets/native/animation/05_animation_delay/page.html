@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Animation Delay &amp; Direction</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：animation-delay / animation-direction，写在页面里（共享样式只管外壳）。 */
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.stage-head .kx-card-title { margin: 0; }
+
+.stage-card { display: flex; flex-direction: column; }
+.stage-note { margin: auto 0 0 0; padding-top: var(--kx-space-4); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.lane { margin-bottom: var(--kx-space-3); }
+.lane:last-child { margin-bottom: 0; }
+.lane-label { display: flex; flex-direction: row; justify-content: space-between; margin-bottom: 6px; font-size: var(--kx-text-sm); }
+.lane-name { font-weight: 600; color: var(--kx-text); }
+.track { position: relative; height: 30px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 15px; }
+/* 圆点沿轨道从左走到右：left 从 0% 走到 100%，同时 translateX 从 0 走到 -100%（百分比按圆点自己的宽度），终点正好贴着轨道右边。 */
+.rail { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.dot { position: absolute; top: 1px; left: 0%; width: 26px; height: 26px; border-radius: 13px; }
+.dot-1 { background: var(--kx-demo-1); }
+.dot-2 { background: var(--kx-demo-2); }
+.dot-3 { background: var(--kx-demo-3); }
+.dot-4 { background: var(--kx-demo-4); }
+
+@keyframes slide-a { from { left: 0%; transform: translateX(0); } to { left: 100%; transform: translateX(-100%); } }
+@keyframes slide-b { from { left: 0%; transform: translateX(0); } to { left: 100%; transform: translateX(-100%); } }
+
+#stage .dot {
+    animation-duration: 1.4s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: 2;
+    animation-fill-mode: both;
+    animation-direction: normal;
+}
+/* 重播 = 在两个内容相同、名字不同的 @keyframes 之间来回换：换名字会让动画从头开始。 */
+#stage.run-a .dot { animation-name: slide-a; }
+#stage.run-b .dot { animation-name: slide-b; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Animation Delay &amp; Direction</h1>
+    <p class="kx-subtitle">animation-delay holds each lane back before it starts; animation-direction decides which way every pass runs.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Stage</h2>
+      <span id="plays" class="kx-tag kx-tag-accent">Plays: 1</span>
+    </div>
+    <div id="stage" class="run-a">
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name">Lane 1</span><span id="lane1" class="kx-mono kx-muted">delay 0 ms</span></div>
+        <div id="track1" class="track"><div class="rail"><div id="dot1" class="dot dot-1" style="animation-delay: 0ms"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name">Lane 2</span><span id="lane2" class="kx-mono kx-muted">delay 400 ms</span></div>
+        <div id="track2" class="track"><div class="rail"><div id="dot2" class="dot dot-2" style="animation-delay: 400ms"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name">Lane 3</span><span id="lane3" class="kx-mono kx-muted">delay 800 ms</span></div>
+        <div id="track3" class="track"><div class="rail"><div id="dot3" class="dot dot-3" style="animation-delay: 800ms"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name">Lane 4</span><span id="lane4" class="kx-mono kx-muted">delay 1200 ms</span></div>
+        <div id="track4" class="track"><div class="rail"><div id="dot4" class="dot dot-4" style="animation-delay: 1200ms"></div></div></div>
+      </div>
+    </div>
+    <p class="stage-note">Lane N waits (N − 1) × the delay step before its first pass. Every pass lasts 1.4 s and each lane runs two of them.</p>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="direction">animation-direction</label>
+          <select id="direction" class="kx-select">
+            <option value="normal">normal</option>
+            <option value="reverse">reverse</option>
+            <option value="alternate">alternate</option>
+            <option value="alternate-reverse">alternate-reverse</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="step">Delay step: <span id="stepValue" class="kx-mono">400 ms</span></label>
+          <input id="step" class="kx-range" type="range" min="0" max="800" step="100" value="400">
+        </div>
+        <button id="replayBtn" class="kx-btn kx-btn-primary" type="button">Replay</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lighting</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 三盏灯照三个材质不同的球：方向光（太阳）、两盏点光。每盏灯的颜色 / 强度 / 方向或位置都能在运行中改——宿主调扩展的 setLightProperties 原地更新，
+   不是删了重建。每一行灯下面的读数是向扩展读回的真实状态（getLightInfo：种类、强度、方向 / 位置），不是宿主记的账；
+   材质一行读的是中间那只金属球的 getMaterialProperties，Roughness 滑块改的就是它。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 48px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 64px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.group-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.read { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); overflow-wrap: anywhere; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lighting</h1>
+    <p class="kx-subtitle">One directional light and two point lights over three materials; every light is updated in place.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="lights" class="kx-stat-value">—</span><span class="kx-stat-label">Lights</span></div>
+      <div class="kx-stat"><span id="renderables" class="kx-stat-value">—</span><span class="kx-stat-label">Renderables</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Matte</dt><dd id="matMatte">—</dd>
+      <dt>Metal</dt><dd id="matMetal">—</dd>
+      <dt>Rough</dt><dd id="matRough">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Lights">
+      <div class="group-head"><h2 class="card-title">Sun (directional)</h2><label class="kx-check"><input id="sunOn" type="checkbox" checked> On</label></div>
+      <div class="line"><span class="lab">Intensity</span><input id="sunInt" class="kx-range" type="range" min="0" max="200" step="25" value="75"><span id="sunIntVal" class="val">75k</span></div>
+      <div class="line"><span class="lab">Azimuth</span><input id="sunAz" class="kx-range" type="range" min="0" max="315" step="45" value="45"><span id="sunAzVal" class="val">45°</span></div>
+      <p id="sunRead" class="read">—</p>
+      <div class="group-head"><h2 class="card-title">Point A (blue)</h2><label class="kx-check"><input id="aOn" type="checkbox" checked> On</label></div>
+      <div class="line"><span class="lab">Intensity</span><input id="aInt" class="kx-range" type="range" min="0" max="100" step="10" value="40"><span id="aIntVal" class="val">40k</span></div>
+      <p id="aRead" class="read">—</p>
+      <div class="group-head"><h2 class="card-title">Point B (orange)</h2><label class="kx-check"><input id="bOn" type="checkbox" checked> On</label></div>
+      <div class="line"><span class="lab">Intensity</span><input id="bInt" class="kx-range" type="range" min="0" max="100" step="10" value="30"><span id="bIntVal" class="val">30k</span></div>
+      <p id="bRead" class="read">—</p>
+      <div class="line"><span class="lab">Roughness</span><input id="rough" class="kx-range" type="range" min="5" max="100" step="5" value="20"><span id="roughVal" class="val">0.20</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

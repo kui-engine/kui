@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Always On Top</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 置顶窗口：一个小小的专注计时器——放在别的程序上面才有意义。标题栏上的 Pin 按钮在运行时切换 Window::setAlwaysOnTop：
+   钉住时窗口始终在所有普通窗口之上（点别的窗口它也不会被盖住），取消钉住就和普通窗口一样。窗口是无边框的，整条标题栏是拖拽区，按钮是 no-drag。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: 0; }
+.titlebar { -kui-app-region: drag; -webkit-app-region: drag; flex: none; height: 40px; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 0 var(--kx-space-3) 0 var(--kx-space-4); background: var(--kx-surface); border-bottom: 1px solid var(--kx-border); }
+.titlebar .name { flex: 1 1 0; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.win-btn { -kui-app-region: no-drag; -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--kx-radius-sm); background: transparent; color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-xs); font-weight: 600; cursor: pointer; }
+.win-btn.wide { width: auto; padding: 0 var(--kx-space-3); }
+.win-btn:hover { background: var(--kx-raised); color: var(--kx-text); }
+.win-btn.pinned { border-color: var(--kx-accent); background: var(--kx-accent-soft); color: var(--kx-accent); }
+.win-btn.close:hover { background: var(--kx-danger); color: var(--kx-accent-text); }
+.ico { position: relative; display: block; width: 10px; height: 10px; }
+.ico::before, .ico::after { content: ""; position: absolute; background: currentColor; }
+.ico-close::before, .ico-close::after { left: -1px; top: 5px; width: 12px; height: 1px; }
+.ico-close::before { transform: rotate(45deg); }
+.ico-close::after { transform: rotate(-45deg); }
+
+.content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kx-space-4); padding: var(--kx-space-4) var(--kx-space-5); }
+.timer { width: 100%; max-width: 420px; text-align: center; }
+.clock { margin: 0; font-family: var(--kx-font-mono); font-size: 64px; font-weight: 700; line-height: 1.1; color: var(--kx-text); }
+.clock.done { color: var(--kx-success); }
+.timer-state { margin: var(--kx-space-1) 0 var(--kx-space-4) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.presets { display: flex; flex-direction: row; justify-content: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.presets .kx-btn { padding: var(--kx-space-1) var(--kx-space-4); }
+.presets .kx-btn.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.controls { display: flex; flex-direction: row; justify-content: center; gap: var(--kx-space-3); }
+.controls .kx-btn { min-width: 96px; }
+.pin-card { width: 100%; max-width: 420px; padding: var(--kx-space-3) var(--kx-space-4); }
+.pin-row { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); }
+.pin-row .fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.pin-row .fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.pin-note { margin: var(--kx-space-2) 0 0 0; min-height: 36px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<div class="titlebar">
+  <span class="name">KUI — Always On Top</span>
+  <button id="pinBtn" class="win-btn wide pinned" type="button" title="Keep this window above all others" aria-pressed="true">Pinned</button>
+  <button id="themeBtn" class="win-btn wide" type="button" title="Switch theme">Light theme</button>
+  <button id="btn-close" class="win-btn close" type="button" title="Close" aria-label="Close"><span class="ico ico-close"></span></button>
+</div>
+<div class="content">
+  <section class="timer" aria-label="Focus timer">
+    <p id="clock" class="clock">25:00</p>
+    <p id="timerState" class="timer-state">Ready</p>
+    <div class="presets">
+      <button id="preset10s" class="kx-btn kx-btn-sm" type="button">10 s</button>
+      <button id="preset5m" class="kx-btn kx-btn-sm" type="button">5 min</button>
+      <button id="preset25m" class="kx-btn kx-btn-sm on" type="button">25 min</button>
+    </div>
+    <div class="controls">
+      <button id="startBtn" class="kx-btn kx-btn-primary" type="button">Start</button>
+      <button id="resetBtn" class="kx-btn" type="button">Reset</button>
+    </div>
+  </section>
+  <section class="pin-card kx-card" aria-label="Always on top">
+    <div class="pin-row"><span class="fact-key">Always on top</span><span id="pinFact" class="fact-val">On</span></div>
+    <p id="pinNote" class="pin-note">Pinned: this window stays above every other window, even while you work in them.</p>
+  </section>
+</div>
+</body>
+</html>

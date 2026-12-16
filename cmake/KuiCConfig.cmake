@@ -10,7 +10,7 @@
 # KuiC::C / KuiC::ExtensionAPI / KuiC::MediaAPI always exist, KuiC::Cpp only where
 # the package actually ships cpp_wrapper/ (the Wrapper archive).
 
-set(KuiC_VERSION "3.61.8")
+set(KuiC_VERSION "3.62.0")
 if(WIN32)
     set(KuiC_FULL_PROFILE "Windows-x64-Full")
 elseif(APPLE)

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Network Panel</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 网络面板：DevTools 的 Network.getResources 列出这个页面此刻有哪些资源——内联的样式表（style 元素）、脚本源、图片（附带加载状态：loading / loaded / error 与图片的自然尺寸）。
+   左边往页面里加东西（图片：本地的、丢失的文件、连不上的网址；样式表），宿主每 300ms 把这份清单读回来画在右边——图片是异步加载的，状态会从 loading 变成 loaded 或 error。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 540px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.left { flex: none; width: 270px; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.right { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin: 0; font-size: var(--kx-text-md); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.grid2 .kx-btn { width: 100%; padding-left: var(--kx-space-2); padding-right: var(--kx-space-2); }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+#sandbox { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 6px; min-height: 44px; max-height: 96px; padding: 6px; overflow: hidden; background: var(--kx-inset); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+#sandbox img { width: 24px; height: 16px; }
+#sandbox style { display: none; }
+
+/* 资源表 */
+.summary { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-text); }
+.table { flex: 1 1 0; min-height: 60px; overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.head, .res { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 5px var(--kx-space-3); font-size: var(--kx-text-xs); }
+.head { color: var(--kx-muted); font-weight: 600; border-bottom: 1px solid var(--kx-border-strong); position: sticky; top: 0; background: var(--kx-inset); }
+.res { border-bottom: 1px solid var(--kx-border); }
+.c-name { flex: 1 1 0; min-width: 0; font-family: var(--kx-font-mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.c-type { flex: none; width: 74px; }
+.c-status { flex: none; width: 66px; }
+.c-size { flex: none; width: 66px; text-align: right; font-family: var(--kx-font-mono); color: var(--kx-muted); }
+.res .c-type { color: var(--kx-muted); }
+.res.s-error { background: var(--kx-danger-soft); }
+.res.s-loading { background: var(--kx-warning-soft); }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">Network Panel</h1>
+    <p class="lead">Everything the page has loaded, as the engine reports it: the same list the DevTools Network panel shows.</p>
+  </div>
+  <div class="top-actions">
+    <span id="devState" class="kx-tag kx-tag-warning">DevTools starting…</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="cols">
+  <section class="left kx-card" aria-label="Add resources">
+    <h2 class="kx-card-title">Add to the page</h2>
+    <div class="kx-field">
+      <label class="kx-label" for="srcKind">Picture from</label>
+      <select id="srcKind" class="kx-select"><option value="local" selected>Embedded (works)</option><option value="missing">A missing file</option><option value="remote">An unreachable URL</option></select>
+    </div>
+    <div class="grid2">
+      <button id="addImage" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Add picture</button>
+      <button id="addSheet" class="kx-btn kx-btn-sm" type="button">Add stylesheet</button>
+      <button id="removeLast" class="kx-btn kx-btn-sm" type="button">Remove last</button>
+      <button id="removeAll" class="kx-btn kx-btn-sm" type="button">Remove all</button>
+    </div>
+    <div id="sandbox" aria-label="Added resources"></div>
+    <p class="hint">Only inline style elements, script sources and pictures are listed; the page's own linked stylesheet is not. Press F12 to open the DevTools in your browser.</p>
+  </section>
+  <section class="right kx-card" aria-label="Resources">
+    <p id="summary" class="summary">0 resources</p>
+    <div class="table" role="table" aria-label="Resource list">
+      <div class="head"><span class="c-name">Name</span><span class="c-type">Type</span><span class="c-status">Status</span><span class="c-size">Size</span></div>
+      <div id="rows"></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

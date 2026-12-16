@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Media Controls</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 媒体元素自带的控制条：<video controls src="clip.mp4"> 画出播放 / 暂停、进度条、时间、音量；本页不自己做控件，而是让你看它们——
+   左边是带控制条的视频（控制条的按钮、进度条和音量都能点），右边的选项设置元素的 controls / loop / muted（勾选框与元素状态双向同步：在控制条上点静音图标，Muted 也跟着变），
+   下面的事件记录列出元素派发的事件（loadedmetadata、play、pause、ended、volumechange、error…，timeupdate 只计数），按钮可以把 src 换成一个不存在的文件看 error 事件与错误码，再换回来。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.viewer { flex: none; width: 432px; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+#media { display: block; width: 400px; height: 225px; background: #000; border-radius: var(--kx-radius-sm); }
+.summary { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.options { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0 0 var(--kx-space-1) 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.btns { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); margin-top: var(--kx-space-1); }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.logcard { flex: 1 1 0; min-height: 0; margin-top: var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.loghead { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); }
+.loghead .card-title { margin: 0; }
+.counts { margin-left: auto; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.logcard .kx-log { flex: 1 1 0; min-height: 0; height: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Media Controls</h1>
+    <p class="kx-subtitle">The built-in control bar of a &lt;video controls&gt; element, and the events it fires.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="viewer kx-card" aria-label="Video">
+    <video id="media" src="clip.mp4" controls preload="auto"></video>
+    <p id="summary" class="summary">Checking the media backend…</p>
+  </section>
+  <section class="options kx-card" aria-label="Options">
+    <h2 class="card-title">Element options</h2>
+    <label class="kx-check"><input id="optControls" type="checkbox" checked> Control bar (controls)</label>
+    <label class="kx-check"><input id="optLoop" type="checkbox"> Loop</label>
+    <label class="kx-check"><input id="optMuted" type="checkbox"> Muted</label>
+    <div class="btns">
+      <button id="breakBtn" class="kx-btn kx-btn-sm" type="button">Break source</button>
+      <button id="restoreBtn" class="kx-btn kx-btn-sm" type="button">Restore source</button>
+      <button id="reloadBtn" class="kx-btn kx-btn-sm" type="button">Reload</button>
+    </div>
+    <p class="hint">Click the bar: play / pause, the progress track, the speaker icon, the volume track.</p>
+  </section>
+</div>
+<section class="logcard kx-card" aria-label="Events">
+  <div class="loghead">
+    <h2 class="card-title">Events</h2>
+    <span id="counts" class="counts">timeupdate × 0</span>
+    <button id="clearBtn" class="kx-btn kx-btn-sm" type="button">Clear</button>
+  </div>
+  <div id="log" class="kx-log" role="log" aria-live="polite"></div>
+</section>
+</body>
+</html>

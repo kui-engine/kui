@@ -233,6 +233,52 @@ KuiStatus kui_document_get_default_context_menu_enabled(KuiDocument* d, int* out
     KUI_C_END
 }
 
+// --- DevTools inspector mode ("Inspect Element") ----------------------------------------
+// 开关与回调都是文档事件派发器自己的状态（与默认右键菜单同一处），随 kui_document_load_html 保留、随文档销毁。
+// 回调在主线程、点「Inspect Element」菜单项时调用；element 是借用的句柄（只在回调期间有效，宿主要留就 retain）。
+KuiStatus kui_document_set_inspector_enabled(KuiDocument* d, int enabled) {
+    KUI_C_BEGIN
+    if (!d) return KUI_ERR_INVALID_ARG;
+    auto* dispatcher = doc(d)->eventDispatcher();
+    if (!dispatcher) return KUI_ERR_NOT_FOUND;
+    dispatcher->setInspectorEnabled(enabled != 0);
+    return KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_document_get_inspector_enabled(KuiDocument* d, int* out_enabled) {
+    KUI_C_BEGIN
+    if (!d || !out_enabled) return KUI_ERR_INVALID_ARG;
+    auto* dispatcher = doc(d)->eventDispatcher();
+    if (!dispatcher) return KUI_ERR_NOT_FOUND;
+    *out_enabled = dispatcher->isInspectorEnabled() ? 1 : 0;
+    return KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_document_set_inspect_callback(KuiDocument* d, KuiInspectFn fn, void* user_data,
+                                            KuiTaskFn release_fn) {
+    KUI_C_BEGIN
+    if (!d) return KUI_ERR_INVALID_ARG;
+    auto* dispatcher = doc(d)->eventDispatcher();
+    if (!dispatcher) return KUI_ERR_NOT_FOUND;
+    if (!fn) {
+        dispatcher->setInspectCallback(nullptr);   // 旧的 user_data 由持有它的 lambda 析构时 release
+        return KUI_OK;
+    }
+    // user_data 的所有权遵守 release_fn 规则（见 kui_c.h 第 11 节）：最后一个持有者放手时 release 一次——
+    // 回调被替换 / 清除且没有菜单项还拿着它，或文档销毁（分发器随文档销毁）。
+    kui_c::ArmOnSuccess guard(std::make_shared<kui_c::UserData>(user_data, release_fn));
+    auto holder = guard.holder;
+    // 分发器在菜单项里持有右键的元素（RefPtr），回调拿到的句柄在调用期间一定有效。
+    dispatcher->setInspectCallback([fn, holder](kui::Element* element, kui::f32 x, kui::f32 y) {
+        fn(toHandle<KuiElement>(element), x, y, holder->data);
+    });
+    guard.commit();
+    return KUI_OK;
+    KUI_C_END
+}
+
 // --- Form control state -------------------------------------------------------
 // 与 Lua 的 element.value / checked / selectedIndex 同一套按元素类型的分派，读写的是控件当前状态
 // （用户键入 / 选择的），不是内容属性。写入不派发 input / change 事件（与给 DOM 属性赋值一致）。
@@ -282,7 +328,8 @@ KuiStatus kui_element_set_value(KuiElement* el, const char* value, size_t value_
     kui::Element* e = elem(el);
     const std::string text = str(value, value_len);
     if (auto* input = dynamic_cast<kui::HTMLInputElement*>(e)) { input->setValue(text); return KUI_OK; }
-    if (auto* select = dynamic_cast<kui::HTMLSelectElement*>(e)) { select->setValue(text); return KUI_OK; }
+    // kui_c.h：赋值不派发 input / change，<select> 也一样（与 set_selected_index、Lua 的 .value = 同一语义）。
+    if (auto* select = dynamic_cast<kui::HTMLSelectElement*>(e)) { select->setValueSilently(text); return KUI_OK; }
     if (auto* area = dynamic_cast<kui::HTMLTextAreaElement*>(e)) { area->setValue(text); return KUI_OK; }
     if (auto* output = dynamic_cast<kui::HTMLOutputElement*>(e)) { output->setValue(text); return KUI_OK; }
     double number = 0;

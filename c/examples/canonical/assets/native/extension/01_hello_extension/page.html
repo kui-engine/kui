@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Hello Extension</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个扩展（kui_ext_hello.dll）注册了 <kui-hello> 标签：宿主在加载页面之前把它装进文档，页面里写 <kui-hello> 就得到扩展画的东西。
+   这里把「扩展」的三条通路各看一遍：装载（状态、版本、装了几个）、画（横幅是扩展的 onPaint 经 DisplayList 画出的）、方法（Greet 调扩展里的 greet(name)）；
+   右下的计数是活的：Frames 是扩展自己数的 tick（getFrameCount 方法），Ticks / Paints 是宿主替它量的回调次数（ExtensionManager::getPerfStats）。
+   扩展的 onNeedsTick 只在前 300 帧要 tick——之后页面可以睡眠，计数不再涨，Reset counters 重新计。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.facts { display: grid; grid-template-columns: 112px 1fr; gap: var(--kx-space-2) var(--kx-space-3); margin: 0; align-items: center; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-size: var(--kx-text-sm); color: var(--kx-text); }
+.facts .mono { font-family: var(--kx-font-mono); }
+.row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.row .kx-input { flex: 1 1 0; min-width: 0; }
+.greeting { margin: 0; min-height: 20px; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.grow { flex: 1 1 0; min-height: 0; }
+.grow .kx-log { flex: 1 1 0; min-height: 0; height: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Hello Extension</h1>
+    <p class="kx-subtitle">Loads kui_ext_hello and renders through its C ABI paint callback.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="col">
+    <section class="panel kx-card" aria-label="Extension">
+      <h2 class="card-title">Extension</h2>
+      <dl class="facts">
+        <dt>Status</dt><dd><span id="status" class="kx-tag">Checking…</span></dd>
+        <dt>Plugin</dt><dd id="plugin" class="mono">—</dd>
+        <dt>Element</dt><dd id="element" class="mono">—</dd>
+        <dt>Extensions</dt><dd id="loadedCount" class="mono">—</dd>
+      </dl>
+      <p id="note" class="hint">The host loads the plugin before the page, so the parser already knows the tag.</p>
+    </section>
+    <section class="panel kx-card" aria-label="Live counters">
+      <h2 class="card-title">Live counters</h2>
+      <div class="stats">
+        <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+        <div class="kx-stat"><span id="ticks" class="kx-stat-value">—</span><span class="kx-stat-label">Ticks</span></div>
+        <div class="kx-stat"><span id="paints" class="kx-stat-value">—</span><span class="kx-stat-label">Paints</span></div>
+      </div>
+      <div class="row"><button id="reset" class="kx-btn" type="button">Reset counters</button></div>
+      <p class="hint">Frames: the plugin's own tick count. Ticks / Paints: callbacks the host measured. After about 300 frames the plugin stops asking for ticks.</p>
+    </section>
+  </div>
+  <div class="col">
+    <section class="panel kx-card" aria-label="Banner">
+      <h2 class="card-title">Banner painted by the extension</h2>
+      <kui-hello id="hello" name="KUI"></kui-hello>
+      <div class="row">
+        <input id="name" class="kx-input" type="text" value="KUI" spellcheck="false" aria-label="Name">
+        <button id="greet" class="kx-btn kx-btn-primary" type="button">Greet</button>
+      </div>
+      <p id="greeting" class="greeting">Press Greet to call greet(name) in the extension.</p>
+      <p class="hint">Greet sends the typed name across the C ABI and puts the plugin's answer here; the banner repaints with the name.</p>
+    </section>
+    <section class="panel kx-card grow" aria-label="Calls">
+      <h2 class="card-title">Calls</h2>
+      <div id="calls" class="kx-log" role="log" aria-live="polite"></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

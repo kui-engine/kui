@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Hello World</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 窗口应用的起点：一张页面 + 一段宿主逻辑。计数的颜色阶段由宿主切换的类（.warm / .done）决定，颜色本身来自共享样式的主题色，
+   所以切明暗主题时不用宿主重新上色。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.hello { width: 420px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-6) var(--kx-space-5); text-align: center; }
+.greeting { margin: 0; font-size: var(--kx-text-2xl); font-weight: 700; color: var(--kx-text); }
+.lead { margin: 0; font-size: var(--kx-text-md); color: var(--kx-muted); line-height: 1.5; }
+.counter { font-size: 56px; font-weight: 800; line-height: 1.1; color: var(--kx-accent); font-family: var(--kx-font-mono); }
+.counter.warm { color: var(--kx-warning); }
+.counter.done { color: var(--kx-success); }
+.status { font-size: var(--kx-text-md); color: var(--kx-text); }
+.actions { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+/* 按钮文字不折行：KUI 在这种「列向 flex 居中 → 行向 flex → 按钮」的收缩包裹里，按钮宽度等于最大内容宽度却把两个词折成两行（Chrome 一行），见工作日志。 */
+.actions .kx-btn { white-space: nowrap; }
+.next { font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Hello World</h1>
+    <p class="kx-subtitle">A native window: one HTML page plus a few lines of host code.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="hello kx-card" aria-label="Hello">
+    <p class="greeting">Hello, KUI!</p>
+    <p class="lead">The page is HTML &amp; CSS, the logic is the host program. No JavaScript.</p>
+    <div id="counter" class="counter">0</div>
+    <div id="status" class="status">Not clicked yet</div>
+    <div class="actions">
+      <button id="clickBtn" class="kx-btn kx-btn-primary" type="button">Click me</button>
+      <button id="resetBtn" class="kx-btn" type="button">Reset</button>
+    </div>
+    <div id="next" class="next">Next color at 5 clicks</div>
+  </section>
+</div>
+</body>
+</html>

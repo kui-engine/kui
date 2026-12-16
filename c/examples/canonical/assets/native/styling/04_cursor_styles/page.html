@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Cursor Styles</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：cursor——指针悬停在元素上时的光标形状，常用的十几个取值各占一块（cursor 是继承属性）；下面「Inheritance」一组演示继承：
+   外层写了 cursor: pointer，里面的子块不写就继承它，写了 text 就用自己的，写 auto 就回到浏览器自己的判断（auto 不继承，也不是 pointer）。
+   指针移到哪一块上，右边就读出那一块的 cursor 计算值——这是引擎决定「这里该显示什么光标」时用的值。光标形状本身画在系统里，截图里看不到。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tile { display: flex; align-items: center; justify-content: center; height: 34px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; border: 2px solid transparent; background: var(--kx-raised); color: var(--kx-text); font-size: var(--kx-text-xs); font-weight: 600; white-space: nowrap; }
+.tile:hover { border-color: var(--kx-accent); background: var(--kx-accent-soft); }
+.group { margin-top: var(--kx-space-4); padding: 10px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); cursor: pointer; }
+.group-title { margin: 0 0 8px 0; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.group .tiles { grid-template-columns: repeat(3, 1fr); }
+.big { padding: var(--kx-space-3) 0; font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.read { display: flex; flex-direction: column; }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 100px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Cursor Styles</h1>
+    <p class="kx-subtitle">Hover a tile to see which cursor value the engine uses for it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Common cursor values</h2>
+    <div id="area">
+      <div id="tiles" class="tiles">
+        <div id="t-default" class="tile" style="cursor: default">default</div>
+        <div id="t-pointer" class="tile" style="cursor: pointer">pointer</div>
+        <div id="t-text" class="tile" style="cursor: text">text</div>
+        <div id="t-crosshair" class="tile" style="cursor: crosshair">crosshair</div>
+        <div id="t-move" class="tile" style="cursor: move">move</div>
+        <div id="t-wait" class="tile" style="cursor: wait">wait</div>
+        <div id="t-progress" class="tile" style="cursor: progress">progress</div>
+        <div id="t-help" class="tile" style="cursor: help">help</div>
+        <div id="t-not-allowed" class="tile" style="cursor: not-allowed">not-allowed</div>
+        <div id="t-grab" class="tile" style="cursor: grab">grab</div>
+        <div id="t-grabbing" class="tile" style="cursor: grabbing">grabbing</div>
+        <div id="t-context-menu" class="tile" style="cursor: context-menu">context-menu</div>
+        <div id="t-col-resize" class="tile" style="cursor: col-resize">col-resize</div>
+        <div id="t-row-resize" class="tile" style="cursor: row-resize">row-resize</div>
+        <div id="t-ew-resize" class="tile" style="cursor: ew-resize">ew-resize</div>
+        <div id="t-nwse-resize" class="tile" style="cursor: nwse-resize">nwse-resize</div>
+      </div>
+      <div id="group" class="group">
+        <p class="group-title">Inheritance: the group says cursor: pointer</p>
+        <div class="tiles">
+          <div id="i-inherit" class="tile">no cursor set</div>
+          <div id="i-text" class="tile" style="cursor: text">cursor: text</div>
+          <div id="i-auto" class="tile" style="cursor: auto">cursor: auto</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Under the pointer</h2>
+      <div id="hovName" class="big kx-mono">-</div>
+      <div class="read">
+        <div class="read-row"><span class="c-name">cursor</span><span id="rCursor" class="c-val kx-mono">-</span></div>
+        <div class="read-row"><span class="c-name">tiles entered</span><span id="rCount" class="c-val kx-mono">0</span></div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Entered</h2>
+      <div id="log" class="kx-log"></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

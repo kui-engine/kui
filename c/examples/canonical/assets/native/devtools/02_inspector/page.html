@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — DOM Inspector</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* DOM 检查器：左边是被检查的页面（点任何一个元素选中它），右边把选中元素的盒模型与计算样式读回来（DevTools 的 DOM.getElementById / DOM.getBoxModel），
+   左下角像 DevTools 的 Styles 面板那样改它的内联样式（CSS.setProperty / CSS.removeProperty），改完盒模型立刻跟着变。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 520px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.left { flex: none; width: 324px; display: flex; flex-direction: column; gap: var(--kx-space-3); min-height: 0; }
+.right { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-md); }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: var(--kx-space-3); }
+.edit { flex: none; }
+
+/* 被检查的页面：几层嵌套的元素，各有不同的外边距 / 边框 / 内边距，盒模型的数字才不一样 */
+#sample { margin: 0; padding: 10px 8px; background: var(--kx-inset); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+#profile { margin: 6px 10px; padding: 12px 14px; border: 3px solid var(--kx-demo-1); border-radius: 8px; background: var(--kx-surface); }
+#name { margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: var(--kx-text); }
+#bio { margin: 0 0 8px 0; font-size: 13px; color: var(--kx-muted); }
+#actions { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+#follow { padding: 4px 12px; border: 1px solid var(--kx-accent); border-radius: 6px; background: var(--kx-accent-soft); color: var(--kx-accent); font-size: 12px; cursor: pointer; }
+#badge { padding: 1px 8px; border-radius: 999px; background: var(--kx-demo-2); color: #0b1220; font-size: 11px; font-weight: 700; }
+[data-picked] { outline: 2px dashed var(--kx-accent); outline-offset: 2px; }
+
+/* 样式编辑 */
+.edit { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.edit .row2 { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.edit .row2 .kx-input { flex: 1 1 0; min-width: 0; padding-top: 5px; padding-bottom: 5px; }
+.edit .btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.chips { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 2px 8px; border: 1px solid var(--kx-border-strong); border-radius: 999px; background: var(--kx-raised); color: var(--kx-muted); font-family: var(--kx-font-mono); font-size: 11px; cursor: pointer; }
+.chip:hover { color: var(--kx-text); border-color: var(--kx-accent); }
+.msg { margin: 0; min-height: 16px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.inline { flex: 1 1 0; min-height: 30px; margin: 0; overflow-y: auto; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); overflow-wrap: anywhere; }
+
+/* 选中元素 */
+.sel { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.sel code { font-family: var(--kx-font-mono); font-size: var(--kx-text-md); color: var(--kx-accent); }
+.bm { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 6px; border-radius: 6px; font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-text); }
+.bm .lab { font-size: 10px; text-transform: uppercase; color: var(--kx-muted); }
+.bm .n-top, .bm .n-bottom { text-align: center; height: 16px; line-height: 16px; }
+.bm .mid { display: flex; flex-direction: row; align-items: stretch; }
+.bm .n-left, .bm .n-right { width: 34px; flex: none; display: flex; align-items: center; justify-content: center; }
+.bm .inner { flex: 1 1 0; min-width: 0; }
+.bm-margin { background: rgba(249, 168, 82, 0.28); }
+.bm-border { background: rgba(250, 218, 110, 0.35); }
+.bm-padding { background: rgba(134, 214, 130, 0.32); }
+.bm-content { background: rgba(96, 165, 250, 0.36); text-align: center; padding: 8px 0; border-radius: 3px; }
+.props { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--kx-space-4); }
+.props .kv { display: flex; flex-direction: row; gap: var(--kx-space-2); font-size: var(--kx-text-xs); overflow: hidden; }
+.props .k { flex: none; width: 78px; color: var(--kx-muted); }
+.props .v { flex: 1 1 0; min-width: 0; font-family: var(--kx-font-mono); color: var(--kx-text); }
+.hint { flex: none; margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">DOM Inspector</h1>
+    <p class="lead">Click any element of the sample page. The inspector reads it back through DevTools commands and edits its inline style live.</p>
+  </div>
+  <div class="top-actions">
+    <span id="devState" class="kx-tag kx-tag-warning">DevTools starting…</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="cols">
+  <div class="left">
+    <section class="stage kx-card" aria-label="Sample page">
+      <h2 class="kx-card-title">Sample page</h2>
+      <div id="sample">
+        <article id="profile" data-kind="card">
+          <h3 id="name">Ada Lovelace</h3>
+          <p id="bio">Wrote the first program for a machine.</p>
+          <div id="actions">
+            <button id="follow" type="button">Follow</button>
+            <span id="badge">Pioneer</span>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="edit kx-card" aria-label="Style editor">
+      <h2 class="kx-card-title">Edit inline style</h2>
+      <div class="row2">
+        <input id="prop" class="kx-input" type="text" placeholder="property" value="padding" autocomplete="off">
+        <input id="val" class="kx-input" type="text" placeholder="value" value="24px" autocomplete="off">
+      </div>
+      <div class="chips">
+        <span id="chip1" class="chip" data-prop="padding" data-val="24px">padding: 24px</span>
+        <span id="chip2" class="chip" data-prop="border" data-val="6px solid #f472b6">border: 6px</span>
+        <span id="chip3" class="chip" data-prop="margin" data-val="0px">margin: 0</span>
+        <span id="chip4" class="chip" data-prop="font-size" data-val="26px">font-size: 26px</span>
+      </div>
+      <div class="btns">
+        <button id="applyBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Apply</button>
+        <button id="removeBtn" class="kx-btn kx-btn-sm" type="button">Remove property</button>
+        <button id="resetBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Reset</button>
+      </div>
+      <p id="editMsg" class="msg"></p>
+    </section>
+  </div>
+  <section class="right kx-card" aria-label="Selected element">
+    <div class="sel">
+      <h2 class="kx-card-title">Selected</h2>
+      <code id="selDesc">—</code>
+    </div>
+    <div class="bm bm-margin"><span class="lab">margin</span>
+      <div class="n-top" id="mT">0</div>
+      <div class="mid"><div class="n-left" id="mL">0</div>
+        <div class="inner"><div class="bm bm-border"><span class="lab">border</span>
+          <div class="n-top" id="bT">0</div>
+          <div class="mid"><div class="n-left" id="bL">0</div>
+            <div class="inner"><div class="bm bm-padding"><span class="lab">padding</span>
+              <div class="n-top" id="pT">0</div>
+              <div class="mid"><div class="n-left" id="pL">0</div>
+                <div class="inner"><div class="bm-content" id="content">0 × 0</div></div>
+                <div class="n-right" id="pR">0</div></div>
+              <div class="n-bottom" id="pB">0</div>
+            </div></div>
+            <div class="n-right" id="bR">0</div></div>
+          <div class="n-bottom" id="bB">0</div>
+        </div></div>
+        <div class="n-right" id="mR">0</div></div>
+      <div class="n-bottom" id="mB">0</div>
+    </div>
+    <div class="props" aria-label="Computed values">
+      <div class="kv"><span class="k">tag</span><span id="pTag" class="v">—</span></div>
+      <div class="kv"><span class="k">class</span><span id="pClass" class="v">—</span></div>
+      <div class="kv"><span class="k">display</span><span id="pDisplay" class="v">—</span></div>
+      <div class="kv"><span class="k">position</span><span id="pPosition" class="v">—</span></div>
+      <div class="kv"><span class="k">font-size</span><span id="pFont" class="v">—</span></div>
+      <div class="kv"><span class="k">opacity</span><span id="pOpacity" class="v">—</span></div>
+      <div class="kv"><span class="k">color</span><span id="pColor" class="v">—</span></div>
+      <div class="kv"><span class="k">background</span><span id="pBackground" class="v">—</span></div>
+      <div class="kv"><span class="k">child nodes</span><span id="pChildren" class="v">—</span></div>
+      <div class="kv"><span class="k">depth</span><span id="pDepth" class="v">—</span></div>
+    </div>
+    <p id="inlineStyle" class="inline">style: (none)</p>
+    <p class="hint">Press F12 to open the full DevTools in your browser.</p>
+  </section>
+</main>
+</body>
+</html>

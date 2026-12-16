@@ -165,12 +165,32 @@ static void test_devtools_lifecycle(KuiWindow* window) {
     uint32_t clients = 9;
     CHECK_OK(kui_window_get_devtools_state(window, &running, &port, &clients), "devtools state before start");
     CHECK(running == 0 && port == 0 && clients == 0, "not running yet");
+    /* Inspect Element helpers need the running server: kui_window_devtools_push_inspect_element / launch_browser. */
+    KuiDocument* inspect_doc = NULL;
+    KuiElement* inspect_body = NULL;
+    kui_window_get_document(window, &inspect_doc);
+    kui_document_load_html(inspect_doc, "<html><body id='b'>inspect</body></html>", 0);
+    kui_document_get_element_by_id(inspect_doc, "b", 0, &inspect_body);
+    CHECK(kui_window_devtools_push_inspect_element(window, inspect_body) == KUI_ERR_NOT_FOUND,
+          "push inspect element needs a running server");
+    CHECK(kui_window_devtools_launch_browser(window) == KUI_ERR_NOT_FOUND, "launch browser needs a running server");
+    CHECK(kui_window_devtools_push_inspect_element(NULL, inspect_body) == KUI_ERR_INVALID_ARG,
+          "push inspect element: null window");
+    CHECK(kui_window_devtools_launch_browser(NULL) == KUI_ERR_INVALID_ARG, "launch browser: null window");
+
     int started = 0;
     CHECK_OK(kui_window_start_devtools(window, 0, &started), "start devtools");
     if (!started) {
         printf("note: DevTools could not start (port in use?); lifecycle checks skipped\n");
+        kui_element_release(inspect_body);
+        kui_document_release(inspect_doc);
         return;
     }
+    CHECK(kui_window_devtools_push_inspect_element(window, NULL) == KUI_ERR_INVALID_ARG,
+          "push inspect element: element required");
+    /* No client is connected: the push is accepted and goes nowhere.  launch_browser's success path would open the
+     * system browser, so it is only exercised by the examples that run against a real window. */
+    CHECK_OK(kui_window_devtools_push_inspect_element(window, inspect_body), "push inspect element, no clients");
     kui_window_get_devtools_state(window, &running, &port, &clients);
     CHECK(running == 1 && port != 0 && clients == 0, "running on a port");
     char url[256];
@@ -184,6 +204,11 @@ static void test_devtools_lifecycle(KuiWindow* window) {
     kui_window_get_devtools_state(window, &running, NULL, NULL);
     CHECK(started == 1 && running == 1, "restarted");
     CHECK_OK(kui_window_stop_devtools(window), "stop again");
+    CHECK(kui_window_devtools_push_inspect_element(window, inspect_body) == KUI_ERR_NOT_FOUND,
+          "a stopped server cannot take an inspect push");
+    CHECK(kui_window_devtools_launch_browser(window) == KUI_ERR_NOT_FOUND, "a stopped server cannot launch");
+    kui_element_release(inspect_body);
+    kui_document_release(inspect_doc);
 }
 
 int main(void) {

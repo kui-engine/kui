@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lua Interop</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 宿主（C++ / C / Go / Rust）与页面 Lua 互相调用：只用各语言都有的通用接口——宿主登记全局函数给 Lua 调（registerFunction），
+   宿主按名字调 Lua 的全局函数（callFunction），元素上的自定义属性 + 自定义事件往返，宿主用定时器分批做完的异步任务（进度回调给 Lua）。
+   宿主函数与调用次数统计在宿主里，Lua 函数与界面行为在本页底部的脚本里。 */
+.kx-header { margin-bottom: var(--kx-space-3); }
+#themeBtn { flex: none; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-3); }
+.grid > .kx-card { min-width: 0; padding: var(--kx-space-3); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.grid .kx-card-title { margin: 0; font-size: var(--kx-text-md); }
+.grid .kx-card-hint { margin: 0; }
+.row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.row .kx-input { flex: 1 1 0; min-width: 0; }
+.row .kx-select { flex: none; width: 112px; }
+.row .kx-btn { flex: none; white-space: nowrap; }
+.out { min-height: 20px; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.grid .kx-log { height: 128px; font-size: var(--kx-text-xs); }
+
+/* 异步任务：每个任务一行，进度条宽度 = 已做 / 总数 */
+#taskList { display: flex; flex-direction: column; gap: var(--kx-space-2); min-height: 128px; }
+.task { display: flex; flex-direction: column; gap: 4px; }
+.task-head { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; column-gap: var(--kx-space-2); font-size: var(--kx-text-sm); }
+.task-name { white-space: nowrap; }
+.task-state { color: var(--kx-muted); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); white-space: nowrap; }
+.bar { height: 6px; border-radius: 3px; background: var(--kx-inset); overflow: hidden; }
+.fill { height: 6px; width: 0%; background: var(--kx-accent); }
+.task.done .fill { background: var(--kx-success); }
+.task.cancelled .fill { background: var(--kx-warning); }
+#taskEmpty { color: var(--kx-faint); font-size: var(--kx-text-sm); }
+
+/* 往返耗时与调用次数 */
+.bench { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+table.stats { width: 100%; border-collapse: collapse; font-size: var(--kx-text-xs); }
+table.stats th { padding: 3px 6px; border-bottom: 1px solid var(--kx-border-strong); color: var(--kx-muted); font-weight: 600; text-align: left; }
+table.stats td { padding: 2px 6px; border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono); }
+table.stats td.num, table.stats th.num { text-align: right; }
+table.stats tr.group td { padding-top: 6px; color: var(--kx-accent); font-family: var(--kx-font); font-weight: 600; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lua Interop</h1>
+    <p class="kx-subtitle">The host and the page's Lua call each other: host functions for Lua, Lua functions for the host, events with attributes, and tasks the host finishes in batches.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+
+<main class="grid">
+  <section class="kx-card" aria-label="Lua calls the host">
+    <h2 class="kx-card-title">Lua → host</h2>
+    <p class="kx-card-hint">Lua calls global functions the host registered: host_add, host_reverse, host_sum, host_is_prime.</p>
+    <div class="row">
+      <button id="luaRun" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Run calls</button>
+      <input id="reverseInput" class="kx-input" type="text" value="Hello KUI" aria-label="Text to reverse">
+      <button id="reverseBtn" class="kx-btn kx-btn-sm" type="button">Reverse on host</button>
+    </div>
+    <div id="reverseOut" class="out"></div>
+    <div id="luaLog" class="kx-log">Press "Run calls".</div>
+  </section>
+
+  <section class="kx-card" aria-label="The host calls Lua">
+    <h2 class="kx-card-title">Host → Lua</h2>
+    <p class="kx-card-hint">The host calls the page's Lua functions by name; a missing name comes back as an error, not a crash.</p>
+    <div class="row">
+      <button id="hostRun" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Run calls</button>
+    </div>
+    <div id="hostLog" class="kx-log">Press "Run calls".</div>
+  </section>
+
+  <section id="eventBox" class="kx-card" aria-label="Events and attributes" data-replies="0">
+    <h2 class="kx-card-title">Events and attributes</h2>
+    <p class="kx-card-hint">Lua writes data-op / data-value and fires host-request; the host writes data-result and fires host-reply.</p>
+    <div class="row">
+      <select id="eventOp" class="kx-select" aria-label="Operation">
+        <option value="upper">upper</option>
+        <option value="length">length</option>
+        <option value="words">words</option>
+      </select>
+      <input id="eventInput" class="kx-input" type="text" value="events go both ways" aria-label="Request text">
+      <button id="eventSend" class="kx-btn kx-btn-sm" type="button">Send</button>
+    </div>
+    <div id="eventLog" class="kx-log">No requests yet.</div>
+  </section>
+
+  <section class="kx-card" aria-label="Async tasks">
+    <h2 class="kx-card-title">Async tasks</h2>
+    <p class="kx-card-hint">host_schedule(n) queues "count the primes below n"; the host's timer does 2000 numbers per tick and reports back to onTask.</p>
+    <div class="row">
+      <select id="taskSize" class="kx-select" aria-label="Task size">
+        <option value="20000">20000</option>
+        <option value="100000">100000</option>
+        <option value="400000">400000</option>
+      </select>
+      <button id="taskStart" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Schedule</button>
+      <button id="taskCancel" class="kx-btn kx-btn-sm" type="button">Cancel running</button>
+    </div>
+    <div id="taskList"><div id="taskEmpty">No tasks yet.</div></div>
+  </section>
+
+  <section class="kx-card" aria-label="Round trips">
+    <h2 class="kx-card-title">Round trips</h2>
+    <p class="kx-card-hint">10000 calls each way, timed by the host's clock.</p>
+    <div class="row">
+      <button id="benchRun" class="kx-btn kx-btn-sm" type="button">Measure</button>
+    </div>
+    <div id="benchHost" class="bench">host → Lua: not measured yet</div>
+    <div id="benchLua" class="bench">Lua → host: not measured yet</div>
+  </section>
+
+  <section class="kx-card" aria-label="Call counts">
+    <h2 class="kx-card-title">Call counts</h2>
+    <div class="row">
+      <span class="kx-card-hint">Counted by the host on every call.</span>
+      <button id="statsReset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+    </div>
+    <table class="stats">
+      <thead><tr><th>Function</th><th class="num">Calls</th><th class="num">Failed</th></tr></thead>
+      <tbody id="statsBody"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+-- 页面的 Lua：给宿主调的函数（luaGreet、luaFactorial、luaFibonacci、luaUpper、luaAdd、luaHostLoop、onTask），
+-- 以及调用宿主函数（host_add、host_reverse、host_sum、host_is_prime、host_schedule、host_cancel）的界面行为。
+-- 宿主函数在页面脚本执行之前就登记好了，但这里只在用户操作时才调用它们。
+
+local function byId(id) return document:getElementById(id) end
+
+-- 错误文字去掉开头的「块名:行号: 」，只留原因
+local function reason(err) return (tostring(err):gsub("^.-:%d+: ", "")) end
+local function show(value)
+  if type(value) == "string" then return '"' .. value .. '"' end
+  return tostring(value)
+end
+
+-- ---- 给宿主调的函数 ----
+function luaGreet(name) return "Hello from Lua, " .. tostring(name) .. "!" end
+function luaFactorial(n)
+  local result = 1
+  for i = 2, n do result = result * i end
+  return result
+end
+function luaFibonacci(n)
+  local a, b = 0, 1
+  for _ = 1, n do a, b = b, a + b end
+  return a
+end
+function luaUpper(text) return string.upper(text) end
+function luaAdd(a, b) return a + b end
+-- 往返计时的另一半：Lua 连续调用 n 次宿主函数
+function luaHostLoop(n)
+  local sum = 0
+  for _ = 1, n do sum = host_add(sum, 1) end
+  return sum
+end
+
+-- ---- Lua → host ----
+byId("luaRun"):addEventListener("click", function()
+  local lines = {}
+  local function line(text) lines[#lines + 1] = text end
+  line("host_add(42, 58) = " .. show(host_add(42, 58)))
+  line("host_add(1.5, 2) = " .. show(host_add(1.5, 2)))
+  line("host_reverse(\"Hello KUI\") = " .. show(host_reverse("Hello KUI")))
+  line("host_sum(1, 2, ..., 10) = " .. show(host_sum(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)))
+  line("host_is_prime(97) = " .. show(host_is_prime(97)))
+  line("host_is_prime(100) = " .. show(host_is_prime(100)))
+  line("host_is_prime(\"x\") = " .. show(host_is_prime("x")))
+  local ok, err = pcall(function() return host_missing() end)
+  line("host_missing() " .. (ok and "succeeded?" or ("failed: " .. reason(err))))
+  byId("luaLog").textContent = table.concat(lines, "\n")
+end)
+
+byId("reverseBtn"):addEventListener("click", function()
+  byId("reverseOut").textContent = show(host_reverse(byId("reverseInput").value or ""))
+end)
+
+-- ---- 事件与属性往返：Lua 写 data-op / data-value 并派发 host-request，宿主写 data-result 并派发 host-reply ----
+local box = byId("eventBox")
+local eventLines = {}
+local pending = nil
+byId("eventSend"):addEventListener("click", function()
+  pending = { op = byId("eventOp").value, value = byId("eventInput").value or "" }
+  box:setAttribute("data-op", pending.op)
+  box:setAttribute("data-value", pending.value)
+  box:dispatchEvent("host-request")
+end)
+box:addEventListener("host-reply", function()
+  local request = pending or { op = box:getAttribute("data-op"), value = box:getAttribute("data-value") }
+  pending = nil
+  eventLines[#eventLines + 1] = "#" .. box:getAttribute("data-replies") .. " " .. request.op .. "(\"" .. request.value .. "\") -> "
+    .. show(box:getAttribute("data-result"))
+  while #eventLines > 5 do table.remove(eventLines, 1) end
+  byId("eventLog").textContent = table.concat(eventLines, "\n")
+end)
+
+-- ---- 异步任务：host_schedule 排队，宿主的定时器分批做，onTask 回报进度 ----
+local tasks, order = {}, {}
+local function taskRow(id, total)
+  local row = document:createElement("div")
+  row:setAttribute("class", "task")
+  row:setAttribute("id", "task" .. id)
+  local head = document:createElement("div")
+  head:setAttribute("class", "task-head")
+  local name = document:createElement("span")
+  name:setAttribute("class", "task-name")
+  name.textContent = "#" .. id .. " primes below " .. total
+  local state = document:createElement("span")
+  state:setAttribute("class", "task-state")
+  state.textContent = "queued"
+  head:appendChild(name)
+  head:appendChild(state)
+  local bar = document:createElement("div")
+  bar:setAttribute("class", "bar")
+  local fill = document:createElement("div")
+  fill:setAttribute("class", "fill")
+  bar:appendChild(fill)
+  row:appendChild(head)
+  row:appendChild(bar)
+  byId("taskList"):appendChild(row)
+  return { row = row, state = state, fill = fill, total = total, finished = false }
+end
+
+-- 宿主每做完一批调一次：state 是 "running" / "done"；cancelled 由 Cancel 按钮按 host_cancel 的返回值写
+function onTask(id, state, done, total, found)
+  local task = tasks[id]
+  if not task then return end
+  task.fill.style:setProperty("width", (done * 100 // total) .. "%")
+  if state == "done" then
+    task.finished = true
+    task.row:setAttribute("class", "task done")
+    task.state.textContent = "done: " .. found .. " primes"
+  else
+    task.state.textContent = done .. " / " .. total .. ", " .. found .. " primes so far"
+  end
+end
+
+byId("taskStart"):addEventListener("click", function()
+  local total = tonumber(byId("taskSize").value)
+  local id = host_schedule(total)
+  if not id then return end
+  local empty = byId("taskEmpty")
+  if empty then empty:setAttribute("class", "kx-hidden") end
+  tasks[id] = taskRow(id, total)
+  order[#order + 1] = id
+end)
+
+-- 取消最早的还没做完的任务（也就是正在做的那个）
+byId("taskCancel"):addEventListener("click", function()
+  for _, id in ipairs(order) do
+    local task = tasks[id]
+    if not task.finished then
+      local done = host_cancel(id)
+      if done then
+        task.finished = true
+        task.row:setAttribute("class", "task cancelled")
+        task.state.textContent = "cancelled at " .. done .. " / " .. task.total
+      end
+      return
+    end
+  end
+end)
+</script>
+</body>
+</html>

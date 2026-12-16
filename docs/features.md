@@ -50,8 +50,8 @@
 - CSS 3D transform（`rotateY` / `perspective` 等）；
 - 各平台的托盘、弹窗、输入控件和可选扩展不完全对称；
 - 3D 使用独立 `kui_ext_3d`（CMake 组件名 `Ext3D`），旧仓内 3D 组件已停建；
-- Go/Rust SDK 3.1.0 已达到 Windows x64 Full Profile GA，并各自交付 8 个 quickstart、
-  225 个 canonical examples（211 个与 C++ 原版一一对应 + 14 个 API 巡览）和 233 个标准预编译程序（在预编译示例包里）；Linux x64 / macOS arm64 自 3.61.8 起有同口径的
+- Go/Rust SDK 3.1.0 已达到 Windows x64 Full Profile GA，并各自交付全部 quickstart 与
+  canonical examples（C++ 原版一一对应的示例加 API 巡览）和对应的标准预编译程序（在预编译示例包里；数量以 `scripts/derived_sdk_checks.py` 现读为准）；Linux x64 / macOS arm64 自 3.61.8 起有同口径的
   Release 包；`HttpClient` 在 Linux 上用运行期加载的系统 libcurl、在 macOS 上用 NSURLSession。
 
 具体属性或标签是否支持，应检索当前矩阵和测试，不依赖历史版本的固定清单。

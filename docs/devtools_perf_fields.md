@@ -14,7 +14,7 @@
 这是 R1-C6 答复里没说清、导致 consumer 白找一轮的地方，先纠正。
 
 `repaintAreaPercent` **从来不存在于 CDP 协议面**。它是 KUI 仓内 adv 测试框架
-`examples/adv_examples/tools/advex_run.py` 的**派生指标**：
+`tests/advex/tools/advex_run.py` 的**派生指标**：
 
 ```python
 # advex_run.py（约 L316-324）

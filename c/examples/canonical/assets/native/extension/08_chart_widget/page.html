@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Extension Chart</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 图表是扩展画的：<kui-hello mode="chart"> 的 onPaint 按 series（四种波形）、bars（3～16 根）、phase（帧号）、color、labels、name（标题）这几个属性往元素的内容盒里画柱子；
+   页面上的控件只是改这些属性（属性变化 → 扩展重画）。右边的数值读数是另一条路：宿主调扩展的 getSeries(series, phase, bars) 取回同一组数——两条路给出的应当是同一组数字。
+   Animate 打开后宿主每 200 ms 把 phase 加一（0～39 循环），柱子就跟着动。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.chartcard { flex: none; width: 452px; }
+#chart { display: block; border-radius: var(--kx-radius-sm); }
+.controls { flex: 1 1 0; min-width: 0; }
+.field { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.field .lab { flex: none; width: 56px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.field .kx-select, .field .kx-input { flex: 1 1 0; min-width: 0; }
+.field .kx-range { flex: 1 1 0; min-width: 0; }
+.field .val { flex: none; width: 28px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.checks { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.readout { flex: none; margin-top: var(--kx-space-4); }
+.numbers { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.numbers.small { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Extension Chart</h1>
+    <p class="kx-subtitle">A bar chart painted by the extension, driven by its attributes and its getSeries method.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="chartcard panel kx-card" aria-label="Chart">
+    <h2 class="card-title">Chart</h2>
+    <kui-hello id="chart" mode="chart" name="Series" color="teal" series="0" bars="8" phase="0"></kui-hello>
+  </section>
+  <section class="controls panel kx-card" aria-label="Controls">
+    <h2 class="card-title">Attributes</h2>
+    <div class="field"><label class="lab" for="title">name</label><input id="title" class="kx-input" type="text" value="Series" spellcheck="false"></div>
+    <div class="field"><label class="lab" for="series">series</label>
+      <select id="series" class="kx-select">
+        <option value="0">0 · triangle</option>
+        <option value="1">1 · ramp</option>
+        <option value="2">2 · pulse</option>
+        <option value="3">3 · noise</option>
+      </select></div>
+    <div class="field"><label class="lab" for="bars">bars</label><input id="bars" class="kx-range" type="range" min="3" max="16" step="1" value="8"><span id="barsVal" class="val">8</span></div>
+    <div class="field"><label class="lab" for="phase">phase</label><input id="phase" class="kx-range" type="range" min="0" max="39" step="1" value="0"><span id="phaseVal" class="val">0</span></div>
+    <div class="field"><label class="lab" for="color">color</label>
+      <select id="color" class="kx-select">
+        <option value="teal">teal</option>
+        <option value="blue">blue</option>
+        <option value="green">green</option>
+        <option value="orange">orange</option>
+        <option value="red">red</option>
+        <option value="purple">purple</option>
+        <option value="slate">slate</option>
+      </select></div>
+    <div class="checks">
+      <label class="kx-check"><input id="labels" type="checkbox" checked> Value labels</label>
+      <label class="kx-check"><input id="animate" type="checkbox"> Animate</label>
+    </div>
+  </section>
+</div>
+<section class="readout panel kx-card" aria-label="Values">
+  <h2 class="card-title">getSeries(series, phase, bars)</h2>
+  <p id="values" class="numbers">—</p>
+  <p id="stats" class="numbers small">—</p>
+</section>
+</body>
+</html>

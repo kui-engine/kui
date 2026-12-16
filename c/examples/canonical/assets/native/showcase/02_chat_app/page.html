@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Chat App</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个聊天应用：左边四个联系人（每人一条独立的会话，预览 / 时间 / 未读角标由宿主随会话更新），右边是当前会话（消息气泡带发送时间）和输入栏。
+   联系人是写好的按钮（宿主只改里面的文字与角标，不重画，键盘焦点不会丢）；消息列表由宿主每次整块重画。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.app { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; padding: 0; overflow: hidden; }
+.side { width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--kx-border); background: var(--kx-inset); }
+.side-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: var(--kx-space-3) var(--kx-space-4); font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); border-bottom: 1px solid var(--kx-border); }
+.contact { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); width: 100%; padding: var(--kx-space-3) var(--kx-space-4); background: transparent; color: var(--kx-text); border: none; border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font); text-align: left; cursor: pointer; }
+.contact:hover { background: var(--kx-raised); }
+.contact:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: -2px; }
+.contact[aria-current="true"] { background: var(--kx-accent-soft); }
+.av { width: 34px; height: 34px; flex: none; border-radius: 17px; font-size: var(--kx-text-xs); font-weight: 700; line-height: 34px; text-align: center; color: var(--kx-accent-text); }
+.av.c0 { background: var(--kx-demo-1); }
+.av.c1 { background: var(--kx-demo-2); }
+.av.c2 { background: var(--kx-demo-3); }
+.av.c3 { background: var(--kx-demo-5); }
+.cinfo { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cname { font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-text); }
+.cprev { font-size: var(--kx-text-xs); color: var(--kx-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ctime { font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.chat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.chat-head { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); border-bottom: 1px solid var(--kx-border); }
+.chat-head .who { flex: 1 1 0; min-width: 0; }
+#chatName { font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.state { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--kx-faint); }
+.dot.online { background: var(--kx-success); }
+.dot.away { background: var(--kx-warning); }
+.msgs { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-4); }
+.msg { max-width: 72%; padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius); font-size: var(--kx-text-md); line-height: 1.45; overflow-wrap: anywhere; }
+.msg.recv { align-self: flex-start; background: var(--kx-raised); color: var(--kx-text); border: 1px solid var(--kx-border); border-bottom-left-radius: 3px; }
+.msg.sent { align-self: flex-end; background: var(--kx-accent); color: var(--kx-accent-text); border-bottom-right-radius: 3px; }
+.msg .time { margin-top: 2px; font-size: 11px; opacity: 0.75; text-align: right; }
+.empty-thread { margin: auto; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.composer { display: flex; flex-direction: row; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); border-top: 1px solid var(--kx-border); }
+.composer .kx-input { flex: 1 1 0; min-width: 0; width: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Chat App</h1>
+    <p class="kx-subtitle">Four conversations: send with Enter, switch contacts, replies arrive on their own.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="app kx-card">
+  <nav id="contacts" class="side" aria-label="Contacts">
+    <div class="side-head"><span>Messages</span><span id="unreadTotal" class="kx-tag kx-tag-accent kx-hidden">0</span></div>
+    <button id="c0" class="contact" type="button" data-id="0" aria-current="true"><span class="av c0">AL</span><span class="cinfo"><span class="cname">Alice Liu</span><span id="prev0" class="cprev"></span></span><span class="cside"><span id="time0" class="ctime"></span><span id="badge0" class="kx-tag kx-tag-accent kx-hidden">0</span></span></button>
+    <button id="c1" class="contact" type="button" data-id="1" aria-current="false"><span class="av c1">BK</span><span class="cinfo"><span class="cname">Bob Kim</span><span id="prev1" class="cprev"></span></span><span class="cside"><span id="time1" class="ctime"></span><span id="badge1" class="kx-tag kx-tag-accent kx-hidden">0</span></span></button>
+    <button id="c2" class="contact" type="button" data-id="2" aria-current="false"><span class="av c2">CW</span><span class="cinfo"><span class="cname">Carol Wang</span><span id="prev2" class="cprev"></span></span><span class="cside"><span id="time2" class="ctime"></span><span id="badge2" class="kx-tag kx-tag-accent kx-hidden">0</span></span></button>
+    <button id="c3" class="contact" type="button" data-id="3" aria-current="false"><span class="av c3">DM</span><span class="cinfo"><span class="cname">Dave Miller</span><span id="prev3" class="cprev"></span></span><span class="cside"><span id="time3" class="ctime"></span><span id="badge3" class="kx-tag kx-tag-accent kx-hidden">0</span></span></button>
+  </nav>
+  <section class="chat" aria-label="Conversation">
+    <div class="chat-head">
+      <span id="chatAv" class="av c0">AL</span>
+      <div class="who">
+        <div id="chatName">Alice Liu</div>
+        <div class="state"><span id="chatDot" class="dot online"></span><span id="chatStatus">online</span><span class="kx-muted">&middot;</span><span id="chatCount">0 messages</span></div>
+      </div>
+    </div>
+    <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
+    <div class="composer">
+      <input id="msgInput" class="kx-input" type="text" placeholder="Type a message" aria-label="Message" autocomplete="off">
+      <button id="sendBtn" class="kx-btn kx-btn-primary" type="button" disabled>Send</button>
+    </div>
+  </section>
+</div>
+</body>
+</html>

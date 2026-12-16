@@ -171,6 +171,20 @@ static void test_dom(KuiDocument* doc) {
              "getElementsByClassName");
     CHECK(found == 1, "getElementsByClassName count");
     for (size_t i = 0; i < found; ++i) kui_element_release(items[i]);
+    /* Several class names: ASCII whitespace separates them and the element must carry all of them;
+     * an all-whitespace argument is the empty set (T-BUG-GET-ELEMENTS-BY-CLASS-NAME-MULTI-CLASS). */
+    CHECK_OK(kui_element_set_attribute(list, "class", 0, "box wide", 0), "set two classes");
+    CHECK_OK(kui_document_get_elements_by_class_name(doc, "wide  box", 0, items, 4, &found),
+             "getElementsByClassName with two names");
+    CHECK(found == 1, "getElementsByClassName two names match an element carrying both");
+    for (size_t i = 0; i < found; ++i) kui_element_release(items[i]);
+    CHECK_OK(kui_document_get_elements_by_class_name(doc, "box missing", 0, NULL, 0, &found),
+             "getElementsByClassName with an absent name");
+    CHECK(found == 0, "getElementsByClassName needs every name");
+    CHECK_OK(kui_document_get_elements_by_class_name(doc, " \t ", 0, NULL, 0, &found),
+             "getElementsByClassName with blank argument");
+    CHECK(found == 0, "getElementsByClassName blank argument is the empty set");
+    CHECK_OK(kui_element_set_attribute(list, "class", 0, "box", 0), "restore single class");
 
     kui_element_release(fresh);
     kui_element_release(body);
@@ -197,6 +211,46 @@ static void test_platform(void) {
                                                  name, sizeof name, &len),
              "monitor from point");
     CHECK(hit.is_primary == 1, "point on the primary monitor");
+
+    /* T-BUG-WIN32-FILE-DIALOGS-...: the multi-selection Open dialog is modal, so only its argument checks run here
+     * (the dialogs themselves are driven by tests/platform/test_file_dialogs_win32.cpp and the example verifier). */
+    CHECK(kui_platform_open_files_dialog(NULL, NULL) == KUI_ERR_INVALID_ARG, "open_files_dialog needs out_count");
+    CHECK(kui_platform_open_files_dialog_get_path(0, NULL, 0, &len) == KUI_ERR_NOT_FOUND,
+          "before any multi-selection dialog there is no path to read");
+
+    /* T-BUG-CPP-WRAPPER-PLATFORM-PRIMARY-MONITOR-RETURNS-AN-EMPTY-NAME: KuiCMonitorInfo has no name field, so the
+     * primary monitor's name has its own getter; it is what kui::Platform::primaryMonitor().name reports, i.e. the
+     * name of the primary entry in the monitor list. */
+    {
+        char primary_name[128];
+        size_t primary_len = 0, needed = 0, count = 0, i;
+        int compared = 0;
+        CHECK_OK(kui_platform_get_primary_monitor_name(primary_name, sizeof primary_name, &primary_len),
+                 "primary monitor name");
+        CHECK(primary_len > 0 && strlen(primary_name) == primary_len, "the primary monitor has a name");
+        CHECK_OK(kui_platform_get_primary_monitor_name(NULL, 0, &needed), "primary monitor name length query");
+        CHECK(needed == primary_len, "the length query reports the full name length");
+        CHECK(kui_platform_get_primary_monitor_name(NULL, 0, NULL) == KUI_ERR_INVALID_ARG,
+              "a length query needs out_len");
+        {
+            char small[2];
+            size_t full = 0;
+            CHECK(kui_platform_get_primary_monitor_name(small, sizeof small, &full) ==
+                      (primary_len + 1 > sizeof small ? KUI_ERR_BUFFER_TOO_SMALL : KUI_OK) &&
+                  full == primary_len,
+                  "a short buffer is truncated and reports the full length");
+        }
+        kui_platform_get_monitor_count(&count);
+        for (i = 0; i < count && !compared; ++i) {
+            KuiCMonitorInfo listed;
+            char listed_name[128];
+            size_t listed_len = 0;
+            if (kui_platform_get_monitor(i, &listed, listed_name, sizeof listed_name, &listed_len) != KUI_OK) continue;
+            if (!listed.is_primary) continue;
+            CHECK(strcmp(listed_name, primary_name) == 0, "the primary monitor's name matches its entry in the monitor list");
+            compared = 1;
+        }
+    }
 
     CHECK(kui_platform_message_box("t", 0, NULL, 0, KUI_C_MESSAGE_BOX_INFO, KUI_C_MESSAGE_BOX_OK,
                                    NULL) == KUI_ERR_INVALID_ARG,

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Window Resize</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示「窗口改尺寸时页面怎么跟」：两股力量互相独立——宿主在 onResize 回调里读到新的客户区尺寸并写进数字，
+   页面自己的 CSS 媒体查询按同一个视口宽度换栅格列数。下面的断点（640 / 960）在宿主（main.cpp 的 breakpointName）与样式里是同一组数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.top { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.live { flex: 1 1 0; min-width: 0; }
+.presets { width: 220px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.presets .kx-btn { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--kx-space-3); }
+.preset-size { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); font-weight: 400; color: var(--kx-muted); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kx-space-3) var(--kx-space-4); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--kx-space-3); }
+.tile { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); background: var(--kx-raised); border: 1px solid var(--kx-border); border-left-width: 4px; border-radius: var(--kx-radius-sm); font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-text); }
+.tile small { font-weight: 400; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+#t1 { border-left-color: var(--kx-demo-1); }
+#t2 { border-left-color: var(--kx-demo-2); }
+#t3 { border-left-color: var(--kx-demo-3); }
+#t4 { border-left-color: var(--kx-demo-4); }
+#t5 { border-left-color: var(--kx-demo-5); }
+#t6 { border-left-color: var(--kx-demo-1); }
+@media (max-width: 639px) {
+  .top { flex-direction: column; }
+  .presets { width: auto; }
+  .tiles { grid-template-columns: 1fr; }
+}
+@media (min-width: 960px) {
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+}
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Window Resize</h1>
+    <p class="kx-subtitle">Numbers come from the resize callback, the grid from CSS media queries.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="top">
+    <section class="live kx-card" aria-label="Live size">
+      <h2 class="kx-card-title">Live client size</h2>
+      <div class="stats">
+        <div class="kx-stat"><span id="w" class="kx-stat-value">0</span><span class="kx-stat-label">Width (CSS px)</span></div>
+        <div class="kx-stat"><span id="h" class="kx-stat-value">0</span><span class="kx-stat-label">Height (CSS px)</span></div>
+        <div class="kx-stat"><span id="aspect" class="kx-stat-value">0</span><span class="kx-stat-label">Aspect ratio</span></div>
+        <div class="kx-stat"><span id="orient" class="kx-stat-value">-</span><span class="kx-stat-label">Orientation</span></div>
+        <div class="kx-stat"><span id="bp" class="kx-stat-value">-</span><span class="kx-stat-label">Breakpoint</span></div>
+        <div class="kx-stat"><span id="events" class="kx-stat-value">0</span><span class="kx-stat-label">Resize notifications</span></div>
+      </div>
+    </section>
+    <section class="presets kx-card" aria-label="Presets">
+      <h2 class="kx-card-title">Presets</h2>
+      <button id="presetCompact" class="kx-btn kx-btn-sm" type="button">Compact<span class="preset-size">520 × 420</span></button>
+      <button id="presetRegular" class="kx-btn kx-btn-sm" type="button">Regular<span class="preset-size">800 × 600</span></button>
+      <button id="presetWide" class="kx-btn kx-btn-sm" type="button">Wide<span class="preset-size">1100 × 700</span></button>
+    </section>
+  </div>
+  <section class="kx-card" aria-label="Responsive grid">
+    <h2 class="kx-card-title">Responsive grid</h2>
+    <p class="kx-card-hint">Compact (under 640): 1 column · Regular (640 to 959): 2 columns · Wide (960 and up): 3 columns</p>
+    <div class="tiles">
+      <div id="t1" class="tile"><span>Tile 1</span><small>Sidebar</small></div>
+      <div id="t2" class="tile"><span>Tile 2</span><small>Chart</small></div>
+      <div id="t3" class="tile"><span>Tile 3</span><small>Table</small></div>
+      <div id="t4" class="tile"><span>Tile 4</span><small>Feed</small></div>
+      <div id="t5" class="tile"><span>Tile 5</span><small>Map</small></div>
+      <div id="t6" class="tile"><span>Tile 6</span><small>Notes</small></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

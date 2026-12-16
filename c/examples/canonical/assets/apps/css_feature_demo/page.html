@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — CSS Feature Demo</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* CSS 特性一览：十二组常用 CSS 特性（选择器、盒模型、定位、文字、背景与边框、Flexbox、Grid、视觉效果、变换、过渡与动画、颜色、单位与函数），
+   一次看一组。外壳（页头、导航、按钮、读回区）用共享样式；每组自己的演示样式写在下面，颜色尽量取共享样式的主题 token，切明暗主题时一起换。
+   每组 section 的 data-probes 列出宿主要读回的「元素 id:CSS 属性」，宿主切到这一组时用 getComputedStyle 现读，写进页面底部的读回区。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.kx-header { flex: none; margin-bottom: var(--kx-space-3); }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.nav { width: 150px; flex: none; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.nav-item { display: block; width: 100%; padding: 5px var(--kx-space-3); border: 0; border-radius: var(--kx-radius-sm); background: transparent;
+            color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-sm); text-align: left; cursor: pointer; white-space: nowrap; }
+.nav-item:hover { background: var(--kx-raised); color: var(--kx-text); }
+.nav-item.active { background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 600; }
+.main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.viewer { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.feature.kx-hidden { display: none; }
+.feature .kx-card-title { margin-bottom: var(--kx-space-1); }
+.bar { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+#status { flex: 1 1 0; min-width: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); text-align: center; }
+#readout { flex: none; margin: 0; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm);
+           font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre; overflow: hidden; }
+
+/* 每组的演示格：一块演示 + 一行等宽说明 */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.grid.two { grid-template-columns: repeat(2, 1fr); }
+.grid.four { grid-template-columns: repeat(4, 1fr); }
+.span2 { grid-column: span 2; }
+.demo { min-width: 0; padding: var(--kx-space-2); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm);
+        display: flex; flex-direction: column; gap: 6px; }
+.cap { font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 4px; background: var(--kx-inset); color: var(--kx-text); font-size: var(--kx-text-xs); }
+.row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cell { padding: 2px 6px; border-radius: 4px; background: var(--kx-inset); color: var(--kx-text); font-size: var(--kx-text-xs); text-align: center; }
+
+/* 1. 选择器 */
+[data-sel] { border-left: 3px solid var(--kx-demo-3); }
+[data-sel^="pre"] { font-style: italic; }
+[data-sel$="suf"] { text-decoration: underline; }
+[data-sel*="mid"] { letter-spacing: 2px; }
+.combo > .child { color: var(--kx-demo-4); }
+.combo .desc { color: var(--kx-demo-2); }
+.sib-a + .sib-b { color: var(--kx-demo-1); }
+.sib-a ~ .sib-c { color: var(--kx-demo-5); }
+.nth > .cell:first-child { background: var(--kx-demo-4); color: #ffffff; }
+.nth > .cell:nth-child(odd) { outline: 1px solid var(--kx-border-strong); }
+.nth > .cell:last-child { background: var(--kx-demo-1); color: #ffffff; }
+.logic > .cell:not(.skip) { background: var(--kx-demo-2); color: #ffffff; }
+.logic > .cell:is(.hl) { box-shadow: inset 0 0 0 2px var(--kx-demo-3); }
+.has-box { padding: 4px; border: 2px solid var(--kx-border); border-radius: 4px; }
+.has-box:has(> .on) { border-color: var(--kx-accent); }
+.empty { display: inline-block; width: 28px; height: 16px; border-radius: 3px; }
+.empty:empty { background: var(--kx-demo-4); }
+.empty:not(:empty) { width: auto; padding: 0 6px; background: var(--kx-demo-2); color: #ffffff; font-size: var(--kx-text-xs); }
+.pseudo::before { content: "\00bb  "; color: var(--kx-accent); }
+.pseudo::after { content: "  \00ab"; color: var(--kx-demo-5); }
+
+/* 2. 盒模型 */
+.bm { width: 90px; padding: 6px; font-size: var(--kx-text-xs); background: var(--kx-inset); color: var(--kx-text); }
+.bm-content { box-sizing: content-box; border: 3px solid var(--kx-demo-4); }
+.bm-border { box-sizing: border-box; border: 3px solid var(--kx-demo-2); }
+.bm-auto { width: 60%; margin: 0 auto; padding: 4px; background: var(--kx-accent-soft); color: var(--kx-accent); font-size: var(--kx-text-xs); text-align: center; border-radius: 4px; }
+.bm-clamp { min-width: 60px; max-width: 120px; max-height: 34px; overflow: hidden; padding: 2px 6px; background: var(--kx-inset); color: var(--kx-text); font-size: var(--kx-text-xs); border-radius: 4px; }
+.bm-margin { display: inline-block; margin: 6px 12px; padding: 2px 6px; background: var(--kx-demo-5); color: #ffffff; font-size: var(--kx-text-xs); border-radius: 4px; }
+.bm-margin-wrap { background: var(--kx-inset); border-radius: 4px; }
+
+/* 3. 定位 */
+.pos-box { position: relative; height: 64px; background: var(--kx-inset); border-radius: 4px; }
+.pos-rel { position: relative; top: 6px; left: 10px; display: inline-block; }
+.pos-abs { position: absolute; top: 4px; right: 4px; }
+.pos-inset { position: absolute; inset: auto 4px 4px auto; }
+.pos-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.pos-tag { padding: 2px 6px; border-radius: 3px; font-size: 11px; color: #ffffff; }
+.pos-rel.pos-tag { background: var(--kx-demo-4); }
+.pos-abs.pos-tag { background: var(--kx-demo-2); }
+.pos-inset.pos-tag { background: var(--kx-demo-3); color: #1f2937; }
+.pos-center.pos-tag { background: var(--kx-demo-5); }
+.sticky-wrap { height: 64px; overflow-y: auto; background: var(--kx-inset); border-radius: 4px; }
+.sticky-head { position: sticky; top: 0; padding: 2px 8px; background: var(--kx-accent); color: var(--kx-accent-text); font-size: 11px; font-weight: 600; }
+.sticky-body { height: 120px; padding: 4px 8px; font-size: 11px; color: var(--kx-muted); }
+.z-wrap { position: relative; height: 64px; }
+.z-card { position: absolute; width: 56px; height: 40px; border-radius: 4px; font-size: 11px; color: #ffffff; display: flex; align-items: center; justify-content: center; }
+.z-1 { left: 4px; top: 4px; background: var(--kx-demo-1); z-index: 3; }
+.z-2 { left: 28px; top: 14px; background: var(--kx-demo-4); z-index: 2; }
+.z-3 { left: 52px; top: 22px; background: var(--kx-demo-2); z-index: 1; }
+
+/* 4. 文字 */
+.t-line { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 10px; color: var(--kx-text); }
+.t-10 { font-size: 10px; } .t-16 { font-size: 16px; } .t-22 { font-size: 22px; }
+.t-w300 { font-weight: 300; } .t-w700 { font-weight: 700; } .t-italic { font-style: italic; }
+.t-under { text-decoration: underline; } .t-over { text-decoration: overline; } .t-through { text-decoration: line-through; }
+.t-wavy { text-decoration: underline wavy var(--kx-demo-4); }
+.t-upper { text-transform: uppercase; } .t-cap { text-transform: capitalize; }
+.t-ls { letter-spacing: 3px; } .t-ws { word-spacing: 10px; }
+.t-ellipsis { max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-shadow { text-shadow: 1px 1px 0 var(--kx-demo-4), 0 0 6px var(--kx-accent); }
+.t-right { text-align: right; } .t-center { text-align: center; }
+.t-block { display: block; }
+.t-lh { line-height: 2; font-size: var(--kx-text-xs); }
+
+/* 5. 背景与边框 */
+.swatch { height: 40px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #ffffff; }
+.bg-linear { background: linear-gradient(135deg, var(--kx-demo-1), var(--kx-demo-5)); }
+.bg-radial { background: radial-gradient(circle, var(--kx-demo-3), var(--kx-demo-4)); }
+.bg-conic { width: 40px; border-radius: 50%; background: conic-gradient(var(--kx-demo-4), var(--kx-demo-3), var(--kx-demo-2), var(--kx-demo-1), var(--kx-demo-5), var(--kx-demo-4)); }
+.bg-stripes { background: repeating-linear-gradient(45deg, var(--kx-demo-1) 0 6px, var(--kx-inset) 6px 12px); }
+.bg-clip { padding: 6px; border: 2px dashed var(--kx-border-strong); background: var(--kx-demo-2); background-clip: content-box; }
+.borders { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.b { padding: 4px 8px; font-size: 11px; color: var(--kx-text); background: var(--kx-inset); }
+.b-solid { border: 2px solid var(--kx-demo-4); }
+.b-dashed { border: 2px dashed var(--kx-demo-2); }
+.b-dotted { border: 2px dotted var(--kx-demo-1); }
+.b-double { border: 4px double var(--kx-demo-3); }
+.b-mixed { border-width: 3px; border-style: solid dashed dotted double; border-color: var(--kx-demo-4) var(--kx-demo-2) var(--kx-demo-1) var(--kx-demo-3); }
+.b-radius { border: 2px solid var(--kx-accent); border-radius: 12px 2px; }
+.shadows { display: flex; flex-direction: row; gap: 14px; padding: 4px 2px 8px 2px; }
+.sh { width: 52px; height: 32px; border-radius: 6px; background: var(--kx-surface); font-size: 11px; color: var(--kx-muted); display: flex; align-items: center; justify-content: center; }
+.sh-drop { box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.45); }
+.sh-inset { box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.55); }
+.sh-multi { box-shadow: 2px 2px 0 var(--kx-demo-4), 4px 4px 0 var(--kx-demo-3), 6px 6px 0 var(--kx-demo-2); }
+.sh-outline { outline: 2px solid var(--kx-accent); outline-offset: 3px; }
+
+/* 6. Flexbox */
+.fx { display: flex; gap: 4px; padding: 4px; background: var(--kx-inset); border-radius: 4px; }
+.fx-rev { flex-direction: row-reverse; }
+.fx-col { flex-direction: column; align-items: flex-start; }
+.fx-wrap { flex-wrap: wrap; width: 110px; }
+.fx-between { justify-content: space-between; }
+.fx-evenly { justify-content: space-evenly; }
+.fx-center { justify-content: center; align-items: center; height: 44px; }
+.fx-grow > .g1 { flex-grow: 1; } .fx-grow > .g2 { flex-grow: 2; } .fx-grow > .g3 { flex-grow: 3; }
+.fx-order > :nth-child(1) { order: 3; } .fx-order > :nth-child(2) { order: 1; } .fx-order > :nth-child(3) { order: 2; }
+.fi { padding: 2px 8px; border-radius: 3px; background: var(--kx-demo-1); color: #ffffff; font-size: 11px; text-align: center; }
+
+/* 7. Grid */
+.gr { display: grid; gap: 4px; }
+.gr-3 { grid-template-columns: 1fr 1fr 1fr; }
+.gr-fr { grid-template-columns: 1fr 2fr 1fr; }
+.gr-minmax { grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
+.gr-span { grid-template-columns: repeat(3, 1fr); }
+.gr-span > .sp2 { grid-column: span 2; }
+.gr-span > .rs2 { grid-row: span 2; }
+.gr-areas { grid-template-areas: "hd hd hd" "sb mn mn" "ft ft ft"; grid-template-columns: 50px 1fr 1fr; grid-template-rows: 20px 34px 18px; }
+.gr-areas > .a-hd { grid-area: hd; background: var(--kx-demo-4); }
+.gr-areas > .a-sb { grid-area: sb; background: var(--kx-demo-1); }
+.gr-areas > .a-mn { grid-area: mn; background: var(--kx-demo-2); }
+.gr-areas > .a-ft { grid-area: ft; background: var(--kx-demo-5); }
+.gr-align { grid-template-columns: repeat(3, 1fr); grid-auto-rows: 40px; justify-items: center; align-items: center; background: var(--kx-inset); border-radius: 4px; }
+.gi { padding: 2px; border-radius: 3px; background: var(--kx-demo-1); color: #ffffff; font-size: 11px; text-align: center; }
+
+/* 8. 视觉效果 */
+.fx-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: var(--kx-space-3); }
+.ve { height: 40px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #ffffff;
+      background: linear-gradient(135deg, var(--kx-demo-1), var(--kx-demo-4)); }
+.ve-o50 { opacity: 0.5; }
+.ve-blur { filter: blur(2px); }
+.ve-gray { filter: grayscale(100%); }
+.ve-sepia { filter: sepia(100%); }
+.ve-hue { filter: hue-rotate(120deg); }
+.ve-invert { filter: invert(100%); }
+.ve-bright { filter: brightness(1.4); }
+.ve-drop { filter: drop-shadow(3px 3px 3px rgba(0, 0, 0, 0.6)); }
+.ve-clip { clip-path: circle(45%); }
+.ve-mask { mask-image: linear-gradient(to right, transparent, #000000 40%, #000000 60%, transparent); }
+.backdrop-host { position: relative; height: 40px; border-radius: 4px; overflow: hidden;
+                 background: repeating-linear-gradient(45deg, var(--kx-demo-3) 0 6px, var(--kx-demo-5) 6px 12px); }
+.ve-backdrop { position: absolute; inset: 8px 6px; border-radius: 4px; backdrop-filter: blur(3px); background: rgba(255, 255, 255, 0.2);
+               display: flex; align-items: center; justify-content: center; font-size: 11px; color: #ffffff; }
+
+/* 9. 变换 */
+.tf-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px 10px; margin-top: var(--kx-space-4); padding: 0 8px; }
+.tf-cell { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tf { width: 54px; height: 32px; border-radius: 4px; background: var(--kx-demo-1); color: #ffffff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.tf-translate { transform: translate(8px, 4px); }
+.tf-scale { transform: scale(1.2); }
+.tf-rotate { transform: rotate(15deg); }
+.tf-skew { transform: skewX(-15deg); }
+.tf-matrix { transform: matrix(1, 0.15, -0.15, 1, 0, 0); }
+.tf-origin { transform: rotate(15deg); transform-origin: top left; }
+.tf-multi { transform: translateX(4px) rotate(-10deg) scale(0.9); }
+.tf-rx { transform: perspective(120px) rotateX(35deg); }
+.tf-ry { transform: perspective(120px) rotateY(35deg); }
+.tf-3d { transform: perspective(160px) rotate3d(1, 1, 0, 30deg); }
+
+/* 10. 过渡与动画：宿主切 #trStage 的 on 类触发过渡、切 #animStage 的 paused 类暂停动画 */
+@keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: 0.6; } }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes hue { from { background-color: var(--kx-demo-1); } to { background-color: var(--kx-demo-4); } }
+.motion-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-top: var(--kx-space-3); }
+.track { flex: 1 1 0; min-width: 0; height: 44px; padding: 6px; background: var(--kx-inset); border-radius: 4px; display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.tr { width: 44px; height: 30px; border-radius: 4px; background: var(--kx-demo-1); color: #ffffff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.tr-move { transition: transform 0.6s ease; }
+.tr-color { transition: background-color 0.6s linear; }
+.tr-size { transition: width 0.6s ease-in-out; }
+#trStage.on .tr-move { transform: translateX(40px); }
+#trStage.on .tr-color { background-color: var(--kx-demo-2); }
+#trStage.on .tr-size { width: 88px; }
+.an { width: 30px; height: 30px; border-radius: 4px; background: var(--kx-demo-5); }
+.an-pulse { animation: pulse 1.6s ease-in-out infinite; }
+.an-spin { animation: spin 2.4s linear infinite; }
+.an-bounce { animation: bounce 1s ease-in-out infinite; }
+.an-hue { animation: hue 2s ease-in-out infinite alternate; }
+#animStage.paused .an { animation-play-state: paused; }
+
+/* 11. 颜色 */
+.colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: var(--kx-space-3); }
+.cl { height: 34px; border-radius: 4px; display: flex; align-items: flex-end; padding: 2px 6px; font-family: var(--kx-font-mono); font-size: 11px; color: #ffffff; }
+.c-hex3 { background: #e44; } .c-hex8 { background: #3b82f6cc; } .c-rgb { background: rgb(16 185 129); } .c-rgba { background: rgba(245, 158, 11, 0.75); }
+.c-hsl { background: hsl(262 83% 66%); } .c-hwb { background: hwb(200 10% 20%); } .c-lab { background: lab(60 40 -50); } .c-oklch { background: oklch(0.7 0.15 160); }
+.c-mix { background: color-mix(in srgb, var(--kx-demo-4) 50%, var(--kx-demo-1)); } .c-named { background: coral; }
+.c-current { color: var(--kx-accent); background: var(--kx-inset); border-bottom: 3px solid currentColor; }
+.c-var { background: var(--kx-accent); color: var(--kx-accent-text); }
+
+/* 12. 单位与函数：宿主把滑块的值写成 #unitsStage 的内联 width（百分比），下面三条跟着容器宽度变 */
+#unitsStage { width: 100%; padding: 6px; background: var(--kx-inset); border-radius: 4px; display: flex; flex-direction: column; gap: 4px; }
+.u { padding: 2px 6px; border-radius: 3px; background: var(--kx-demo-1); color: #ffffff; font-size: 11px; white-space: nowrap; overflow: hidden; }
+#calcBox { width: calc(100% - 40px); }
+#clampBox { width: clamp(120px, 50%, 220px); background: var(--kx-demo-2); }
+#minBox { width: min(160px, 100%); background: var(--kx-demo-5); }
+.units-ctl { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.units-ctl .kx-range { flex: 1 1 0; min-width: 0; }
+.ar-row { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; }
+.ar { background: var(--kx-demo-3); color: #1f2937; font-size: 11px; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
+.ar-169 { width: 64px; aspect-ratio: 16 / 9; }
+.ar-11 { width: 36px; aspect-ratio: 1; }
+.em-box { font-size: 12px; width: 6em; padding: 0.25em 0.5em; border-radius: 3px; background: var(--kx-demo-4); color: #ffffff; }
+@media (min-width: 200px) { .mq { border-left: 3px solid var(--kx-demo-2); } }
+@supports (display: grid) { .sp { border-left: 3px solid var(--kx-demo-1); } }
+.imp { color: var(--kx-demo-4) !important; }
+.imp { color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">CSS Feature Demo</h1>
+    <p class="kx-subtitle">Twelve groups of everyday CSS rendered by KUI, one group at a time.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <nav class="nav" aria-label="Feature groups">
+    <button id="nav-selectors" class="nav-item active" type="button">Selectors</button>
+    <button id="nav-box" class="nav-item" type="button">Box model</button>
+    <button id="nav-position" class="nav-item" type="button">Positioning</button>
+    <button id="nav-text" class="nav-item" type="button">Text</button>
+    <button id="nav-background" class="nav-item" type="button">Backgrounds</button>
+    <button id="nav-flexbox" class="nav-item" type="button">Flexbox</button>
+    <button id="nav-grid" class="nav-item" type="button">Grid</button>
+    <button id="nav-effects" class="nav-item" type="button">Effects</button>
+    <button id="nav-transforms" class="nav-item" type="button">Transforms</button>
+    <button id="nav-motion" class="nav-item" type="button">Motion</button>
+    <button id="nav-colors" class="nav-item" type="button">Colors</button>
+    <button id="nav-units" class="nav-item" type="button">Units</button>
+  </nav>
+  <div class="main">
+    <div class="viewer">
+
+      <section id="sec-selectors" class="feature kx-card" data-title="Selectors" data-probes="selMid:letter-spacing hasBox:border-top-color">
+        <h2 class="kx-card-title">Selectors</h2>
+        <p class="kx-card-hint">Attribute, combinator, structural and logical selectors, pseudo-elements.</p>
+        <div class="grid">
+          <div class="demo"><div class="row"><span class="chip" data-sel="exact">[attr]</span><span class="chip" data-sel="prefix">^=pre</span></div>
+            <div class="row"><span class="chip" data-sel="endsuf">$=suf</span><span id="selMid" class="chip" data-sel="has-mid-dle">*=mid</span></div><div class="cap">[data-sel^="pre"] …</div></div>
+          <div class="demo"><div class="combo row"><span class="chip child">child</span><span><span class="chip desc">descendant</span></span></div>
+            <div class="row"><span class="chip sib-a">a</span><span class="chip sib-b">+next</span><span class="chip sib-c">~sibling</span></div><div class="cap">&gt;  space  +  ~</div></div>
+          <div class="demo"><div class="nth row"><span class="cell">1</span><span class="cell">2</span><span class="cell">3</span><span class="cell">4</span><span class="cell">5</span></div><div class="cap">:first / :nth(odd) / :last</div></div>
+          <div class="demo"><div class="logic row"><span class="cell">A</span><span class="cell skip">skip</span><span class="cell hl">is</span></div><div class="cap">:not(.skip) :is(.hl)</div></div>
+          <div class="demo"><div id="hasBox" class="has-box"><span class="chip on">has .on</span></div><div class="cap">:has(&gt; .on)</div></div>
+          <div class="demo"><div class="row"><span class="empty"></span><span class="empty">text</span><span class="chip pseudo">pseudo</span></div><div class="cap">:empty ::before ::after</div></div>
+        </div>
+      </section>
+
+      <section id="sec-box" class="feature kx-card kx-hidden" data-title="Box model" data-probes="bmContent:width bmClamp:max-height">
+        <h2 class="kx-card-title">Box model</h2>
+        <p class="kx-card-hint">box-sizing, auto margins, min / max sizes and margins around inline blocks.</p>
+        <div class="grid">
+          <div class="demo"><div id="bmContent" class="bm bm-content">content-box 90px</div><div class="cap">width + padding + border</div></div>
+          <div class="demo"><div id="bmBorder" class="bm bm-border">border-box 90px</div><div class="cap">border and padding inside</div></div>
+          <div class="demo"><div class="bm-auto">margin: 0 auto</div><div class="cap">width 60%, centered</div></div>
+          <div class="demo"><div id="bmClamp" class="bm-clamp">min 60 / max 120 px wide, max 34 px high: the rest is clipped away</div><div class="cap">min-/max-width, max-height</div></div>
+          <div class="demo"><div class="bm-margin-wrap"><span class="bm-margin">6px 12px</span><span class="bm-margin">margin</span></div><div class="cap">margin on inline-block</div></div>
+        </div>
+      </section>
+
+      <section id="sec-position" class="feature kx-card kx-hidden" data-title="Positioning" data-probes="posAbs:right posInset:bottom">
+        <h2 class="kx-card-title">Positioning</h2>
+        <p class="kx-card-hint">relative, absolute, inset, centering with a transform, sticky and z-index.</p>
+        <div class="grid two">
+          <div class="demo"><div class="pos-box"><div><span class="pos-rel pos-tag">relative</span></div><span id="posAbs" class="pos-abs pos-tag">absolute</span><span id="posInset" class="pos-inset pos-tag">inset</span></div>
+            <div class="cap">top/left, top/right, inset</div></div>
+          <div class="demo"><div class="pos-box"><span class="pos-center pos-tag">centered</span></div><div class="cap">50% + translate(-50%, -50%)</div></div>
+          <div class="demo"><div class="sticky-wrap"><div class="sticky-head">sticky header</div><div class="sticky-body">Scroll this box: the header stays at the top while the text moves under it.</div></div>
+            <div class="cap">position: sticky; top: 0</div></div>
+          <div class="demo"><div class="z-wrap"><div class="z-card z-1">z 3</div><div id="zMid" class="z-card z-2">z 2</div><div class="z-card z-3">z 1</div></div><div class="cap">z-index</div></div>
+        </div>
+      </section>
+
+      <section id="sec-text" class="feature kx-card kx-hidden" data-title="Text" data-probes="txtBig:font-size txtSpacing:letter-spacing">
+        <h2 class="kx-card-title">Text</h2>
+        <p class="kx-card-hint">Size and weight, decoration, transform and spacing, overflow, shadow, alignment.</p>
+        <div class="grid">
+          <div class="demo"><div class="t-line"><span class="t-10">10px</span><span class="t-16">16px</span><span id="txtBig" class="t-22">22px</span><span class="t-w300">light</span><span class="t-w700">bold</span><span class="t-italic">italic</span></div><div class="cap">font-size / weight / style</div></div>
+          <div class="demo"><div class="t-line"><span class="t-under">under</span><span class="t-over">over</span><span class="t-through">through</span><span class="t-wavy">wavy</span></div><div class="cap">text-decoration</div></div>
+          <div class="demo"><div class="t-line"><span class="t-upper">upper</span><span class="t-cap">capitalize me</span><span id="txtSpacing" class="t-ls">spaced</span><span class="t-ws">word gap</span></div><div class="cap">text-transform, letter-/word-spacing</div></div>
+          <div class="demo"><div class="t-line"><span class="t-ellipsis">a sentence too long for its box</span><span class="t-shadow">shadow</span></div><div class="cap">text-overflow: ellipsis, text-shadow</div></div>
+          <div class="demo"><div class="chip t-block t-right">text-align: right</div><div class="chip t-block t-center">text-align: center</div><div class="cap">text-align</div></div>
+          <div class="demo"><div class="t-lh">line-height: 2 spreads these two short lines of text apart.</div><div class="cap">line-height</div></div>
+        </div>
+      </section>
+
+      <section id="sec-background" class="feature kx-card kx-hidden" data-title="Backgrounds and borders" data-probes="bgClip:background-clip bMixed:border-left-style">
+        <h2 class="kx-card-title">Backgrounds and borders</h2>
+        <p class="kx-card-hint">Gradients, background-clip, border styles, radius, shadows and outline.</p>
+        <div class="grid four">
+          <div class="demo"><div class="swatch bg-linear">linear</div><div class="cap">linear-gradient</div></div>
+          <div class="demo"><div class="swatch bg-radial">radial</div><div class="cap">radial-gradient</div></div>
+          <div class="demo"><div class="row"><div class="swatch bg-conic"></div><div class="swatch bg-stripes" style="flex: 1 1 0;"></div></div><div class="cap">conic / repeating</div></div>
+          <div class="demo"><div id="bgClip" class="swatch bg-clip">clip</div><div class="cap">background-clip</div></div>
+          <div class="demo span2"><div class="borders"><span class="b b-solid">solid</span><span class="b b-dashed">dashed</span><span class="b b-dotted">dotted</span><span class="b b-double">double</span><span id="bMixed" class="b b-mixed">mixed</span><span class="b b-radius">radius</span></div><div class="cap">border-style, per-side styles, radius</div></div>
+          <div class="demo span2"><div class="shadows"><div class="sh sh-drop">drop</div><div class="sh sh-inset">inset</div><div class="sh sh-multi">multi</div><div class="sh sh-outline">outline</div></div><div class="cap">box-shadow, outline + outline-offset</div></div>
+        </div>
+      </section>
+
+      <section id="sec-flexbox" class="feature kx-card kx-hidden" data-title="Flexbox" data-probes="fxRev:flex-direction fxGrow:flex-grow">
+        <h2 class="kx-card-title">Flexbox</h2>
+        <p class="kx-card-hint">Direction, wrapping, distribution, alignment, grow factors and order.</p>
+        <div class="grid four">
+          <div class="demo"><div id="fxRev" class="fx fx-rev"><span class="fi">A</span><span class="fi">B</span><span class="fi">C</span></div><div class="cap">row-reverse</div></div>
+          <div class="demo"><div class="fx fx-col"><span class="fi">A</span><span class="fi">B</span></div><div class="cap">column</div></div>
+          <div class="demo"><div class="fx fx-wrap"><span class="fi">1</span><span class="fi">2</span><span class="fi">3</span><span class="fi">4</span><span class="fi">5</span><span class="fi">6</span></div><div class="cap">flex-wrap: wrap</div></div>
+          <div class="demo"><div class="fx fx-between"><span class="fi">A</span><span class="fi">B</span><span class="fi">C</span></div><div class="cap">space-between</div></div>
+          <div class="demo"><div class="fx fx-evenly"><span class="fi">A</span><span class="fi">B</span><span class="fi">C</span></div><div class="cap">space-evenly</div></div>
+          <div class="demo"><div class="fx fx-center"><span class="fi">centered</span></div><div class="cap">center / center</div></div>
+          <div class="demo"><div class="fx fx-grow"><span class="fi g1">1</span><span id="fxGrow" class="fi g2">2</span><span class="fi g3">3</span></div><div class="cap">flex-grow 1 : 2 : 3</div></div>
+          <div class="demo"><div class="fx fx-order"><span class="fi">A=3</span><span class="fi">B=1</span><span class="fi">C=2</span></div><div class="cap">order</div></div>
+        </div>
+      </section>
+
+      <section id="sec-grid" class="feature kx-card kx-hidden" data-title="Grid" data-probes="grAreas:grid-template-areas grAreas:grid-template-rows">
+        <h2 class="kx-card-title">Grid</h2>
+        <p class="kx-card-hint">Fixed and fractional tracks, auto-fill, spans, named areas and item alignment.</p>
+        <div class="grid">
+          <div class="demo"><div class="gr gr-3"><span class="gi">1</span><span class="gi">2</span><span class="gi">3</span></div><div class="cap">1fr 1fr 1fr</div></div>
+          <div class="demo"><div class="gr gr-fr"><span class="gi">1fr</span><span class="gi">2fr</span><span class="gi">1fr</span></div><div class="cap">1fr 2fr 1fr</div></div>
+          <div class="demo"><div class="gr gr-minmax"><span class="gi">a</span><span class="gi">b</span><span class="gi">c</span><span class="gi">d</span><span class="gi">e</span></div><div class="cap">auto-fill, minmax(36px, 1fr)</div></div>
+          <div class="demo"><div class="gr gr-span"><span class="gi sp2">span 2</span><span class="gi rs2">rows</span><span class="gi">3</span><span class="gi">4</span></div><div class="cap">column / row span</div></div>
+          <div class="demo"><div id="grAreas" class="gr gr-areas"><span class="gi a-hd">header</span><span class="gi a-sb">side</span><span class="gi a-mn">main</span><span class="gi a-ft">footer</span></div><div class="cap">grid-template-areas</div></div>
+          <div class="demo"><div class="gr gr-align"><span class="gi">a</span><span class="gi">b</span><span class="gi">c</span></div><div class="cap">justify-/align-items: center</div></div>
+        </div>
+      </section>
+
+      <section id="sec-effects" class="feature kx-card kx-hidden" data-title="Visual effects" data-probes="veOpacity:opacity veBlur:filter">
+        <h2 class="kx-card-title">Visual effects</h2>
+        <p class="kx-card-hint">Opacity, filters, clip-path, mask-image and backdrop-filter over one gradient.</p>
+        <div class="fx-tiles">
+          <div class="demo"><div class="ve">plain</div><div class="cap">none</div></div>
+          <div class="demo"><div id="veOpacity" class="ve ve-o50">50%</div><div class="cap">opacity</div></div>
+          <div class="demo"><div id="veBlur" class="ve ve-blur">blur</div><div class="cap">blur(2px)</div></div>
+          <div class="demo"><div class="ve ve-gray">gray</div><div class="cap">grayscale</div></div>
+          <div class="demo"><div class="ve ve-sepia">sepia</div><div class="cap">sepia</div></div>
+          <div class="demo"><div class="ve ve-hue">hue</div><div class="cap">hue-rotate</div></div>
+          <div class="demo"><div class="ve ve-invert">invert</div><div class="cap">invert</div></div>
+          <div class="demo"><div class="ve ve-bright">bright</div><div class="cap">brightness</div></div>
+          <div class="demo"><div class="ve ve-drop">drop</div><div class="cap">drop-shadow</div></div>
+          <div class="demo"><div id="veClip" class="ve ve-clip">clip</div><div class="cap">clip-path</div></div>
+          <div class="demo"><div class="ve ve-mask">mask</div><div class="cap">mask-image</div></div>
+          <div class="demo"><div class="backdrop-host"><div class="ve-backdrop">glass</div></div><div class="cap">backdrop</div></div>
+        </div>
+      </section>
+
+      <section id="sec-transforms" class="feature kx-card kx-hidden" data-title="Transforms" data-probes="tfOrigin:transform-origin tfRotate:transform">
+        <h2 class="kx-card-title">Transforms</h2>
+        <p class="kx-card-hint">2D functions, transform-origin, combined functions and 3D rotations with perspective.</p>
+        <div class="tf-tiles">
+          <div class="tf-cell"><div class="tf tf-translate">move</div><div class="cap">translate</div></div>
+          <div class="tf-cell"><div class="tf tf-scale">scale</div><div class="cap">scale(1.2)</div></div>
+          <div class="tf-cell"><div id="tfRotate" class="tf tf-rotate">rotate</div><div class="cap">rotate(15deg)</div></div>
+          <div class="tf-cell"><div class="tf tf-skew">skew</div><div class="cap">skewX</div></div>
+          <div class="tf-cell"><div class="tf tf-matrix">matrix</div><div class="cap">matrix()</div></div>
+          <div class="tf-cell"><div id="tfOrigin" class="tf tf-origin">origin</div><div class="cap">top left</div></div>
+          <div class="tf-cell"><div class="tf tf-multi">multi</div><div class="cap">three functions</div></div>
+          <div class="tf-cell"><div class="tf tf-rx">rotX</div><div class="cap">rotateX</div></div>
+          <div class="tf-cell"><div class="tf tf-ry">rotY</div><div class="cap">rotateY</div></div>
+          <div class="tf-cell"><div class="tf tf-3d">3d</div><div class="cap">rotate3d</div></div>
+        </div>
+      </section>
+
+      <section id="sec-motion" class="feature kx-card kx-hidden" data-title="Transitions and animations" data-probes="trMove:transition-property trMove:transition-duration">
+        <h2 class="kx-card-title">Transitions and animations</h2>
+        <p class="kx-card-hint">The host switches a class: transitions run to the new values, animations pause and resume.</p>
+        <div class="motion-row">
+          <button id="trToggle" class="kx-btn kx-btn-sm" type="button">Play transitions</button>
+          <div id="trStage" class="track"><div id="trColor" class="tr tr-color">color</div><div id="trSize" class="tr tr-size">width</div><div id="trMove" class="tr tr-move">move</div></div>
+        </div>
+        <div class="motion-row">
+          <button id="animToggle" class="kx-btn kx-btn-sm" type="button">Pause animations</button>
+          <div id="animStage" class="track"><div class="an an-pulse"></div><div class="an an-spin"></div><div class="an an-bounce"></div><div class="an an-hue"></div></div>
+        </div>
+        <div class="cap" style="margin-top: var(--kx-space-3);">transition: transform / background-color / width 0.6s · @keyframes + animation-play-state</div>
+      </section>
+
+      <section id="sec-colors" class="feature kx-card kx-hidden" data-title="Colors" data-probes="clHex8:background-color clRgb:background-color">
+        <h2 class="kx-card-title">Colors</h2>
+        <p class="kx-card-hint">Hex, rgb / hsl / hwb, lab and oklch, color-mix, named colors, currentColor and variables.</p>
+        <div class="colors">
+          <div class="cl c-hex3">#e44</div><div id="clHex8" class="cl c-hex8">#3b82f6cc</div><div id="clRgb" class="cl c-rgb">rgb()</div><div class="cl c-rgba">rgba()</div>
+          <div class="cl c-hsl">hsl()</div><div class="cl c-hwb">hwb()</div><div class="cl c-lab">lab()</div><div class="cl c-oklch">oklch()</div>
+          <div class="cl c-mix">color-mix()</div><div class="cl c-named">coral</div><div class="cl c-current">currentColor</div><div class="cl c-var">var(--kx-accent)</div>
+        </div>
+      </section>
+
+      <section id="sec-units" class="feature kx-card kx-hidden" data-title="Units and functions" data-probes="clampBox:width calcBox:width">
+        <h2 class="kx-card-title">Units and functions</h2>
+        <p class="kx-card-hint">Drag the slider to resize the container: calc(), clamp() and min() follow it.</p>
+        <div id="unitsStage"><div id="calcBox" class="u">calc(100% - 40px)</div><div id="clampBox" class="u">clamp(120px, 50%, 220px)</div><div id="minBox" class="u">min(160px, 100%)</div></div>
+        <div class="units-ctl"><label for="widthRange">Container</label><input id="widthRange" class="kx-range" type="range" min="20" max="100" step="10" value="100"><span id="widthText" class="kx-mono">100%</span></div>
+        <div class="grid">
+          <div class="demo"><div class="ar-row"><div class="ar ar-169">16:9</div><div class="ar ar-11">1:1</div></div><div class="cap">aspect-ratio</div></div>
+          <div class="demo"><div class="em-box">6em wide</div><div class="cap">em units</div></div>
+          <div class="demo"><div class="row"><span class="chip mq">@media</span><span class="chip sp">@supports</span><span class="chip imp">!important</span></div><div class="cap">conditional rules</div></div>
+        </div>
+      </section>
+
+    </div>
+    <div class="bar">
+      <button id="prevBtn" class="kx-btn kx-btn-sm" type="button">Previous</button>
+      <span id="status">Group 1 of 12 · Selectors</span>
+      <button id="nextBtn" class="kx-btn kx-btn-sm" type="button">Next</button>
+    </div>
+    <pre id="readout">Read back appears here.</pre>
+  </div>
+</div>
+</body>
+</html>

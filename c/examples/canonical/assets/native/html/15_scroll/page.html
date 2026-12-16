@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Scroll</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：overflow-y: auto 的纵向滚动容器（带 position: sticky 的标题行）与 overflow: auto 的横向 + 纵向滚动容器。
+   两个容器都带 tabindex="0"（键盘能聚焦）。宿主在两个容器上听 scroll 事件、读 scrollTop / scrollLeft 与最大滚动位置，并提供程序滚动的按钮（回到顶部 / 把 Item 25 滚到标题下 / 到底 / 再滚 100px / 横向到头）。 */
+.panels { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panels .kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.panels .kx-card-title { margin-bottom: var(--kx-space-2); }
+.panel { height: 196px; overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); outline: none; }
+.panel:focus-visible { border-color: var(--kx-accent); box-shadow: 0 0 0 2px var(--kx-focus-ring); }
+.panel-head { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 var(--kx-space-3); font-size: var(--kx-text-sm); font-weight: 700; line-height: 34px; color: var(--kx-accent-text); background: var(--kx-accent); }
+.item { height: 32px; padding: 0 var(--kx-space-3); border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 31px; color: var(--kx-muted); }
+.wide-panel { overflow: auto; }
+.wide-content { width: 640px; padding: var(--kx-space-2); }
+.bar { height: 30px; margin: 4px 0; border-radius: 4px; background-image: linear-gradient(90deg, var(--kx-accent), var(--kx-demo-5)); }
+.left-card { flex: 1; min-width: 0; }
+.right-card { width: 288px; }
+.bottom { margin-top: var(--kx-space-4); padding: var(--kx-space-3) var(--kx-space-4); }
+.btns { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.tbl { display: flex; flex-direction: column; margin-top: var(--kx-space-2); }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 150px; font-weight: 600; color: var(--kx-text); }
+.c-val { flex: 1; min-width: 0; color: var(--kx-muted); font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Scroll</h1>
+    <p class="kx-subtitle">Scroll containers: wheel, scrollbar, keys and code, and read the position back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main>
+  <div class="panels">
+    <section class="kx-card left-card">
+      <h2 class="kx-card-title">Vertical scroll (50 items)</h2>
+      <div id="list" class="panel" tabindex="0">
+        <div id="listHead" class="panel-head">Sticky header</div>
+      <div class="item" id="i1">Item 1</div>
+      <div class="item" id="i2">Item 2</div>
+      <div class="item" id="i3">Item 3</div>
+      <div class="item" id="i4">Item 4</div>
+      <div class="item" id="i5">Item 5</div>
+      <div class="item" id="i6">Item 6</div>
+      <div class="item" id="i7">Item 7</div>
+      <div class="item" id="i8">Item 8</div>
+      <div class="item" id="i9">Item 9</div>
+      <div class="item" id="i10">Item 10</div>
+      <div class="item" id="i11">Item 11</div>
+      <div class="item" id="i12">Item 12</div>
+      <div class="item" id="i13">Item 13</div>
+      <div class="item" id="i14">Item 14</div>
+      <div class="item" id="i15">Item 15</div>
+      <div class="item" id="i16">Item 16</div>
+      <div class="item" id="i17">Item 17</div>
+      <div class="item" id="i18">Item 18</div>
+      <div class="item" id="i19">Item 19</div>
+      <div class="item" id="i20">Item 20</div>
+      <div class="item" id="i21">Item 21</div>
+      <div class="item" id="i22">Item 22</div>
+      <div class="item" id="i23">Item 23</div>
+      <div class="item" id="i24">Item 24</div>
+      <div class="item" id="i25">Item 25</div>
+      <div class="item" id="i26">Item 26</div>
+      <div class="item" id="i27">Item 27</div>
+      <div class="item" id="i28">Item 28</div>
+      <div class="item" id="i29">Item 29</div>
+      <div class="item" id="i30">Item 30</div>
+      <div class="item" id="i31">Item 31</div>
+      <div class="item" id="i32">Item 32</div>
+      <div class="item" id="i33">Item 33</div>
+      <div class="item" id="i34">Item 34</div>
+      <div class="item" id="i35">Item 35</div>
+      <div class="item" id="i36">Item 36</div>
+      <div class="item" id="i37">Item 37</div>
+      <div class="item" id="i38">Item 38</div>
+      <div class="item" id="i39">Item 39</div>
+      <div class="item" id="i40">Item 40</div>
+      <div class="item" id="i41">Item 41</div>
+      <div class="item" id="i42">Item 42</div>
+      <div class="item" id="i43">Item 43</div>
+      <div class="item" id="i44">Item 44</div>
+      <div class="item" id="i45">Item 45</div>
+      <div class="item" id="i46">Item 46</div>
+      <div class="item" id="i47">Item 47</div>
+      <div class="item" id="i48">Item 48</div>
+      <div class="item" id="i49">Item 49</div>
+      <div class="item" id="i50">Item 50</div>
+      </div>
+    </section>
+    <section class="kx-card right-card">
+      <h2 class="kx-card-title">Horizontal and vertical</h2>
+      <div id="wide" class="panel wide-panel" tabindex="0">
+        <div id="wideHead" class="panel-head">Sticky header</div>
+        <div class="wide-content">
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <section class="kx-card bottom">
+    <div class="btns">
+      <button id="toTop" class="kx-btn kx-btn-sm" type="button">List: top</button>
+      <button id="toItem" class="kx-btn kx-btn-sm" type="button">List: Item 25</button>
+      <button id="toBottom" class="kx-btn kx-btn-sm" type="button">List: bottom</button>
+      <button id="plus" class="kx-btn kx-btn-sm" type="button">List: +100px</button>
+      <button id="toLeft" class="kx-btn kx-btn-sm" type="button">Wide: left</button>
+      <button id="toRight" class="kx-btn kx-btn-sm" type="button">Wide: right</button>
+    </div>
+    <div class="tbl">
+      <div class="tbl-row"><span class="c-name">list scrollTop / largest</span><span id="vList" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">wide left / largest · top / largest</span><span id="vWide" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">scroll events</span><span id="vEvents" class="c-val kx-mono">list 0 · wide 0</span></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

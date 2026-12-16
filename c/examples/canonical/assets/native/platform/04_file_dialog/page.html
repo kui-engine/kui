@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — File Dialog</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示三种原生对话框：打开文件、保存文件、选文件夹。对话框是操作系统自己的（模态），KUI 只负责弹出并把用户选的路径交回来；
+   页面把三次的结果分别写在右边：路径、拆出来的文件名与扩展名，取消则写 Cancelled。过滤器同时给打开与保存对话框；保存对话框带默认文件名（「起始文件夹 / 文件名」交给 defaultPath）；
+   勾上「select several files」时 Open 弹出多选对话框（Platform::openFilesDialog），结果一行一个路径。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.opts { width: 300px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.results { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.filter-line { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); word-break: break-all; }
+.buttons { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.buttons .kx-btn { text-align: left; }
+.res { padding: var(--kx-space-2) var(--kx-space-4); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.res-head { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-bottom: var(--kx-space-1); }
+.res-state { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.res-path { min-height: 20px; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); word-break: break-all; white-space: pre-wrap; }
+.res-meta { display: flex; flex-direction: row; gap: var(--kx-space-5); margin-top: var(--kx-space-1); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.res-meta b { color: var(--kx-text); font-family: var(--kx-font-mono); font-weight: 600; }
+.history { flex: 1 1 0; min-height: 48px; height: auto; }
+.hist-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-top: var(--kx-space-3); padding-bottom: var(--kx-space-3); }
+.hist-card .kx-card-title { margin-bottom: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">File Dialog</h1>
+    <p class="kx-subtitle">Native open, save and choose-folder dialogs; the page shows what each one returned.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="opts kx-card" aria-label="Dialog options">
+    <h2 class="kx-card-title">Options</h2>
+    <div class="kx-field">
+      <label class="kx-label" for="startDir">Start in folder</label>
+      <input id="startDir" class="kx-input" type="text" placeholder="empty = system default" aria-label="Start in folder">
+    </div>
+    <div class="kx-field">
+      <label class="kx-label" for="filter">File type filter</label>
+      <select id="filter" class="kx-select" aria-label="File type filter">
+        <option value="text">Text (txt, md)</option>
+        <option value="web">Web (html, css)</option>
+        <option value="all">All files</option>
+      </select>
+      <div id="filterText" class="filter-line"></div>
+    </div>
+    <div class="kx-field">
+      <label class="kx-label" for="saveAs">Default file name (Save)</label>
+      <input id="saveAs" class="kx-input" type="text" value="untitled.txt" aria-label="Default file name for Save">
+      <div id="saveHint" class="filter-line"></div>
+    </div>
+    <label class="kx-check"><input id="multi" type="checkbox"> Open: select several files</label>
+    <div class="buttons">
+      <button id="openBtn" class="kx-btn kx-btn-primary" type="button">Open file…</button>
+      <button id="saveBtn" class="kx-btn" type="button">Save file…</button>
+      <button id="folderBtn" class="kx-btn" type="button">Select folder…</button>
+    </div>
+  </section>
+  <div class="results">
+    <div class="res" aria-label="Open result">
+      <div class="res-head"><span class="kx-tag kx-tag-accent">Open</span><span id="openState" class="res-state">Nothing chosen yet.</span></div>
+      <div id="openPath" class="res-path"></div>
+      <div class="res-meta"><span>Name <b id="openName">-</b></span><span>Extension <b id="openExt">-</b></span></div>
+    </div>
+    <div class="res" aria-label="Save result">
+      <div class="res-head"><span class="kx-tag kx-tag-success">Save</span><span id="saveState" class="res-state">Nothing chosen yet.</span></div>
+      <div id="savePath" class="res-path"></div>
+      <div class="res-meta"><span>Name <b id="saveName">-</b></span><span>Extension <b id="saveExt">-</b></span></div>
+    </div>
+    <div class="res" aria-label="Folder result">
+      <div class="res-head"><span class="kx-tag kx-tag-warning">Folder</span><span id="folderState" class="res-state">Nothing chosen yet.</span></div>
+      <div id="folderPath" class="res-path"></div>
+      <div class="res-meta"><span>Name <b id="folderName">-</b></span><span>Parent <b id="folderParent">-</b></span></div>
+    </div>
+    <section class="hist-card kx-card" aria-label="History">
+      <h2 class="kx-card-title">History</h2>
+      <div id="history" class="kx-log history"></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

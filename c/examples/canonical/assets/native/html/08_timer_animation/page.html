@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Timer Animation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的东西：宿主的 setInterval 定时器驱动页面——每一拍把本机本地时间写进 #clock / #date，把 #progress 的宽度设成「这一分钟走到第几秒」（秒数 × 100 / 59 %，宽度变化带 0.3s 的过渡），
+   并给 #counter 记一拍。右边的控件改拍的间隔（250 / 500 / 1000 / 2000 ms，宿主清掉旧定时器、起一个新的）、暂停 / 继续（清掉 / 重起定时器）、把拍数清零。 */
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.face { display: flex; flex-direction: column; align-items: center; padding: var(--kx-space-5) var(--kx-space-4); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+#clock { font-family: var(--kx-font-mono); font-size: 58px; font-weight: 700; letter-spacing: 2px; color: var(--kx-accent); }
+#date { margin-top: var(--kx-space-2); font-size: var(--kx-text-lg); color: var(--kx-muted); }
+.bar { position: relative; width: 100%; height: 10px; margin-top: var(--kx-space-5); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: 5px; overflow: hidden; }
+#progress { height: 100%; background: linear-gradient(90deg, var(--kx-accent), var(--kx-demo-5)); border-radius: 5px; transition-property: width; transition-duration: 300ms; transition-timing-function: ease; }
+.bar-labels { display: flex; flex-direction: row; justify-content: space-between; width: 100%; margin-top: 6px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-5); margin-top: var(--kx-space-4); }
+.tbl { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 110px; font-weight: 600; color: var(--kx-text); }
+.c-how { flex: 1; color: var(--kx-muted); }
+.c-val { width: 110px; text-align: right; font-weight: 700; color: var(--kx-text); }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.btns .kx-btn { flex: 1; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side > .kx-card { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Timer Animation</h1>
+    <p class="kx-subtitle">A setInterval timer drives a clock, a progress bar and a tick counter.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Local time</h2>
+      <span id="stateTag" class="kx-tag kx-tag-success">Running</span>
+    </div>
+    <div class="face">
+      <div id="clock">00:00:00</div>
+      <div id="date">Loading...</div>
+      <div class="bar"><div id="progress" style="width: 0%"></div></div>
+      <div class="bar-labels"><span>0 s</span><span>seconds of the minute</span><span>59 s</span></div>
+    </div>
+    <div class="tbl">
+      <div class="tbl-row"><span class="c-name">ticks</span><span class="c-how">timer callbacks so far</span><span id="counter" class="c-val kx-mono">Ticks: 0</span></div>
+      <div class="tbl-row"><span class="c-name">interval</span><span class="c-how">setInterval period</span><span id="intervalText" class="c-val kx-mono">1000 ms</span></div>
+      <div class="tbl-row"><span class="c-name">rate</span><span class="c-how">expected ticks per second</span><span id="rate" class="c-val kx-mono">1</span></div>
+      <div class="tbl-row"><span class="c-name">progress</span><span class="c-how">width of the bar</span><span id="progressText" class="c-val kx-mono">0%</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Timer</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="interval">interval</label>
+          <select id="interval" class="kx-select sm">
+            <option value="250">250 ms</option>
+            <option value="500">500 ms</option>
+            <option value="1000" selected>1000 ms</option>
+            <option value="2000">2000 ms</option>
+          </select>
+        </div>
+        <div class="btns">
+          <button id="pauseBtn" class="kx-btn kx-btn-primary" type="button">Pause</button>
+          <button id="resetBtn" class="kx-btn" type="button">Reset ticks</button>
+        </div>
+        <p class="kx-card-hint">Pause clears the timer; Resume starts a new one. The clock reads the machine's local time on every tick, so a paused clock is simply not updated.</p>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

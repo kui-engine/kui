@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Command Lab</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文里的状态命令（blendFunc / scissor / colorMask）与 readPixels。画布固定 384 x 288 像素。 */
+.side { width: 308px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 384px; height: 288px; background: #1f1f33; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); cursor: crosshair; }
+.readout { margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1 1 0; min-width: 0; }
+.pair .kx-select { padding-left: 8px; padding-right: 8px; font-size: var(--kx-text-sm); }
+.masks { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+#log { height: 196px; font-size: 10px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Command Lab</h1>
+    <p class="kx-subtitle">Three translucent squares over a two-tone backdrop. Change the blend function, the scissor box and the colour mask; click the canvas to read a pixel back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Scene</h2>
+      <span id="blendTag" class="kx-tag kx-tag-accent">Blend: alpha</span>
+    </div>
+    <canvas id="gl" width="384" height="288"></canvas>
+    <div id="readout" class="readout kx-mono kx-muted">Click the canvas to read a pixel with readPixels</div>
+    <div class="stats">
+      <div class="kx-stat"><span id="calls" class="kx-stat-value">Draw calls 0</span><span class="kx-stat-label">gl:perfCounters()</span></div>
+      <div class="kx-stat"><span id="scissorStat" class="kx-stat-value">Scissor off</span><span class="kx-stat-label">SCISSOR_TEST</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="kx-stack">
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="blend">Blend</label>
+            <select id="blend" class="kx-select">
+              <option value="alpha" selected>Alpha</option>
+              <option value="add">Additive</option>
+              <option value="mul">Multiply</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="scissor">Scissor</label>
+            <select id="scissor" class="kx-select">
+              <option value="off" selected>Off</option>
+              <option value="box">Box</option>
+              <option value="half">Left half</option>
+              <option value="strip">Strip</option>
+            </select>
+          </div>
+        </div>
+        <div class="kx-field">
+          <span class="kx-label">Colour mask</span>
+          <div class="masks">
+            <label class="kx-check"><input id="maskR" type="checkbox" checked> R</label>
+            <label class="kx-check"><input id="maskG" type="checkbox" checked> G</label>
+            <label class="kx-check"><input id="maskB" type="checkbox" checked> B</label>
+          </div>
+        </div>
+        <div class="kx-field">
+          <span class="kx-label">Commands this frame</span>
+          <div id="log" class="kx-log"></div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 场景：左半浅灰、右半深灰的背景（两个不透明矩形，画的时候关掉混合），再按顺序画三个半透明方块（红、绿、蓝，alpha 0.6）。
+-- 页面上的几个控件就是几条 GL 状态命令：blendFunc / enable(BLEND)（Alpha / Additive / Multiply / Off 四种）、scissor + enable(SCISSOR_TEST)（只画一个盒子里面）、colorMask（哪些通道可写）。
+-- 每帧先在「没有 scissor、全通道可写」的状态下清屏，所以 scissor 之外是清屏色；右边「Commands this frame」列的就是这一帧真正发出去的命令。
+-- 点画布：用 readPixels 读回那个像素（GL 坐标原点在左下角，所以要翻一下 y）。
+local W, H = 384, 288
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+local gl = canvas:getContext("webgl")
+if not gl then
+  local tag = byId("blendTag")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-accent"); tag.classList:add("kx-tag-danger")
+  return
+end
+
+local CLEAR = { 0.12, 0.12, 0.2 }
+-- 矩形都用画布像素坐标（左上角原点）：{ x, y, 宽, 高, r, g, b, a }
+local BACKDROP = {
+  { 0, 0, 192, 288, 0.78, 0.78, 0.78, 1.0 },
+  { 192, 0, 192, 288, 0.25, 0.25, 0.25, 1.0 },
+}
+local SQUARES = {
+  { 84, 48, 120, 112, 0.91, 0.2, 0.2, 0.6 },
+  { 144, 96, 120, 112, 0.2, 0.8, 0.31, 0.6 },
+  { 114, 144, 120, 100, 0.2, 0.4, 0.91, 0.6 },
+}
+local SCISSORS = {
+  box = { 72, 40, 192, 176 },          -- 画布像素（左上角原点）：x, y, 宽, 高
+  half = { 0, 0, 192, 288 },
+  strip = { 0, 208, 384, 80 },
+}
+local BLENDS = {
+  alpha = { "SRC_ALPHA", "ONE_MINUS_SRC_ALPHA" },
+  add = { "SRC_ALPHA", "ONE" },
+  mul = { "DST_COLOR", "ZERO" },
+}
+local state = { blend = "alpha", scissor = "off", r = true, g = true, b = true, read = nil }
+
+local VS = [[
+  attribute vec2 aUnit;
+  uniform vec4 uRect;       // x, y, 宽, 高（画布像素，左上角原点）
+  uniform vec2 uCanvas;
+  void main() {
+    vec2 p = uRect.xy + aUnit * uRect.zw;
+    gl_Position = vec4(p.x / uCanvas.x * 2.0 - 1.0, 1.0 - p.y / uCanvas.y * 2.0, 0.0, 1.0);
+  }
+]]
+local FS = [[
+  precision mediump float;
+  uniform vec4 uColor;
+  void main() { gl_FragColor = uColor; }
+]]
+local function compile(kind, source)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, source)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then
+    print("Shader compile error: " .. gl:getShaderInfoLog(shader))
+    return nil
+  end
+  return shader
+end
+local program = gl:createProgram()
+gl:attachShader(program, compile(gl.VERTEX_SHADER, VS))
+gl:attachShader(program, compile(gl.FRAGMENT_SHADER, FS))
+gl:linkProgram(program)
+if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+  print("Program link error: " .. gl:getProgramInfoLog(program))
+  return
+end
+gl:useProgram(program)
+local vbo = gl:createBuffer()
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:bufferDataFloat(gl.ARRAY_BUFFER, { 0, 0,  1, 0,  0, 1,  1, 1 }, gl.STATIC_DRAW)
+local aUnit = gl:getAttribLocation(program, "aUnit")
+gl:enableVertexAttribArray(aUnit)
+gl:vertexAttribPointer(aUnit, 2, gl.FLOAT, false, 0, 0)
+local uRect = gl:getUniformLocation(program, "uRect")
+local uCanvas = gl:getUniformLocation(program, "uCanvas")
+local uColor = gl:getUniformLocation(program, "uColor")
+
+local function drawRect(r)
+  gl:uniform4f(uRect, r[1], r[2], r[3], r[4])
+  gl:uniform4f(uColor, r[5], r[6], r[7], r[8])
+  gl:drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+end
+
+local function tf(v) return v and "true" or "false" end
+
+local function draw()
+  local lines = {}
+  gl:beginFrame()
+  gl:viewport(0, 0, W, H)
+  gl:uniform2f(uCanvas, W, H)
+  -- 清屏：不带 scissor、通道全开、不混合
+  gl:disable(gl.SCISSOR_TEST)
+  gl:disable(gl.BLEND)
+  gl:colorMask(true, true, true, true)
+  gl:clearColor(CLEAR[1], CLEAR[2], CLEAR[3], 1.0)
+  gl:clear(gl.COLOR_BUFFER_BIT)
+  lines[#lines + 1] = "clear(COLOR_BUFFER_BIT)"
+  -- scissor
+  local box = SCISSORS[state.scissor]
+  if box then
+    local glY = H - (box[2] + box[4])
+    gl:enable(gl.SCISSOR_TEST)
+    gl:scissor(box[1], glY, box[3], box[4])
+    lines[#lines + 1] = "enable(SCISSOR_TEST)"
+    lines[#lines + 1] = string.format("scissor(%d, %d, %d, %d)", box[1], glY, box[3], box[4])
+  end
+  -- 颜色掩码：R / G / B 由页面上的开关决定，A 一直不写——画布是按预乘 alpha 合成的，帧缓冲里的 alpha 一旦小于 1，画布就会透出后面的页面（浏览器里同样）。
+  gl:colorMask(state.r, state.g, state.b, false)
+  lines[#lines + 1] = string.format("colorMask(%s, %s, %s, false)", tf(state.r), tf(state.g), tf(state.b))
+  -- 背景：不混合
+  for _, rect in ipairs(BACKDROP) do drawRect(rect) end
+  lines[#lines + 1] = "disable(BLEND)"
+  lines[#lines + 1] = "drawArrays x2 (backdrop)"
+  -- 半透明方块：按选中的混合函数
+  local blend = BLENDS[state.blend]
+  if blend then
+    gl:enable(gl.BLEND)
+    gl:blendFunc(gl[blend[1]], gl[blend[2]])
+    lines[#lines + 1] = "enable(BLEND)"
+    lines[#lines + 1] = string.format("blendFunc(%s, %s)", blend[1], blend[2])
+  else
+    gl:disable(gl.BLEND)
+    lines[#lines + 1] = "disable(BLEND)"
+  end
+  for _, rect in ipairs(SQUARES) do drawRect(rect) end
+  lines[#lines + 1] = "drawArrays x3 (squares)"
+  local perf = gl:perfCounters()
+  -- readPixels：画完之后读回点过的那个像素（glReadPixels 读的是已经写进帧缓冲的内容，不受 scissor 与颜色掩码限制）
+  if state.read then
+    local x, y = state.read[1], state.read[2]
+    local px = gl:readPixelsToTable(x, H - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE)
+    byId("readout").textContent = string.format("Pixel (%d, %d) = #%02x%02x%02x", x, y, px[1], px[2], px[3])
+    lines[#lines + 1] = string.format("readPixels(%d, %d, 1, 1)", x, H - 1 - y)
+  end
+  gl:endFrame()
+  byId("log").textContent = table.concat(lines, "\n")
+  byId("calls").textContent = "Draw calls " .. perf.drawCalls
+  byId("scissorStat").textContent = box and string.format("Scissor %d x %d", box[3], box[4]) or "Scissor off"
+  byId("blendTag").textContent = "Blend: " .. state.blend
+end
+
+byId("blend"):addEventListener("change", function(e) state.blend = e.target.value; draw() end)
+byId("scissor"):addEventListener("change", function(e) state.scissor = e.target.value; draw() end)
+byId("maskR"):addEventListener("change", function(e) state.r = e.target.checked; draw() end)
+byId("maskG"):addEventListener("change", function(e) state.g = e.target.checked; draw() end)
+byId("maskB"):addEventListener("change", function(e) state.b = e.target.checked; draw() end)
+canvas:addEventListener("mousedown", function(e)
+  local x, y = math.floor(e.offsetX), math.floor(e.offsetY)
+  if x < 0 or y < 0 or x >= W or y >= H then return end
+  state.read = { x, y }
+  draw()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+draw()
+</script>
+</body>
+</html>

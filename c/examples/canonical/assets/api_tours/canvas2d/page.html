@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — Canvas 2D</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（与其它巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; gap: var(--kx-space-3); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+
+/* ---- 本巡览：九块画布，每块 200×100 白底、没有内边距与边框（用例按元素内的相对位置取色，宿主往里画的像素与屏幕像素一一对应）。
+   四列，前八块两行在 1100×780 窗口的第一屏，第九块（二期：图案、滤镜、元素图源、编码图像、路径复制）在第三行，往下滚一点就能看到。
+   画布的 CSS 尺寸固定为 200×100：「Backing size」面板改位图尺寸时位图被拉伸到这个盒子。 ---- */
+.tour-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.frame { width: 210px; max-width: 100%; margin-bottom: var(--kx-space-2); padding: 4px;
+         border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+canvas.pane { display: block; width: 200px; height: 100px; background: #ffffff; }
+/* 判定、「Canvas info」与它的读数同一行（省出第一屏的高度） */
+.status-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.status-row #tour-result { flex: 1 1 260px; margin-bottom: 0; }
+.status-row .out { flex: 1 1 260px; }
+.kx-header { margin-bottom: var(--kx-space-3); }
+.pane-notes { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kx-space-1); font-size: var(--kx-text-sm); }
+.pane-notes dt { font-weight: 600; margin-top: var(--kx-space-2); }
+.pane-notes dt .api { display: inline; margin-left: var(--kx-space-2); font-weight: 400; }
+.pane-notes dd { margin: 0; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Canvas 2D</h1>
+    <p class="kx-subtitle">Nine &lt;canvas&gt; elements the host draws into with the Canvas 2D calls (kui_canvas2d_*, kui_canvas_*); the buttons change what is drawn and redraw it. C++, Go and Rust spell the same calls their own way.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="status-row">
+  <div id="tour-result" data-total="0" data-failed="0">running…</div>
+  <button id="btn-canvas-info" class="kx-btn kx-btn-sm" type="button">Canvas info</button>
+  <div class="out" id="canvas-info-out">canvases · backing size · animation frames</div>
+</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-shapes">
+    <h2 class="kx-card-title">Shapes &amp; lines</h2>
+    <div class="frame"><canvas class="pane" id="cv-shapes" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-shapes-color" class="kx-btn kx-btn-sm" type="button">Next fill colour</button>
+    </div>
+    <div class="out" id="shapes-out">fill=#ef4444</div>
+  </section>
+
+  <section class="kx-card" id="p-grad">
+    <h2 class="kx-card-title">Gradients</h2>
+    <div class="frame"><canvas class="pane" id="cv-grad" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-grad-swap" class="kx-btn kx-btn-sm" type="button">Swap linear stops</button>
+    </div>
+    <div class="out" id="grad-out">linear=red>blue</div>
+  </section>
+
+  <section class="kx-card" id="p-text">
+    <h2 class="kx-card-title">Text</h2>
+    <div class="frame"><canvas class="pane" id="cv-text" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-text-align" class="kx-btn kx-btn-sm" type="button">Next alignment</button>
+    </div>
+    <div class="out" id="text-out">align=start</div>
+  </section>
+
+  <section class="kx-card" id="p-image">
+    <h2 class="kx-card-title">Images &amp; pixels</h2>
+    <div class="frame"><canvas class="pane" id="cv-image" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-image-rotate" class="kx-btn kx-btn-sm" type="button">Rotate pixels</button>
+    </div>
+    <div class="out" id="image-out">top-left=#ff0000</div>
+  </section>
+
+  <section class="kx-card" id="p-path">
+    <h2 class="kx-card-title">Path batch vs call by call</h2>
+    <div class="frame"><canvas class="pane" id="cv-path" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-path-rule" class="kx-btn kx-btn-sm" type="button">Toggle fill rule</button>
+    </div>
+    <div class="out" id="path-out">rule=nonzero</div>
+  </section>
+
+  <section class="kx-card" id="p-comp">
+    <h2 class="kx-card-title">State &amp; compositing</h2>
+    <div class="frame"><canvas class="pane" id="cv-comp" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-comp-next" class="kx-btn kx-btn-sm" type="button">Next blend mode</button>
+    </div>
+    <div class="out" id="comp-out">op=source-over</div>
+  </section>
+
+  <section class="kx-card" id="p-anim">
+    <h2 class="kx-card-title">Timer animation</h2>
+    <div class="frame"><canvas class="pane" id="cv-anim" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-anim-toggle" class="kx-btn kx-btn-sm" type="button">Pause</button>
+    </div>
+    <div class="out" id="anim-out">state=running</div>
+  </section>
+
+  <section class="kx-card" id="p-size">
+    <h2 class="kx-card-title">Backing size</h2>
+    <div class="frame"><canvas class="pane" id="cv-size" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-size-toggle" class="kx-btn kx-btn-sm" type="button">Toggle backing size</button>
+    </div>
+    <div class="out" id="size-out">backing=200x100</div>
+  </section>
+
+  <section class="kx-card" id="p-more">
+    <h2 class="kx-card-title">Patterns, filters &amp; more</h2>
+    <div class="frame"><canvas class="pane" id="cv-more" width="200" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-more-pattern" class="kx-btn kx-btn-sm" type="button">Next repetition</button>
+      <button id="btn-more-filter" class="kx-btn kx-btn-sm" type="button">Next filter</button>
+    </div>
+    <div class="out" id="more-out">repetition · filter</div>
+  </section>
+</div>
+
+<h2 class="log-title">What each pane draws</h2>
+<dl class="pane-notes">
+  <dt>Shapes &amp; lines <span class="api">fill_rect · clear_rect · stroke_rect · round_rect · arc · fill · stroke · line dash / cap / join</span></dt>
+  <dd>A filled rectangle with a hole punched by clear_rect, a stroked rectangle, a rounded rectangle, a circle with an outline,
+      a dashed line, a round-capped and a butt-capped line and a bevel-joined polyline.</dd>
+  <dt>Gradients <span class="api">kui_canvas_gradient_create_linear / radial / conic · add_color_stop · set_fill_gradient · set_stroke_gradient</span></dt>
+  <dd>A linear, a radial and a conic gradient fill, and a gradient-stroked frame. The gradient is released right after it is set;
+      the context keeps its own reference.</dd>
+  <dt>Text <span class="api">set_font · fill_text · stroke_text · measure_text · text align / baseline</span></dt>
+  <dd>Filled and outlined text, an aligned word with a bar as wide as measure_text says it is, and text squeezed into a max width.</dd>
+  <dt>Images &amp; pixels <span class="api">image_create_rgba · image_load_file · draw_image · get_image_data · put_image_data</span></dt>
+  <dd>A 2×2 pixel image scaled up without smoothing, an image file the host wrote (whole and cropped), and a copy of the pixel
+      image made with get_image_data / put_image_data.</dd>
+  <dt>Path batch vs call by call <span class="api">kui_canvas_path_* · append_path · fill_path · stroke_path · move_to … close_path</span></dt>
+  <dd>The left half is drawn from path objects whose verbs are handed over in one call; the right half draws the same shapes one call at a time.
+      The two halves must be identical.</dd>
+  <dt>State &amp; compositing <span class="api">save · restore · translate · rotate · scale · transform · composite op · global alpha · shadow · clip</span></dt>
+  <dd>Two overlapping squares blended with the chosen composite operation, a half-transparent square, a drop shadow, a rotated and scaled
+      square, a transformed square and a circular clip.</dd>
+  <dt>Timer animation <span class="api">clear_rect · arc · fill (every tick)</span></dt>
+  <dd>A ball bouncing along a line, redrawn by a repeating timer; the button pauses and resumes it.</dd>
+  <dt>Backing size <span class="api">kui_canvas_set_backing_size · get_backing_size · read_pixels</span></dt>
+  <dd>The canvas keeps a 200×100 box on the page; the button changes its bitmap size (which clears it and resets the context) and redraws.</dd>
+  <dt>Patterns, filters &amp; more <span class="api">offscreen_create · offscreen_to_image · pattern_create · set_fill_pattern · set_stroke_pattern · set_filter_css · draw_element · image_create_encoded · path_clone · path_add_path</span></dt>
+  <dd>An 8×8 tile drawn on an offscreen canvas tiles a square and a thick stroked line (the first button cycles the repetition);
+      two squares of the same colour, the right one through a filter (the second button cycles it); the top-left corner of this
+      canvas drawn onto itself at twice the size; a BMP decoded from bytes in memory; and two triangles from one path copied and
+      added again with a translation. The self-check also tests isPointInPath / isPointInStroke and reads the drawing state back.</dd>
+</dl>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Skybox</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 程序化 cubemap 天空：宿主用 setSkyboxCubemap 给出天顶 / 地平线 / 地底三种颜色与一个太阳（方向、角直径、亮度），扩展生成六个面的天空，
+   并用同一张 cubemap 生成 IBL（环境光与反射），所以左边的全金属球反射的是这片天空、右边的哑光球被它照亮；太阳另有一盏方向光（方向取 -太阳方向）。
+   页面上的 Sky / Ambient / Sun / Top / Horizon 是向扩展读回的天空状态（getSkyboxInfo），不是宿主记的账。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 56px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 68px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Skybox</h1>
+    <p class="kx-subtitle">A procedural cubemap sky with a sun; the metal sphere reflects it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="skyKind" class="kx-stat-value">—</span><span class="kx-stat-label">Sky</span></div>
+      <div class="kx-stat"><span id="ambient" class="kx-stat-value">—</span><span class="kx-stat-label">Ambient</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Sun</dt><dd id="sunInfo">—</dd>
+      <dt>Top</dt><dd id="topInfo">—</dd>
+      <dt>Horizon</dt><dd id="horizonInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Sky">
+      <h2 class="card-title">Sky</h2>
+      <div class="line"><span class="lab">Preset</span>
+        <select id="preset" class="kx-select" aria-label="Sky preset">
+          <option value="day" selected>Day</option>
+          <option value="sunset">Sunset</option>
+          <option value="night">Night</option>
+          <option value="overcast">Overcast</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">None</option>
+        </select></div>
+      <div class="line"><span class="lab">Ambient</span><input id="ambientRange" class="kx-range" type="range" min="25" max="200" step="25" value="100"><span id="ambientVal" class="val">1.00</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Sun">
+      <h2 class="card-title">Sun</h2>
+      <div class="line"><span class="lab">Elevation</span><input id="elevation" class="kx-range" type="range" min="0" max="60" step="5" value="20"><span id="elevationVal" class="val">20°</span></div>
+      <div class="line"><span class="lab">Azimuth</span><input id="azimuth" class="kx-range" type="range" min="0" max="345" step="15" value="165"><span id="azimuthVal" class="val">165°</span></div>
+      <div class="line"><span class="lab">Size</span><input id="size" class="kx-range" type="range" min="0" max="20" step="2" value="6"><span id="sizeVal" class="val">6°</span></div>
+      <div class="line"><span class="lab">Power</span><input id="power" class="kx-range" type="range" min="0" max="50" step="5" value="20"><span id="powerVal" class="val">20</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

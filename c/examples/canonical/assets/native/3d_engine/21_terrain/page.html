@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Terrain</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 地形：一块 64 x 64 格、10 x 10 米的程序化高度场（createTerrain：多倍频值噪声，整数算法，同样的参数在任何平台上逐位相同），顶点色按高度从低处的绿渐变到高处的浅棕。
+   Seed / Octaves / Height 任何一项变了就销毁旧地形、按新参数重建；探针小球按 getTerrainHeight 读回的地面高度贴地放在 (Probe X, Probe Z)；
+   一块蓝色平面当水面放在 Sea level（高度的百分比）处，0 % 时把它从场景里拿掉。读数全是向扩展读回的：格子 / 顶点 / 三角形数与最低 / 最高点 getTerrainInfo、
+   地面高度 getTerrainHeight、探针与水面的高度 getEntityTransform、水面在不在场景 isEntityInScene、物体数 getSceneStats。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 54px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 68px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.mono { font-family: var(--kx-font-mono); color: var(--kx-text); overflow-wrap: anywhere; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Terrain</h1>
+    <p class="kx-subtitle">A procedural height field with a probe and a water plane.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Terrain">
+    <h2 class="card-title">Terrain <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="objects" class="kx-stat-value">—</span><span class="kx-stat-label">Objects</span></div>
+      <div class="kx-stat"><span id="inScene" class="kx-stat-value">—</span><span class="kx-stat-label">In scene</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Mesh</dt><dd id="meshInfo">—</dd>
+      <dt>Heights</dt><dd id="heightInfo">—</dd>
+      <dt>Probe</dt><dd id="probeInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Height field">
+      <h2 class="card-title">Height field</h2>
+      <div class="line"><span class="lab">Seed</span>
+        <select id="seed" class="kx-select" aria-label="Seed">
+          <option value="1234" selected>1234</option>
+          <option value="7">7</option>
+          <option value="42">42</option>
+          <option value="2024">2024</option>
+          <option value="31337">31337</option>
+        </select></div>
+      <div class="line"><span class="lab">Octaves</span><input id="octaves" class="kx-range" type="range" min="1" max="8" step="1" value="5"><span id="octavesVal" class="val">5</span></div>
+      <div class="line"><span class="lab">Height</span><input id="height" class="kx-range" type="range" min="2" max="12" step="1" value="8"><span id="heightVal" class="val">2.00 m</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Probe and water">
+      <h2 class="card-title">Probe and water</h2>
+      <div class="line"><span class="lab">Probe X</span><input id="probeX" class="kx-range" type="range" min="-9" max="9" step="1" value="0"><span id="probeXVal" class="val">0.0 m</span></div>
+      <div class="line"><span class="lab">Probe Z</span><input id="probeZ" class="kx-range" type="range" min="-9" max="9" step="1" value="0"><span id="probeZVal" class="val">0.0 m</span></div>
+      <div class="line"><span class="lab">Sea level</span><input id="sea" class="kx-range" type="range" min="0" max="6" step="1" value="3"><span id="seaVal" class="val">30 %</span></div>
+      <p id="waterInfo" class="info mono">—</p>
+      <div class="btn-row">
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Extension Notification</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 扩展里有一个通知队列（先进先出，最多 16 条，满了挤掉最老的）：宿主用 postNotice 往里放、用 takeNotice 往外取，取出来的画成右边的 toast 栈（最新的在上、最多留 4 个）。
+   带 notify="true" 的 <kui-hello> 自己连接 / 断开 / 属性变化时，扩展也会往队列里放通知（Probe 卡片）。宿主每 150 ms 取一次；勾上 Pause polling 就不取了，
+   通知堆在扩展的队列里（Queued 在涨，到 16 封顶）——Burst 20 一次放 20 条，看队列怎么挤掉最老的。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.left { flex: none; width: 330px; }
+.right { flex: 1 1 0; min-width: 0; }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.row .grow { flex: 1 1 0; min-width: 0; }
+.row .kx-select { width: 112px; flex: none; }
+.btns { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); min-height: 16px; }
+#slot { min-height: 36px; }
+#slot kui-hello { display: block; }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.stackcard { flex: 1 1 0; min-height: 0; }
+#toasts { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); overflow: hidden; }
+.toast { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 8px 12px; border: 1px solid var(--kx-border); border-left-width: 4px; border-radius: var(--kx-radius-sm); background: var(--kx-raised); cursor: pointer; }
+.toast .lvl { flex: none; width: 64px; font-size: var(--kx-text-xs); font-weight: 600; text-transform: uppercase; }
+.toast .msg { flex: 1 1 0; min-width: 0; font-size: var(--kx-text-sm); color: var(--kx-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast .nid { flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.toast.t-info { border-left-color: var(--kx-info); }
+.toast.t-info .lvl { color: var(--kx-info); }
+.toast.t-success { border-left-color: var(--kx-success); }
+.toast.t-success .lvl { color: var(--kx-success); }
+.toast.t-warning { border-left-color: var(--kx-warning); }
+.toast.t-warning .lvl { color: var(--kx-warning); }
+.toast.t-error { border-left-color: var(--kx-danger); }
+.toast.t-error .lvl { color: var(--kx-danger); }
+.empty { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Extension Notification</h1>
+    <p class="kx-subtitle">Extension results drive a live notification component.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<kui-hello id="handle" mode="data" style="display: none;"></kui-hello>
+<div class="stage">
+  <div class="col left">
+    <section class="panel kx-card" aria-label="Post">
+      <h2 class="card-title">Post a notice</h2>
+      <div class="row">
+        <select id="level" class="kx-select" aria-label="level">
+          <option value="info">info</option>
+          <option value="success">success</option>
+          <option value="warning">warning</option>
+          <option value="error">error</option>
+        </select>
+        <input id="message" class="kx-input grow" type="text" value="Build finished" spellcheck="false" aria-label="message">
+      </div>
+      <div class="btns">
+        <button id="post" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Post</button>
+        <button id="burst" class="kx-btn kx-btn-sm" type="button">Burst 20</button>
+      </div>
+      <p id="hint" class="hint">Posts go into the extension's queue.</p>
+    </section>
+    <section class="panel kx-card" aria-label="Probe">
+      <h2 class="card-title">Probe <span class="kx-muted">(notify="true")</span></h2>
+      <div id="slot"></div>
+      <div class="btns">
+        <button id="probeAdd" class="kx-btn kx-btn-sm" type="button">Add probe</button>
+        <button id="probeRename" class="kx-btn kx-btn-sm" type="button">Rename probe</button>
+        <button id="probeRemove" class="kx-btn kx-btn-sm" type="button">Remove probe</button>
+      </div>
+      <p class="hint">The extension posts a notice when the probe connects, changes an attribute or leaves.</p>
+    </section>
+  </div>
+  <div class="col right">
+    <section class="panel kx-card stackcard" aria-label="Notices">
+      <div class="row">
+        <h2 class="card-title grow">Notices <span class="kx-muted">(click one to dismiss)</span></h2>
+        <button id="dismissAll" class="kx-btn kx-btn-sm" type="button">Dismiss all</button>
+      </div>
+      <div class="stats">
+        <div class="kx-stat"><span id="queued" class="kx-stat-value">—</span><span class="kx-stat-label">Queued in the extension</span></div>
+        <div class="kx-stat"><span id="received" class="kx-stat-value">—</span><span class="kx-stat-label">Received</span></div>
+      </div>
+      <label class="kx-check"><input id="paused" type="checkbox"> Pause polling</label>
+      <div id="toasts"></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

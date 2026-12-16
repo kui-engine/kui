@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -138,6 +139,11 @@ inline KuiStatus writeDialogResult(const kui::Optional<kui::String>& result,
     }
     return writeString(*result, buf, capacity, out_len);
 }
+
+// The paths the last kui_platform_open_files_dialog returned, kept until the next call so each can be re-read with a
+// bigger buffer (the dialog itself cannot be repeated).
+inline std::mutex g_open_files_mutex;
+inline std::vector<std::string> g_open_files_result;
 
 inline std::vector<kui::ExtensionValue> extensionArgs(
         const KuiCExtensionValue* args, size_t count) {
@@ -261,6 +267,26 @@ KuiStatus kui_platform_open_file_dialog(const KuiCFileDialogOptions* options,
     KUI_C_BEGIN
         return writeDialogResult(kui::Platform::openFileDialog(fileDialogOptions(options)),
                                  buf, capacity, out_len);
+    KUI_C_END
+}
+
+KuiStatus kui_platform_open_files_dialog(const KuiCFileDialogOptions* options, size_t* out_count) {
+    if (!out_count) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        std::vector<kui::String> paths = kui::Platform::openFilesDialog(fileDialogOptions(options));
+        std::lock_guard<std::mutex> lock(g_open_files_mutex);
+        g_open_files_result.assign(paths.begin(), paths.end());
+        *out_count = g_open_files_result.size();
+        return g_open_files_result.empty() ? KUI_ERR_NOT_FOUND : KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_platform_open_files_dialog_get_path(size_t index, char* buf, size_t capacity,
+                                                  size_t* out_len) {
+    KUI_C_BEGIN
+        std::lock_guard<std::mutex> lock(g_open_files_mutex);
+        if (index >= g_open_files_result.size()) return KUI_ERR_NOT_FOUND;
+        return writeString(g_open_files_result[index], buf, capacity, out_len);
     KUI_C_END
 }
 
@@ -623,6 +649,21 @@ KuiStatus kui_media_get_playback_flags(KuiElement* value, int* out_loop, int* ou
         if (out_autoplay) *out_autoplay = nativeMedia->autoplay() ? 1 : 0;
         if (out_ended) *out_ended = nativeMedia->ended() ? 1 : 0;
         return KUI_OK;
+    KUI_C_END
+}
+KuiStatus kui_media_get_error_code(KuiElement* value, int* out_code) {
+    if (!value || !out_code) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        auto* nativeMedia = media(value); if (!nativeMedia) return KUI_ERR_NOT_SUPPORTED;
+        *out_code = static_cast<int>(nativeMedia->errorCode());
+        return KUI_OK;
+    KUI_C_END
+}
+KuiStatus kui_media_get_error_message(KuiElement* value, char* buf, size_t buf_capacity, size_t* out_len) {
+    if (!value) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        auto* nativeMedia = media(value); if (!nativeMedia) return KUI_ERR_NOT_SUPPORTED;
+        return writeString(nativeMedia->errorMessage(), buf, buf_capacity, out_len);
     KUI_C_END
 }
 KuiStatus kui_lottie_stop(KuiElement* value) {
@@ -1922,11 +1963,9 @@ KuiStatus kui_element_invalidate_rect(KuiElement* value, float x, float y, float
         auto* owner = native->ownerDocument();
         if (!owner) return KUI_OK;
         auto* renderer = owner->renderer();
-        auto* box = native->layoutBox();
-        if (renderer && box) {
-            const kui::Rect content = box->absoluteContentRect();
-            renderer->invalidateRect({content.x + x, content.y + y, width, height});
-        } else {
+        // 内容盒局部矩形 → 视口矩形（随祖先滚动 / 根滚动 / transform）；没有渲染器或盒时（第一次排版之前）
+        // 退回 markNeedsPaint，整份文档重画。
+        if (!(renderer && renderer->invalidateElementRect(*native, kui::Rect{x, y, width, height}))) {
             native->markNeedsPaint();
         }
         owner->scheduleRepaint();

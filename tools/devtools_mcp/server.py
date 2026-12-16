@@ -27,8 +27,10 @@ Usage (Windsurf mcp_config.json / user settings):
   }
 
 Requirements:
-  pip install mcp websockets httpx
+  pip install "mcp>=1.2.0,<2" websockets httpx
   (or: pip install -r tools/kui_devtools_mcp/requirements.txt)
+  mcp 2.x moved FastMCP to mcp.server.mcpserver with an incompatible API and is
+  not supported yet; mcp.server.fastmcp first shipped in mcp 1.2.0.
 """
 
 from __future__ import annotations
@@ -45,7 +47,42 @@ from typing import Any
 import httpx
 import websockets
 import websockets.exceptions
-from mcp.server.fastmcp import FastMCP
+
+# 本工具按 mcp 1.x 的 FastMCP 接口写成：`mcp.server.fastmcp` 自 mcp 1.2.0 起才有，mcp 2.x 把它搬到了
+# `mcp.server.mcpserver`（类名 MCPServer，接口不兼容，尚未适配）。依赖声明（requirements.txt、README、
+# 上面的 docstring）与这里必须是同一个范围；不在这个范围里时，无保护的 import 只会让 MCP 宿主看到
+# 「连接已关闭」，看不到原因，所以导入失败时把版本要求与安装命令写到 stderr 再退出。
+MCP_REQUIREMENT = "mcp>=1.2.0,<2"
+
+
+def fastmcp_import_failure_message(error: BaseException, installed_version: str | None) -> str:
+    """导入 mcp.server.fastmcp 失败时给操作者看的说明（纯函数，便于测试）。"""
+    found = f"mcp {installed_version}" if installed_version else "no mcp package"
+    found_zh = f"当前检测到 {found}" if installed_version else "当前环境没有检测到 mcp 包"
+    return (
+        f"KUI DevTools MCP 无法导入 mcp.server.fastmcp：{found_zh}（{type(error).__name__}: {error}）。\n"
+        f"本工具按 mcp 1.x 的 FastMCP 接口编写，要求 {MCP_REQUIREMENT}"
+        "（mcp 2.x 已把它搬到 mcp.server.mcpserver，接口不兼容，尚未适配）。\n"
+        f"请用运行本脚本的同一个 Python 执行：python -m pip install \"{MCP_REQUIREMENT}\" websockets httpx\n"
+        f"KUI DevTools MCP needs {MCP_REQUIREMENT} (the FastMCP API of mcp 1.x); found: {found}. "
+        f"Install with: python -m pip install \"{MCP_REQUIREMENT}\" websockets httpx"
+    )
+
+
+def _installed_mcp_version() -> str | None:
+    try:
+        from importlib import metadata
+        return metadata.version("mcp")
+    except Exception:  # noqa: BLE001  未安装 / 元数据损坏都按「没有检测到」处理
+        return None
+
+
+try:
+    from mcp.server.fastmcp import FastMCP
+except ImportError as _fastmcp_import_error:
+    raise SystemExit(
+        fastmcp_import_failure_message(_fastmcp_import_error, _installed_mcp_version())
+    ) from None
 
 # MCP 工具自身的版本独立于 KUI SDK 和 Python `mcp` 依赖版本。VERSION 会随
 # 发版镜像进 sdk/cpp/tools/devtools_mcp，缺失时宁可启动失败，也不静默把

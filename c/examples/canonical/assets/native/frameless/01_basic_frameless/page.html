@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Frameless Window</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 无边框窗口：系统不再画标题栏和边框，标题栏由页面自己画。整条标题栏声明为可拖拽区（-kui-app-region: drag，拖它移动窗口），
+   里面的按钮声明为 no-drag；窗口边缘（sizeable）可以直接拖着改大小。窗口按钮用 CSS 画图标，不用字符：各字体里 - / □ / × 的大小、粗细、基线都不一样，三个按钮对不齐。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: 0; }
+.titlebar { -kui-app-region: drag; -webkit-app-region: drag; flex: none; height: 40px; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 0 var(--kx-space-3) 0 var(--kx-space-4); background: var(--kx-surface); border-bottom: 1px solid var(--kx-border); }
+.titlebar .name { flex: 1 1 0; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.win-btn { -kui-app-region: no-drag; -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--kx-radius-sm); background: transparent; color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-xs); cursor: pointer; }
+.win-btn.wide { width: auto; padding: 0 var(--kx-space-3); }
+.win-btn:hover { background: var(--kx-raised); color: var(--kx-text); }
+.win-btn.close:hover { background: var(--kx-danger); color: var(--kx-accent-text); }
+.ico { position: relative; display: block; width: 10px; height: 10px; }
+.ico::before, .ico::after { content: ""; position: absolute; background: currentColor; }
+.ico-min::before { left: 0; top: 5px; width: 10px; height: 1px; }
+.ico-max::before { left: 0; top: 0; width: 10px; height: 10px; background: none; border: 1px solid currentColor; border-radius: 1.5px; }
+.ico-restore::before { left: 2px; top: 0; width: 8px; height: 8px; background: none; border: 1px solid currentColor; border-radius: 1.5px; }
+.ico-restore::after { left: 0; top: 2px; width: 8px; height: 8px; background: var(--kx-surface); border: 1px solid currentColor; border-radius: 1.5px; }
+.win-btn:hover .ico-restore::after { background: var(--kx-raised); }
+.ico-close::before, .ico-close::after { left: -1px; top: 5px; width: 12px; height: 1px; }
+.ico-close::before { transform: rotate(45deg); }
+.ico-close::after { transform: rotate(-45deg); }
+
+.content { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); padding: var(--kx-space-4) var(--kx-space-5); }
+.note { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.note textarea { flex: 1 1 0; min-height: 80px; resize: none; }
+.note-foot { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-top: var(--kx-space-3); }
+.note-foot .kx-grow { font-size: var(--kx-text-sm); }
+.side { width: 250px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.side .kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.side .kx-card-title { margin-bottom: var(--kx-space-2); }
+.facts { display: flex; flex-direction: column; }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.steps { margin: 0; padding: 0 0 0 var(--kx-space-4); font-size: var(--kx-text-xs); color: var(--kx-muted); line-height: 1.6; }
+.close-note { margin: var(--kx-space-2) 0 0 0; min-height: 18px; font-size: var(--kx-text-xs); color: var(--kx-warning); }
+
+/* 关闭前确认：未保存时关闭请求被 close 事件否决，页面里弹出这块确认。 */
+.scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.55); }
+.scrim.kx-hidden { display: none; }
+.confirm { width: 360px; padding: var(--kx-space-5); background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-lg); box-shadow: var(--kx-shadow); }
+.confirm h2 { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+.confirm p { margin: 0 0 var(--kx-space-4) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.confirm .actions { display: flex; flex-direction: row; justify-content: flex-end; gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<div class="titlebar">
+  <span class="name">KUI — Frameless Window</span>
+  <button id="themeBtn" class="win-btn wide" type="button" title="Switch theme">Light theme</button>
+  <button id="btn-min" class="win-btn" type="button" title="Minimize" aria-label="Minimize"><span class="ico ico-min"></span></button>
+  <button id="btn-max" class="win-btn" type="button" title="Maximize" aria-label="Maximize"><span id="maxIcon" class="ico ico-max"></span></button>
+  <button id="btn-close" class="win-btn close" type="button" title="Close" aria-label="Close"><span class="ico ico-close"></span></button>
+</div>
+<div class="content">
+  <section class="note kx-card" aria-label="Note">
+    <h2 class="kx-card-title">Quick note</h2>
+    <textarea id="note" class="kx-textarea" placeholder="Type something, then try to close the window."></textarea>
+    <div class="note-foot">
+      <span id="saveState" class="kx-tag kx-tag-success">All changes saved</span>
+      <span class="kx-grow"></span>
+      <button id="saveBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button" disabled>Save</button>
+    </div>
+    <p id="closeNote" class="close-note"></p>
+  </section>
+  <div class="side">
+    <section class="kx-card" aria-label="Window">
+      <h2 class="kx-card-title">Window</h2>
+      <div class="facts">
+        <div class="fact"><span class="fact-key">Frame</span><span id="frameText" class="fact-val">-</span></div>
+        <div class="fact"><span class="fact-key">Shadow</span><span id="shadowText" class="fact-val">-</span></div>
+        <div class="fact"><span class="fact-key">Edges</span><span id="edgeText" class="fact-val">-</span></div>
+        <div class="fact"><span class="fact-key">Size (CSS px)</span><span id="sizeText" class="fact-val">-</span></div>
+        <div class="fact"><span class="fact-key">Position</span><span id="posText" class="fact-val">-</span></div>
+        <div class="fact"><span class="fact-key">State</span><span id="stateText" class="fact-val">-</span></div>
+      </div>
+    </section>
+    <section class="kx-card" aria-label="How it works">
+      <h2 class="kx-card-title">What to try</h2>
+      <ol class="steps">
+        <li>Drag the title bar to move the window.</li>
+        <li>Drag any edge or corner to resize it.</li>
+        <li>Type in the note, then press the close button.</li>
+      </ol>
+    </section>
+  </div>
+  <div id="confirm" class="scrim kx-hidden" role="dialog" aria-label="Unsaved changes">
+    <div class="confirm">
+      <h2>Discard unsaved changes?</h2>
+      <p>The note has changes that were not saved. Closing the window now throws them away.</p>
+      <div class="actions">
+        <button id="keepBtn" class="kx-btn" type="button">Keep editing</button>
+        <button id="discardBtn" class="kx-btn kx-btn-danger" type="button">Discard and close</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

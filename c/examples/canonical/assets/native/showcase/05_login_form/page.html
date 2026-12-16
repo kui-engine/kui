@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Login Form</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个能用的登录表单：宿主持有账号表（一个演示账号，注册会再加）与登录状态，页面上的每一段提示都是从表单内容现算的——
+   登录 / 注册 / 找回密码三个面板由宿主切换（hidden 属性），登录成功后换成会话面板；字段下的错误文字、红色边框（aria-invalid）、顶部提示条、连续输错三次后锁定登录、
+   密码强度条与要求清单（注册面板里随键入更新）、显示 / 隐藏密码按钮（把 type 在 password 与 text 之间切）、记住我，全部由宿主写进页面。
+   密码框一直是 type="password"，键入的密码不会出现在页面文字或右边的操作记录里（记录只写邮箱与动作）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; justify-content: center; align-items: flex-start; gap: var(--kx-space-4); }
+.auth { width: 380px; flex: none; max-height: 100%; overflow-y: auto; padding: var(--kx-space-3) var(--kx-space-5); }
+.activity { flex: 1 1 0; min-width: 0; max-width: 340px; max-height: 100%; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); }
+.activity .kx-log { height: 250px; }
+.pane[hidden] { display: none; }
+.pane-title { margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); text-align: center; }
+.pane-sub { margin: 2px 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); text-align: center; }
+.msg { margin: 0 0 var(--kx-space-3) 0; padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); }
+.msg[hidden] { display: none; }
+.msg-ok { background: var(--kx-success-soft); color: var(--kx-success); }
+.msg-err { background: var(--kx-danger-soft); color: var(--kx-danger); }
+.msg-info { background: var(--kx-info-soft); color: var(--kx-info); }
+.field { margin-bottom: 6px; }
+.fhead { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-2); }
+.err { font-size: var(--kx-text-xs); color: var(--kx-danger); text-align: right; }
+.kx-input[aria-invalid="true"] { border-color: var(--kx-danger); }
+.pw { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.pw .kx-input { flex: 1 1 0; min-width: 0; width: auto; }
+.pw .kx-btn { flex: none; width: 64px; padding-left: 0; padding-right: 0; text-align: center; }
+.between { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin: var(--kx-space-1) 0 var(--kx-space-2) 0; }
+.link { padding: 0; background: transparent; border: none; border-radius: 3px; color: var(--kx-accent); font-family: var(--kx-font); font-size: var(--kx-text-sm); font-weight: 600; cursor: pointer; }
+.link:hover { color: var(--kx-accent-hover); text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 2px; }
+.wide { display: block; width: 100%; text-align: center; }
+.divider { margin: var(--kx-space-2) 0; text-align: center; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.social { display: flex; flex-direction: column; gap: 6px; }
+.foot { margin: var(--kx-space-2) 0 0 0; text-align: center; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.meter-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.meter { flex: 1 1 0; height: 6px; margin: var(--kx-space-1) 0; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 3px; overflow: hidden; }
+.fill { height: 100%; width: 0; border-radius: 3px; }
+.lvl1 { width: 25%; background: var(--kx-danger); }
+.lvl2 { width: 50%; background: var(--kx-warning); }
+.lvl3 { width: 75%; background: var(--kx-info); }
+.lvl4 { width: 100%; background: var(--kx-success); }
+.strength { margin-bottom: var(--kx-space-2); }
+.strength-label { flex: none; width: 104px; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.reqs { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-1) var(--kx-space-3); margin-top: 2px; }
+.req { font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.req::before { content: "○ "; }
+.req.ok { color: var(--kx-success); }
+.req.ok::before { content: "✓ "; }
+.who { display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-2); padding: var(--kx-space-3) 0; text-align: center; }
+.avatar { width: 56px; height: 56px; line-height: 56px; border-radius: 28px; background: var(--kx-accent-soft); color: var(--kx-accent); font-size: var(--kx-text-2xl); font-weight: 700; text-align: center; }
+.who-name { font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.who-mail { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.who-tag[hidden] { display: none; }
+.act-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.act-title { margin: 0; font-size: var(--kx-text-lg); font-weight: 600; color: var(--kx-text); }
+.act-note { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Login Form</h1>
+    <p class="kx-subtitle">Sign in, sign up and reset a password; passwords never reach the log.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <main id="card" class="auth kx-card">
+    <div id="msg" class="msg" role="status" hidden></div>
+    <section id="paneSignin" class="pane" aria-label="Sign in">
+      <h2 class="pane-title">Welcome back</h2>
+      <p class="pane-sub">Demo account: ada@example.com / kui-demo-1</p>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="siEmail">Email</label><span id="siEmailErr" class="err"></span></div><input id="siEmail" class="kx-input" type="email" placeholder="name@example.com" aria-label="Email"></div>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="siPass">Password</label><span id="siPassErr" class="err"></span></div><div class="pw"><input id="siPass" class="kx-input" type="password" placeholder="Enter your password" aria-label="Password"><button id="siToggle" class="kx-btn kx-btn-ghost kx-btn-sm" type="button" aria-pressed="false" aria-label="Show password">Show</button></div></div>
+      <div class="between"><label class="kx-check"><input id="siRemember" type="checkbox" aria-label="Remember me"> Remember me</label><button id="toForgot" class="link" type="button">Forgot password?</button></div>
+      <button id="siSubmit" class="kx-btn kx-btn-primary wide" type="button">Sign in</button>
+      <div class="divider">or</div>
+      <div class="social"><button id="googleBtn" class="kx-btn kx-btn-sm wide" type="button">Continue with Google</button><button id="githubBtn" class="kx-btn kx-btn-sm wide" type="button">Continue with GitHub</button></div>
+      <p class="foot">Don't have an account? <button id="toSignup" class="link" type="button">Sign up</button></p>
+    </section>
+    <section id="paneSignup" class="pane" aria-label="Sign up" hidden>
+      <h2 class="pane-title">Create account</h2>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="suName">Name</label><span id="suNameErr" class="err"></span></div><input id="suName" class="kx-input" type="text" placeholder="Your name" aria-label="Name"></div>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="suEmail">Email</label><span id="suEmailErr" class="err"></span></div><input id="suEmail" class="kx-input" type="email" placeholder="name@example.com" aria-label="Email"></div>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="suPass">Password</label><span id="suPassErr" class="err"></span></div><input id="suPass" class="kx-input" type="password" placeholder="At least 8 characters" aria-label="Password">
+        <div class="strength"><div class="meter-row"><div class="meter"><div id="strengthFill" class="fill"></div></div><span id="strengthLabel" class="strength-label">Enter a password</span></div>
+          <div class="reqs"><span id="reqLen" class="req">8+ characters</span><span id="reqLetter" class="req">A letter</span><span id="reqDigit" class="req">A digit</span></div></div></div>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="suConfirm">Confirm password</label><span id="suConfirmErr" class="err"></span></div><input id="suConfirm" class="kx-input" type="password" placeholder="Repeat the password" aria-label="Confirm password"></div>
+      <button id="suSubmit" class="kx-btn kx-btn-primary wide" type="button">Create account</button>
+      <p class="foot">Already have an account? <button id="toSignin" class="link" type="button">Sign in</button></p>
+    </section>
+    <section id="paneForgot" class="pane" aria-label="Reset password" hidden>
+      <h2 class="pane-title">Reset password</h2>
+      <p class="pane-sub">We will email you a reset link</p>
+      <div class="field kx-field"><div class="fhead"><label class="kx-label" for="fgEmail">Email</label><span id="fgEmailErr" class="err"></span></div><input id="fgEmail" class="kx-input" type="email" placeholder="name@example.com" aria-label="Email"></div>
+      <button id="fgSubmit" class="kx-btn kx-btn-primary wide" type="button">Send reset link</button>
+      <p class="foot"><button id="fgBack" class="link" type="button">Back to sign in</button></p>
+    </section>
+    <section id="paneSession" class="pane" aria-label="Signed in" hidden>
+      <div class="who">
+        <div id="avatar" class="avatar" aria-hidden="true"></div>
+        <div id="welcome" class="who-name"></div>
+        <div id="sessEmail" class="who-mail"></div>
+        <span id="sessRemember" class="kx-tag kx-tag-success who-tag" hidden>Remembered on this device</span>
+      </div>
+      <button id="signOut" class="kx-btn wide" type="button">Sign out</button>
+    </section>
+  </main>
+  <aside class="activity kx-card" aria-label="Activity">
+    <div class="act-head"><h2 class="act-title">Activity</h2><span id="logCount" class="kx-tag">0 events</span></div>
+    <div id="log" class="kx-log" role="log" aria-label="Activity log"></div>
+    <p class="act-note">Only emails and actions are logged. Passwords never are.</p>
+  </aside>
+</div>
+</body>
+</html>

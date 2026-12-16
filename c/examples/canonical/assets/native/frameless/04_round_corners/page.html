@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Round Corners</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 圆角窗口：无边框窗口的外轮廓由 Window::setFrameRadius 决定（Windows 上用窗口区域裁出圆角，是真正的窗口形状，不是页面里画的圆角；
+   最大化时窗口总是方的，半径保留、还原后重新生效）。页面里的「预览」只是同样半径的 CSS 圆角矩形，方便对照。
+   标题栏是页面自己画的：整条是拖拽区，左边三个圆点是 macOS 风格的窗口按钮（红 = 关闭请求，黄 = 最小化，绿 = 最大化 / 还原），no-drag。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: 0; }
+.titlebar { -kui-app-region: drag; -webkit-app-region: drag; flex: none; height: 44px; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 0 var(--kx-space-4); background: var(--kx-surface); border-bottom: 1px solid var(--kx-border); }
+.dots { display: flex; flex-direction: row; gap: 8px; }
+.dot { -kui-app-region: no-drag; -webkit-app-region: no-drag; width: 14px; height: 14px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 7px; cursor: pointer; }
+.dot.red { background: #ef4444; }
+.dot.yellow { background: #f59e0b; }
+.dot.green { background: #10b981; }
+.dot:hover { border-color: rgba(0, 0, 0, 0.5); }
+.titlebar .name { flex: 1 1 0; text-align: center; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.titlebar .chip { -kui-app-region: no-drag; -webkit-app-region: no-drag; padding: 3px var(--kx-space-3); border: 1px solid var(--kx-border-strong); border-radius: 999px; background: var(--kx-raised); color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-xs); cursor: pointer; }
+.titlebar .chip:hover { color: var(--kx-text); border-color: var(--kx-accent); }
+.content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); padding: var(--kx-space-5); }
+.controls { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.controls h1 { margin: 0; font-size: var(--kx-text-xl); }
+.controls .lead { margin: 0; font-size: var(--kx-text-sm); line-height: 1.5; color: var(--kx-muted); }
+.slider-head { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; }
+.slider-head .pct { font-family: var(--kx-font-mono); font-size: var(--kx-text-lg); font-weight: 700; }
+.presets { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.presets .kx-btn { flex: 1 1 0; padding: var(--kx-space-1) var(--kx-space-2); font-size: var(--kx-text-sm); }
+.presets .kx-btn.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.side { width: 210px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.preview { height: 96px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--kx-demo-1), var(--kx-demo-5)); color: #ffffff; font-size: var(--kx-text-sm); font-weight: 600; border-radius: 16px; }
+.side .kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.side .kx-card-title { margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); line-height: 1.5; }
+</style>
+</head>
+<body class="kx-page">
+<div class="titlebar">
+  <div class="dots">
+    <button id="dot-close" class="dot red" type="button" title="Close" aria-label="Close"></button>
+    <button id="dot-min" class="dot yellow" type="button" title="Minimize" aria-label="Minimize"></button>
+    <button id="dot-max" class="dot green" type="button" title="Maximize" aria-label="Maximize"></button>
+  </div>
+  <span class="name">KUI — Round Corners</span>
+  <button id="themeBtn" class="chip" type="button" title="Switch theme">Light theme</button>
+</div>
+<div class="content">
+  <section class="controls" aria-label="Window shape">
+    <h1>Round Corners</h1>
+    <p class="lead">The corner radius is a property of the window itself, not of the page: the operating system clips the window to the shape you ask for.</p>
+    <div class="slider-head"><label class="kx-label" for="radius">Corner radius</label><span id="radiusText" class="pct">16 px</span></div>
+    <input id="radius" class="kx-range" type="range" min="0" max="40" step="2" value="16">
+    <div class="presets">
+      <button id="presetSquare" class="kx-btn" type="button">Square 0</button>
+      <button id="presetSoft" class="kx-btn" type="button">Soft 8</button>
+      <button id="presetRound" class="kx-btn on" type="button">Round 16</button>
+      <button id="presetPill" class="kx-btn" type="button">Large 32</button>
+    </div>
+    <label class="kx-check"><input id="shadow" type="checkbox" checked> Window shadow</label>
+    <label class="kx-check"><input id="sizeable" type="checkbox" checked> Resize by dragging the edges</label>
+  </section>
+  <div class="side">
+    <div id="preview" class="preview" style="border-radius: 16px">Same radius in CSS</div>
+    <section class="kx-card" aria-label="Window">
+      <h2 class="kx-card-title">Window</h2>
+      <div class="fact"><span class="fact-key">Corner radius</span><span id="radiusFact" class="fact-val">16 px</span></div>
+      <div class="fact"><span class="fact-key">Shadow</span><span id="shadowFact" class="fact-val">-</span></div>
+      <div class="fact"><span class="fact-key">Edges</span><span id="edgeFact" class="fact-val">-</span></div>
+      <div class="fact"><span class="fact-key">State</span><span id="stateFact" class="fact-val">-</span></div>
+    </section>
+    <p id="hint" class="hint">A maximized window is always square; the radius applies again after Restore.</p>
+  </div>
+</div>
+</body>
+</html>

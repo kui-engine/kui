@@ -230,8 +230,10 @@ typedef enum {
 //       context menu on right-click, don't fire native KeyboardEvent)
 //
 // Coordinates in mouse/wheel events are in **element content-box pixels**
-// (host has already subtracted absoluteContentRect origin), matching the
-// painting coordinate convention.  modifiers is a bitmask:
+// (origin at the content box's top-left -- the space the paint callback draws
+// in; the host converts from viewport coordinates, so page and ancestor scroll
+// offsets and 2D CSS transforms are already accounted for).  modifiers is a
+// bitmask:
 //   bit 0 = Ctrl, bit 1 = Shift, bit 2 = Alt, bit 3 = Meta/Super
 // ===========================================================================
 
@@ -286,6 +288,13 @@ typedef struct {
     int      clickCount;    // 1 = single, 2 = double, 3 = triple (Down only)
 } KuiExtMouseEvent;
 
+// Routing: Move / Up normally go to the extension element under the pointer.  The one exception is an
+// implicit capture: an element whose onMouseEvent consumed a Down (returned non-zero) keeps receiving
+// Move events while that button stays pressed (ev->buttons carries it) and that button's Up, wherever
+// the pointer is — outside the element, outside the window (x / y may then be negative or larger than the
+// element size).  A Down that was not consumed starts no capture.  If the window loses mouse capture
+// (e.g. Alt+Tab while dragging) the element receives a synthetic Up (buttons == 0) so it can end its own
+// drag state.  The event structure and the callback signature are unchanged.
 typedef int (*KuiExtMouseEventFn)(void* element, const KuiExtMouseEvent* ev);
 
 // ---- Wheel event ----
@@ -331,6 +340,27 @@ typedef void (*KuiExtTickFn)(void* element, double dt);
 typedef int  (*KuiExtNeedsTickFn)(void* element);
 
 typedef struct { float width; float height; } KuiExtSize;
+
+// Intrinsic size negotiation.  The host asks "if I could give you `availableWidth`
+// pixels of width, how big do you want to be (content box)?".  An element whose
+// extension registers this callback is laid out like a replaced element (<img>,
+// <canvas>): CSS sizes win on the axes the page sets; on an `auto` axis the size
+// reported here is used; min/max-*, padding/border and `aspect-ratio` apply on top;
+// `display: inline` is an atomic inline box.  The host calls it:
+//   * with the width it can offer right now (block: the container's content width;
+//     flex / grid / inline-block: the width already decided),
+//   * again with the width the box ended up with when that differs from the width
+//     you reported (so `{availableWidth, availableWidth * 0.5}` style answers get a
+//     matching height after CSS or min/max changed the width),
+//   * for min-content / max-content: with 0 and with the viewport width.  An element
+//     that always takes all it is offered (an editor, a PDF page) therefore has
+//     min-content 0 and max-content = viewport width, and shrinks to its container;
+//     an element with a fixed size (a banner) reports the same value both times.
+// Not called when the page sets both axes.  It runs on the layout path (every layout
+// pass, possibly several times): keep it cheap and side-effect free.  Layout runs
+// again when an attribute of the element changes; there is no host call to request
+// layout, so a size that changes for other reasons is picked up at the next layout.
+// Negative / non-finite values are treated as 0.
 typedef KuiExtSize (*KuiExtIntrinsicSizeFn)(void* element, float availableWidth);
 
 // ===========================================================================
@@ -413,8 +443,9 @@ typedef struct {
     // handling.  Return 0 (or leave callback null) to let the host
     // continue with normal DOM event dispatch.
     //
-    // Coordinates are already in element content-box space (host has
-    // subtracted absoluteContentRect origin).
+    // Coordinates are already in element content-box space (origin at the
+    // content box's top-left; the host converts from viewport coordinates,
+    // following scrolling and 2D transforms).
     KuiExtKeyEventFn   onKeyEvent;     // KeyDown + KeyUp
     KuiExtMouseEventFn onMouseEvent;   // Down/Up/Move/Enter/Leave
     KuiExtWheelEventFn onWheelEvent;   // mouse wheel / trackpad
@@ -453,7 +484,9 @@ typedef struct {
     //   (x, y) are relative to the element's content box top-left
     //   (the same coordinate space as `KuiExtPaintContext.contentWidth/Height`
     //   and the host's `dlDrawText` / `dlFillRect` etc.).  The host
-    //   converts to viewport coords internally via `absoluteContentRect()`.
+    //   converts to viewport coords internally (following page / ancestor
+    //   scroll offsets, position:fixed and 2D transforms, so the dirty
+    //   rect stays on the element after the page scrolls).
     //
     // Behavior:
     //   * Silently no-op if (w <= 0 || h <= 0 || el == null).
@@ -618,9 +651,11 @@ typedef struct {
     // built-in `<input>` / `<textarea>`.
 
     // setImeCandidatePos: move IME candidate popup to (x, y) in element
-    // content-box coordinates.  Host converts to viewport via
-    // `absoluteContentRect()` and calls `Window::setImeCandidatePos`
-    // (Windows: ImmSetCompositionWindow CFS_POINT).
+    // content-box coordinates.  Host converts to viewport coordinates
+    // (following page / ancestor scroll offsets and 2D transforms; window
+    // client-area coordinates are the same space) and calls
+    // `Window::setImeCandidatePos` (Windows: ImmSetCompositionWindow
+    // CFS_POINT).
     //
     // Typical call site: in your `onKeyEvent` / `setValue` etc., AFTER
     // updating caret, call:
@@ -691,6 +726,15 @@ typedef struct {
     // capture -> target -> bubble path, so Lua/JS listeners registered via
     // `element:addEventListener(type, fn)` fire with `e.data` / `e.inputType`
     // readable (the same event surface the host's <input>/<textarea> use).
+    //
+    // One `input` per edit: the extension is the only source of `input` for the
+    // edits it makes.  When `onKeyEvent` consumes a keydown (returns 1) the host also
+    // drops the character message that follows it (same as a page that calls
+    // preventDefault on keydown), so a typed character produces exactly the one
+    // `input` the extension dispatches here -- no extra `beforeinput` / `input` from
+    // the host.  IME commits the extension consumes (`onImeEvent` returns 1) behave
+    // the same.  The host call cannot report cancellation, so extensions do not
+    // dispatch a cancelable `beforeinput`.
     //
     // Editor use cases (KUI-036, <kui-editor> autocomplete ergonomics):
     //   * content change:  dispatchInputEvent(el, "input", insertedText,

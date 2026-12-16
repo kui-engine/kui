@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — Media &amp; Lottie</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 08：宿主给 <audio> 打开控件、设音量并读回状态；给 <lottie-player> 设动画源（页面旁的 pulse.json）并播放，读回的状态写进两张卡片。
+   没有声卡也能跑（只读状态、不出声）；Pause / Play 暂停与继续动画。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; align-items: flex-start; justify-content: center;
+         gap: var(--kx-space-5); padding: var(--kx-space-5); }
+.panel { width: 330px; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-5); }
+.facts { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: var(--kx-space-2) var(--kx-space-3); margin: 0; }
+.facts dt { color: var(--kx-muted); font-size: var(--kx-text-sm); }
+.facts dd { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+audio { display: block; width: 100%; }
+lottie-player { display: block; width: 160px; height: 160px; align-self: center; }
+.panel .kx-btn { align-self: flex-start; white-space: nowrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — Media &amp; Lottie</h1>
+    <p class="kx-subtitle">The host drives an &lt;audio&gt; element and a &lt;lottie-player&gt; and reads their state back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="panel kx-card" aria-label="Audio">
+    <span class="kx-card-title">&lt;audio&gt;</span>
+    <audio id="audio"></audio>
+    <dl class="facts">
+      <dt>Volume</dt><dd id="volume">not set</dd>
+      <dt>readyState</dt><dd id="ready">not read</dd>
+      <dt>Media backend</dt><dd id="backend">not checked</dd>
+    </dl>
+  </section>
+  <section class="panel kx-card" aria-label="Lottie">
+    <span class="kx-card-title">&lt;lottie-player&gt;</span>
+    <lottie-player id="lottie"></lottie-player>
+    <dl class="facts">
+      <dt>Loaded</dt><dd id="loaded">no</dd>
+      <dt>Natural size</dt><dd id="size">0 x 0</dd>
+      <dt>Playing</dt><dd id="playing">no</dd>
+    </dl>
+    <button id="pauseBtn" class="kx-btn" type="button">Pause</button>
+  </section>
+</div>
+</body>
+</html>

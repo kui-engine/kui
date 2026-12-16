@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lottie Player</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<lottie-player>。动画文件 pulse.json 与本页面放在同一个目录，src 写相对文件名。 */
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-card { display: flex; flex-direction: column; }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.stage-head .kx-card-title { margin: 0; }
+.stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+lottie-player { display: block; width: 240px; height: 240px; }
+.readout { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lottie Player</h1>
+    <p class="kx-subtitle">A &lt;lottie-player&gt; plays pulse.json, a 120-frame pulse, through the player's own API.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">pulse.json</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <div class="stage">
+      <lottie-player id="lottie" src="pulse.json" loop></lottie-player>
+    </div>
+    <div class="readout">
+      <span id="status" class="kx-mono kx-muted">Loading pulse.json…</span>
+      <span id="position" class="kx-mono">Position 0 %</span>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Transport</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="playBtn" class="kx-btn kx-btn-primary" type="button">Pause</button>
+          <button id="stopBtn" class="kx-btn" type="button">Stop</button>
+        </div>
+        <label class="kx-check"><input id="loop" type="checkbox" checked> Loop</label>
+        <div class="kx-field">
+          <label class="kx-label" for="speed">Speed</label>
+          <select id="speed" class="kx-select">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="seek">Seek: <span id="seekValue" class="kx-mono">0 %</span></label>
+          <input id="seek" class="kx-range" type="range" min="0" max="100" step="5" value="0">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

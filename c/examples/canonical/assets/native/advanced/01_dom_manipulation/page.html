@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — DOM Manipulation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 DOM 编辑：宿主用 createElement / appendChild / insertBefore / cloneNode / removeChild / innerHTML 改 #container 里的卡片，
+   右边的读回区从 DOM 里重新读出个数、首尾和顺序。卡片的左边色条跟着 data-hue 走，选中的卡片有强调色外框，克隆出来的有强调色底。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tools { gap: 6px; margin-bottom: var(--kx-space-3); }
+#container { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: var(--kx-space-2); height: 128px; padding: var(--kx-space-3); overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.card { padding: 8px 14px; background: var(--kx-raised); border: 1px solid var(--kx-border); border-left: 4px solid var(--kx-demo-1); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); cursor: pointer; }
+.card[data-hue="1"] { border-left-color: var(--kx-demo-2); }
+.card[data-hue="2"] { border-left-color: var(--kx-demo-3); }
+.card[data-hue="3"] { border-left-color: var(--kx-demo-4); }
+.card[data-hue="4"] { border-left-color: var(--kx-demo-5); }
+.card.clone { background: var(--kx-accent-soft); }
+.card.sel { outline: 2px solid var(--kx-accent); outline-offset: 1px; }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.count { margin: 0 0 var(--kx-space-2) 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.order { margin: var(--kx-space-2) 0 0 0; height: 44px; overflow-y: auto; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); line-height: 1.4; color: var(--kx-text); }
+#log { height: 70px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">DOM Manipulation</h1>
+    <p class="kx-subtitle">Create, insert, clone, move and remove cards; read the tree back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Cards</h2>
+      <div class="kx-row tools">
+        <button id="addBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Append</button>
+        <button id="prependBtn" class="kx-btn kx-btn-sm" type="button">Prepend</button>
+        <button id="cloneBtn" class="kx-btn kx-btn-sm" type="button">Clone last</button>
+        <button id="rotateBtn" class="kx-btn kx-btn-sm" type="button">Move first to end</button>
+        <button id="removeBtn" class="kx-btn kx-btn-sm" type="button">Remove selected</button>
+        <button id="clearBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Clear all</button>
+      </div>
+      <div id="container">
+        <div class="card" data-n="1" data-hue="1">Item #1</div>
+        <div class="card" data-n="2" data-hue="2">Item #2</div>
+        <div class="card" data-n="3" data-hue="3">Item #3</div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Read back</h2>
+      <p id="counter" class="count">Elements: 3</p>
+      <div class="row-kv"><span class="row-key">First</span><span id="first" class="row-val">Item #1</span></div>
+      <div class="row-kv"><span class="row-key">Last</span><span id="last" class="row-val">Item #3</span></div>
+      <div class="row-kv"><span class="row-key">Selected</span><span id="selected" class="row-val">none</span></div>
+      <p class="kx-card-hint" style="margin: 12px 0 0 0;">Order in the DOM</p>
+      <p id="order" class="order">1 &gt; 2 &gt; 3</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Behind the buttons</h2>
+      <p class="kx-card-hint" style="margin: 0;">appendChild, insertBefore, cloneNode(true), removeChild and innerHTML; moving a card is appendChild on a node that is already attached.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

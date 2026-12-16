@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Timing Functions</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：transition-timing-function（以及 transition-delay 取负值、transition-duration），写在页面里（共享样式只管外壳）。 */
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-card { display: flex; flex-direction: column; }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.stage-head .kx-card-title { margin: 0; }
+.stage-note { margin: auto 0 0 0; padding-top: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+
+.track { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); height: 36px; }
+.name { width: 104px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.bar { position: relative; flex: 1 1 0; min-width: 0; height: 8px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 5px; }
+/* 轨道有效行程 = 轨道宽 − 圆点宽：圆点的 left 从 0% 走到 100%（百分比按 rail 的宽度），终点正好贴着轨道右端。 */
+.rail { position: absolute; left: 0; right: 18px; top: -7px; height: 18px; }
+.dot { position: absolute; left: 0%; top: 0; width: 18px; height: 18px; border-radius: 9px; }
+.dot-1 { background: var(--kx-demo-1); }
+.dot-2 { background: var(--kx-demo-2); }
+.dot-3 { background: var(--kx-demo-3); }
+.dot-4 { background: var(--kx-demo-4); }
+.dot-5 { background: var(--kx-demo-5); }
+.dot-6 { background: var(--kx-info); }
+.dot-7 { background: var(--kx-success); }
+/* 过渡本身（property / duration / delay / timing-function）由宿主写成每个圆点的内联样式。 */
+/* 过渡的 property 也由宿主写进内联样式（Reset 时写 none 取消正在跑的过渡）。 */
+
+.curve-text { margin: 0 0 var(--kx-space-3) 0; font-size: var(--kx-text-xs); color: var(--kx-muted); word-break: break-all; }
+.curve-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2) var(--kx-space-4); }
+.curve-grid .kx-label { margin-bottom: 2px; }
+.field-row { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.field-row .kx-field { flex: 1 1 0; min-width: 0; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Timing Functions</h1>
+    <p class="kx-subtitle">Seven dots, one distance, one duration: only the timing function differs.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Tracks</h2>
+      <span id="counts" class="kx-tag kx-tag-accent">Started 0 · Ended 0</span>
+    </div>
+    <div id="tracks">
+      <div class="track"><span id="name1" class="name kx-mono">ease</span><div class="bar"><div class="rail"><div id="d1" class="dot dot-1"></div></div></div></div>
+      <div class="track"><span id="name2" class="name kx-mono">linear</span><div class="bar"><div class="rail"><div id="d2" class="dot dot-2"></div></div></div></div>
+      <div class="track"><span id="name3" class="name kx-mono">ease-in</span><div class="bar"><div class="rail"><div id="d3" class="dot dot-3"></div></div></div></div>
+      <div class="track"><span id="name4" class="name kx-mono">ease-out</span><div class="bar"><div class="rail"><div id="d4" class="dot dot-4"></div></div></div></div>
+      <div class="track"><span id="name5" class="name kx-mono">ease-in-out</span><div class="bar"><div class="rail"><div id="d5" class="dot dot-5"></div></div></div></div>
+      <div class="track"><span id="name6" class="name kx-mono">steps(5, end)</span><div class="bar"><div class="rail"><div id="d6" class="dot dot-6"></div></div></div></div>
+      <div class="track"><span id="name7" class="name kx-mono">cubic-bezier</span><div class="bar"><div class="rail"><div id="d7" class="dot dot-7"></div></div></div></div>
+    </div>
+    <p class="stage-note">Start at skips the first part of a run with a negative transition-delay, so each dot shows where its own curve is at that moment.</p>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="field-row">
+          <div class="kx-field">
+            <label class="kx-label" for="duration">Duration</label>
+            <select id="duration" class="kx-select">
+              <option value="500">500 ms</option>
+              <option value="1000" selected>1000 ms</option>
+              <option value="2000">2000 ms</option>
+              <option value="4000">4000 ms</option>
+              <option value="20000">20000 ms</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="startAt">Start at</label>
+            <select id="startAt" class="kx-select">
+              <option value="0" selected>0 %</option>
+              <option value="25">25 %</option>
+              <option value="50">50 %</option>
+              <option value="75">75 %</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="goBtn" class="kx-btn kx-btn-primary" type="button">Run to end</button>
+          <button id="resetBtn" class="kx-btn" type="button">Reset</button>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Custom curve</h2>
+      <p id="curveText" class="curve-text kx-mono">cubic-bezier(0.65, 0, 0.35, 1)</p>
+      <div class="curve-grid">
+        <div class="kx-field"><label class="kx-label" for="x1">x1: <span id="x1v" class="kx-mono">0.65</span></label><input id="x1" class="kx-range" type="range" min="0" max="1" step="0.05" value="0.65"></div>
+        <div class="kx-field"><label class="kx-label" for="y1">y1: <span id="y1v" class="kx-mono">0</span></label><input id="y1" class="kx-range" type="range" min="-1" max="2" step="0.05" value="0"></div>
+        <div class="kx-field"><label class="kx-label" for="x2">x2: <span id="x2v" class="kx-mono">0.35</span></label><input id="x2" class="kx-range" type="range" min="0" max="1" step="0.05" value="0.35"></div>
+        <div class="kx-field"><label class="kx-label" for="y2">y2: <span id="y2v" class="kx-mono">1</span></label><input id="y2" class="kx-range" type="range" min="-1" max="2" step="0.05" value="1"></div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

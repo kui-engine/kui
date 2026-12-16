@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Custom Element</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示自定义元素：宿主在页面加载前 define 了 kui-card 与 kui-badge（kui-badge 只观察 type 属性），页面里直接写这两个标签；
+   宿主用生命周期回调（connected / disconnected / attributeChanged）数事件，右边的读回区显示计数、注册表状态和加载之后的事件日志。
+   kui-badge 的颜色靠属性选择器 [type="..."] 跟着 type 属性变——改属性就会触发 attributeChanged，同时样式也跟着变。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tools { gap: 6px; margin-bottom: var(--kx-space-3); }
+#services { height: 286px; padding: var(--kx-space-3); overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+kui-card { display: block; margin-bottom: var(--kx-space-2); padding: 10px 14px; background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+kui-card h3 { margin: 0 0 2px 0; font-size: var(--kx-text-md); font-weight: 700; color: var(--kx-text); }
+kui-card p { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+kui-badge { display: inline-block; margin-left: 6px; padding: 1px 10px; border-radius: 10px; font-size: var(--kx-text-xs); font-weight: 700; }
+kui-badge[type="success"] { background: var(--kx-success-soft); color: var(--kx-success); }
+kui-badge[type="warning"] { background: var(--kx-warning-soft); color: var(--kx-warning); }
+kui-badge[type="error"] { background: var(--kx-danger-soft); color: var(--kx-danger); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.legend { margin: 0 0 var(--kx-space-3) 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.registry { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre-line; }
+#log { height: 112px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Custom Elements</h1>
+    <p class="kx-subtitle">Register tags, then watch their lifecycle callbacks as the DOM changes.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Services</h2>
+      <div class="kx-row tools">
+        <button id="addBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Add service</button>
+        <button id="removeBtn" class="kx-btn kx-btn-sm" type="button">Remove last</button>
+        <button id="statusBtn" class="kx-btn kx-btn-sm" type="button">Cycle first status</button>
+        <button id="noteBtn" class="kx-btn kx-btn-sm" type="button">Set data-note</button>
+      </div>
+      <div id="services">
+        <kui-card><h3>Server</h3><p>All systems operational <kui-badge type="success">Online</kui-badge></p></kui-card>
+        <kui-card><h3>Database</h3><p>High latency detected <kui-badge type="warning">Warning</kui-badge></p></kui-card>
+        <kui-card><h3>API Gateway</h3><p>Service unavailable <kui-badge type="error">Error</kui-badge></p></kui-card>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Lifecycle</h2>
+      <div class="stats">
+        <div class="kx-stat"><span id="connected" class="kx-stat-value">0</span><span class="kx-stat-label">connected</span></div>
+        <div class="kx-stat"><span id="disconnected" class="kx-stat-value">0</span><span class="kx-stat-label">disconnected</span></div>
+        <div class="kx-stat"><span id="attributes" class="kx-stat-value">0</span><span class="kx-stat-label">attribute</span></div>
+      </div>
+      <p id="registry" class="registry">kui-card: defined</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Events since load</h2>
+      <p class="legend">+ connected - disconnected ~ attr</p>
+      <div id="log" class="kx-log">#1 page loaded</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

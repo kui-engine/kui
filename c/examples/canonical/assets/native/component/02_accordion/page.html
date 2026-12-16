@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Accordion</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个手风琴组件：每个标题是一个带 aria-expanded / aria-controls 的按钮，面板用 max-height 过渡展开收起、箭头跟着旋转；
+   方向键 / Home / End 在标题之间移动焦点；可以只允许一个面板展开（默认），也可以允许多个同时展开。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.acc { padding: 0; overflow: hidden; }
+.item { border-bottom: 1px solid var(--kx-border); }
+.item:last-child { border-bottom: none; }
+.ah-wrap { margin: 0; font-size: inherit; font-weight: inherit; }
+.ah { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; padding: 12px 20px; background: none; border: none; border-radius: 0; font-family: inherit; font-size: var(--kx-text-md); font-weight: 600; text-align: left; color: var(--kx-text); cursor: pointer; }
+.ah:hover { background: var(--kx-raised); }
+.ah:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: -3px; border-radius: 6px; }
+.arr { font-size: 11px; color: var(--kx-faint); transition: transform 0.2s ease; }
+.ah[aria-expanded="true"] .arr { transform: rotate(90deg); color: var(--kx-accent); }
+.ab { max-height: 0; overflow: hidden; transition: max-height 0.25s ease; }
+.ab.open { max-height: 64px; }
+.ab-in { padding: 0 20px 12px 20px; font-size: var(--kx-text-sm); line-height: 1.6; color: var(--kx-muted); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Accordion</h1>
+    <p class="kx-subtitle">Disclosure component: aria-expanded, arrow keys, one or many open.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section id="acc" class="kx-card kx-grow acc">
+    <div class="item">
+      <h3 class="ah-wrap"><button id="h0" class="ah" type="button" aria-expanded="true" aria-controls="b0"><span>What is KUI?</span><span class="arr">▶</span></button></h3>
+      <div id="b0" class="ab open" role="region" aria-labelledby="h0"><div class="ab-in">KUI is a native C++ UI engine: you describe the interface in HTML and CSS and it runs in a real desktop window.</div></div>
+    </div>
+    <div class="item">
+      <h3 class="ah-wrap"><button id="h1" class="ah" type="button" aria-expanded="false" aria-controls="b1"><span>How does rendering work?</span><span class="arr">▶</span></button></h3>
+      <div id="b1" class="ab" role="region" aria-labelledby="h1"><div class="ab-in">The engine resolves styles, lays out the boxes, builds a display list and paints it with Skia.</div></div>
+    </div>
+    <div class="item">
+      <h3 class="ah-wrap"><button id="h2" class="ah" type="button" aria-expanded="false" aria-controls="b2"><span>What scripting is supported?</span><span class="arr">▶</span></button></h3>
+      <div id="b2" class="ab" role="region" aria-labelledby="h2"><div class="ab-in">Lua is embedded as an optional layer: scripts read and change the DOM, react to events and start animations.</div></div>
+    </div>
+    <div class="item">
+      <h3 class="ah-wrap"><button id="h3" class="ah" type="button" aria-expanded="false" aria-controls="b3"><span>Which platforms are supported?</span><span class="arr">▶</span></button></h3>
+      <div id="b3" class="ab" role="region" aria-labelledby="h3"><div class="ab-in">Windows, macOS and Linux are the main targets; a few platform features differ and each gap is documented.</div></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Mode</span><span id="mode" class="row-val">Single</span></div>
+      <div class="row-kv"><span class="row-key">Open</span><span id="count" class="row-val">1 of 4</span></div>
+      <div class="row-kv"><span class="row-key">Panels</span><span id="open" class="row-val">About</span></div>
+      <div class="row-kv"><span class="row-key">Focused</span><span id="focused" class="row-val">none</span></div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Options</h2>
+      <label class="kx-check"><input id="multi" type="checkbox"><span>Allow multiple open</span></label>
+      <div class="kx-row" style="margin-top: 12px;">
+        <button id="expandAll" class="kx-btn kx-btn-sm" type="button" disabled>Expand all</button>
+        <button id="collapseAll" class="kx-btn kx-btn-sm" type="button">Collapse all</button>
+      </div>
+      <p class="hint">Up / Down move between headers, Home / End jump to the ends, Enter or Space toggles. Expand all needs multiple open.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

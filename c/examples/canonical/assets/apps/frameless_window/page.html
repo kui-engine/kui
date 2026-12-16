@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html data-theme="dark" frameless shadow sizeable>
+<head>
+<meta charset="utf-8">
+<title>KUI — Frameless Window App</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 声明式无边框应用外壳：窗口按普通窗口创建，页面根元素上的 frameless / shadow / sizeable 三个属性在加载时把它变成无边框、带阴影、边缘可缩放的窗口
+   （native/frameless/01 用的是 WindowConfig 与运行时 API，这里一行宿主代码都不用）。整页就是应用：标题栏（拖拽区，中间的搜索框与右边三个窗口按钮是 no-drag）、
+   左侧导航、内容区、状态栏（拖拽区，右边的主题按钮 no-drag）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 0; }
+.titlebar { -kui-app-region: drag; -webkit-app-region: drag; flex: none; height: 44px; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3);
+            padding: 0 var(--kx-space-2) 0 var(--kx-space-4); background: var(--kx-surface); border-bottom: 1px solid var(--kx-border); }
+.app-icon { width: 18px; height: 18px; flex: none; border-radius: 5px; background: var(--kx-accent); }
+.app-title { margin: 0; flex: none; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.search { -kui-app-region: no-drag; -webkit-app-region: no-drag; flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+.search input { width: 100%; max-width: 320px; }
+.win-btns { -kui-app-region: no-drag; -webkit-app-region: no-drag; flex: none; display: flex; flex-direction: row; gap: 2px; }
+.win-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: var(--kx-radius-sm);
+           background: transparent; color: var(--kx-muted); cursor: pointer; }
+.win-btn:hover { background: var(--kx-raised); color: var(--kx-text); }
+.win-btn.close:hover { background: #e5484d; color: #ffffff; }
+.ico { position: relative; display: block; width: 10px; height: 10px; }
+.ico::before, .ico::after { content: ""; position: absolute; background: currentColor; }
+.ico-min::before { left: 0; top: 5px; width: 10px; height: 1px; }
+.ico-max::before { left: 0; top: 0; width: 10px; height: 10px; background: none; border: 1px solid currentColor; border-radius: 1.5px; }
+.ico-restore::before { left: 2px; top: 0; width: 8px; height: 8px; background: none; border: 1px solid currentColor; border-radius: 1.5px; }
+.ico-restore::after { left: 0; top: 2px; width: 8px; height: 8px; background: var(--kx-surface); border: 1px solid currentColor; border-radius: 1.5px; }
+.win-btn:hover .ico-restore::after { background: var(--kx-raised); }
+.ico-close::before, .ico-close::after { left: -1px; top: 5px; width: 12px; height: 1px; }
+.ico-close::before { transform: rotate(45deg); }
+.ico-close::after { transform: rotate(-45deg); }
+.main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; }
+.nav { width: 180px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--kx-space-3); background: var(--kx-surface); border-right: 1px solid var(--kx-border); }
+.nav-item { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: var(--kx-space-2) var(--kx-space-3); border: 0; border-radius: var(--kx-radius-sm);
+            background: transparent; color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-md); text-align: left; cursor: pointer; }
+.nav-item:hover { background: var(--kx-raised); color: var(--kx-text); }
+.nav-item.active { background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 600; }
+.content { flex: 1 1 0; min-width: 0; overflow-y: auto; padding: var(--kx-space-5); display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.panel.kx-hidden { display: none; }
+.panel-title { margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.msgs { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.msg { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-raised);
+       border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.msg small { color: var(--kx-muted); }
+.msg.hidden { display: none; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--kx-space-1) var(--kx-space-4); font-size: var(--kx-text-sm); }
+.facts dt { color: var(--kx-muted); }
+.facts dd { margin: 0; color: var(--kx-text); font-family: var(--kx-font-mono); }
+.statusbar { -kui-app-region: drag; -webkit-app-region: drag; flex: none; height: 30px; display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+             padding: 0 var(--kx-space-2) 0 var(--kx-space-4); background: var(--kx-surface); border-top: 1px solid var(--kx-border); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.statusbar .kx-btn { -kui-app-region: no-drag; -webkit-app-region: no-drag; }
+</style>
+</head>
+<body class="kx-page">
+<header class="titlebar">
+  <span class="app-icon" aria-hidden="true"></span>
+  <h1 class="kx-title app-title">Frameless Window App</h1>
+  <div class="search"><input id="search" class="kx-input" type="text" placeholder="Search messages" aria-label="Search messages"></div>
+  <div class="win-btns">
+    <button id="btn-min" class="win-btn" type="button" title="Minimize" aria-label="Minimize"><span class="ico ico-min"></span></button>
+    <button id="btn-max" class="win-btn" type="button" title="Maximize" aria-label="Maximize"><span id="maxIcon" class="ico ico-max"></span></button>
+    <button id="btn-close" class="win-btn close" type="button" title="Close" aria-label="Close"><span class="ico ico-close"></span></button>
+  </div>
+</header>
+<div class="main">
+  <nav class="nav" aria-label="Sections">
+    <button id="nav-inbox" class="nav-item active" type="button" data-panel="inbox">Inbox<span id="inboxCount" class="kx-tag">6</span></button>
+    <button id="nav-window" class="nav-item" type="button" data-panel="window">Window</button>
+    <button id="nav-about" class="nav-item" type="button" data-panel="about">About</button>
+  </nav>
+  <main class="content">
+    <section id="panel-inbox" class="panel" aria-label="Inbox">
+      <h2 class="panel-title">Inbox</h2>
+      <div class="msgs">
+        <div class="msg" data-text="weekly report draft"><span>Weekly report draft</span><small>Mon</small></div>
+        <div class="msg" data-text="design review notes"><span>Design review notes</span><small>Tue</small></div>
+        <div class="msg" data-text="release checklist"><span>Release checklist</span><small>Tue</small></div>
+        <div class="msg" data-text="travel plans"><span>Travel plans</span><small>Wed</small></div>
+        <div class="msg" data-text="design tokens update"><span>Design tokens update</span><small>Thu</small></div>
+        <div class="msg" data-text="team lunch"><span>Team lunch</span><small>Fri</small></div>
+      </div>
+    </section>
+    <section id="panel-window" class="panel kx-hidden" aria-label="Window">
+      <h2 class="panel-title">Window</h2>
+      <dl class="facts">
+        <dt>Frame</dt><dd id="frameText">-</dd>
+        <dt>Shadow</dt><dd id="shadowText">-</dd>
+        <dt>Edges</dt><dd id="edgeText">-</dd>
+        <dt>State</dt><dd id="stateText">-</dd>
+        <dt>Size</dt><dd id="sizeText">-</dd>
+      </dl>
+    </section>
+    <section id="panel-about" class="panel kx-hidden" aria-label="About">
+      <h2 class="panel-title">About</h2>
+      <p class="kx-card-hint">The window was created as an ordinary window. The frameless, shadow and sizeable attributes on &lt;html&gt; turned it into a frameless one when the page loaded.
+        Drag the title bar or the status bar to move it, double-click the title bar to maximize, drag an edge to resize.</p>
+    </section>
+  </main>
+</div>
+<footer class="statusbar">
+  <span id="statusText">-</span>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+</footer>
+</body>
+</html>

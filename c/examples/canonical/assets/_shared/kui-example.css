@@ -1,0 +1,457 @@
+/* KUI 示例共享样式（示例母版改造 S3）。
+ *
+ * 所有示例页面（examples/<路径>/page.html）共用这一份，只用 KUI 已支持的 CSS：自定义属性 + var()、flex / grid、
+ * gap、border-radius、box-shadow、transition、属性选择器、:hover / :active / :disabled / :focus-visible。
+ * 用法与约定见同目录 README.md。
+ *
+ * 主题：KUI 的 `@media (prefers-color-scheme: dark)` 不会命中（引擎目前恒按浅色求值），所以明暗两套都用根元素上的
+ * `data-theme` 属性切换：<html data-theme="dark"> / <html data-theme="light">。没有这个属性时按浅色。
+ * 切换主题只需要改这个属性（宿主代码 documentElement().setAttribute("data-theme", ...)），颜色全部经 var(--kx-*) 取值。
+ *
+ * 命名：所有类名与自定义属性都以 kx- 开头，不会和示例自己要演示的样式撞名；示例自己的类名不要用 kx- 前缀。
+ * 不属于本文件的东西：CSS 特性类示例要演示的样式（写在各自页面的 <style> 里）、只有某一个示例用的布局。
+ */
+
+/* ---- 主题色与尺度（自定义属性） ---------------------------------------------------------------- */
+
+:root,
+:root[data-theme="light"] {
+    /* 底色与层级：页面底 < 卡片 < 抬起的块（输入框、悬停态）；inset 是凹下去的区域（日志、代码） */
+    --kx-bg: #eef2f8;
+    --kx-surface: #ffffff;
+    --kx-raised: #f5f8fc;
+    --kx-inset: #f1f5f9;
+    --kx-border: #d8e0ec;
+    --kx-border-strong: #b6c2d4;
+
+    /* 文字 */
+    --kx-text: #0f172a;
+    --kx-muted: #4a5a73;
+    --kx-faint: #7a8aa3;
+
+    /* 强调色与语义色：纯色 + 对应的浅底（标签、提示） */
+    --kx-accent: #2563eb;
+    --kx-accent-hover: #1d4ed8;
+    --kx-accent-text: #ffffff;
+    --kx-accent-soft: rgba(37, 99, 235, 0.12);
+    --kx-success: #047857;
+    --kx-success-soft: rgba(4, 120, 87, 0.12);
+    --kx-warning: #b45309;
+    --kx-warning-soft: rgba(180, 83, 9, 0.14);
+    --kx-danger: #b91c1c;
+    --kx-danger-soft: rgba(185, 28, 28, 0.12);
+    --kx-info: #0369a1;
+    --kx-info-soft: rgba(3, 105, 161, 0.12);
+
+    --kx-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.07);
+    --kx-focus-ring: rgba(37, 99, 235, 0.45);
+
+    /* 示例里常用的一组演示色（动画方块、图表柱），明暗两套都足够醒目 */
+    --kx-demo-1: #3b82f6;
+    --kx-demo-2: #10b981;
+    --kx-demo-3: #f59e0b;
+    --kx-demo-4: #ef4444;
+    --kx-demo-5: #8b5cf6;
+}
+
+:root[data-theme="dark"] {
+    --kx-bg: #0b1220;
+    --kx-surface: #121b2e;
+    --kx-raised: #182338;
+    --kx-inset: #0d1626;
+    --kx-border: #253350;
+    --kx-border-strong: #3a4b6e;
+
+    --kx-text: #e7eefb;
+    --kx-muted: #9fb0cc;
+    --kx-faint: #6f819f;
+
+    --kx-accent: #5b9bff;
+    --kx-accent-hover: #7db0ff;
+    --kx-accent-text: #07122b;
+    --kx-accent-soft: rgba(91, 155, 255, 0.18);
+    --kx-success: #34d399;
+    --kx-success-soft: rgba(52, 211, 153, 0.16);
+    --kx-warning: #fbbf24;
+    --kx-warning-soft: rgba(251, 191, 36, 0.16);
+    --kx-danger: #f87171;
+    --kx-danger-soft: rgba(248, 113, 113, 0.16);
+    --kx-info: #38bdf8;
+    --kx-info-soft: rgba(56, 189, 248, 0.16);
+
+    --kx-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --kx-focus-ring: rgba(125, 176, 255, 0.55);
+
+    --kx-demo-1: #60a5fa;
+    --kx-demo-2: #34d399;
+    --kx-demo-3: #fbbf24;
+    --kx-demo-4: #f87171;
+    --kx-demo-5: #a78bfa;
+}
+
+/* 与主题无关的尺度：间距（4 的倍数）、圆角、字号、字体 */
+:root {
+    --kx-space-1: 4px;
+    --kx-space-2: 8px;
+    --kx-space-3: 12px;
+    --kx-space-4: 16px;
+    --kx-space-5: 24px;
+    --kx-space-6: 32px;
+
+    --kx-radius-sm: 6px;
+    --kx-radius: 10px;
+    --kx-radius-lg: 14px;
+
+    --kx-text-xs: 12px;
+    --kx-text-sm: 13px;
+    --kx-text-md: 14px;
+    --kx-text-lg: 16px;
+    --kx-text-xl: 20px;
+    --kx-text-2xl: 26px;
+
+    --kx-font: "Segoe UI", "SF Pro Text", "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+    --kx-font-mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+}
+
+/* ---- 页面骨架 ------------------------------------------------------------------------------------ */
+
+/* <body class="kx-page">：只重置自己这棵子树（不碰全局，CSS 特性类示例的演示区不会被改盒模型） */
+body.kx-page {
+    margin: 0;
+    padding: var(--kx-space-5);
+    min-height: 100vh;
+    background: var(--kx-bg);
+    color: var(--kx-text);
+    font-family: var(--kx-font);
+    font-size: var(--kx-text-md);
+    line-height: 1.5;
+}
+
+.kx-page,
+.kx-page *,
+.kx-page *::before,
+.kx-page *::after {
+    box-sizing: border-box;
+}
+
+.kx-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kx-space-4);
+    margin-bottom: var(--kx-space-5);
+}
+
+.kx-title {
+    margin: 0;
+    font-size: var(--kx-text-2xl);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--kx-text);
+}
+
+.kx-subtitle {
+    margin: var(--kx-space-2) 0 0 0;
+    max-width: 560px;
+    font-size: var(--kx-text-md);
+    color: var(--kx-muted);
+}
+
+/* ---- 布局小工具 ---------------------------------------------------------------------------------- */
+
+.kx-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kx-space-4);
+}
+
+.kx-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kx-space-3);
+}
+
+/* 并排两栏：左栏撑满（.kx-grow），右栏定宽（示例自己给 width）；两栏等高 */
+.kx-split {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--kx-space-4);
+}
+
+.kx-grow {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* ---- 卡片 ---------------------------------------------------------------------------------------- */
+
+.kx-card {
+    padding: var(--kx-space-4) var(--kx-space-5);
+    background: var(--kx-surface);
+    border: 1px solid var(--kx-border);
+    border-radius: var(--kx-radius-lg);
+    box-shadow: var(--kx-shadow);
+}
+
+.kx-card-title {
+    margin: 0 0 var(--kx-space-3) 0;
+    font-size: var(--kx-text-lg);
+    font-weight: 600;
+    color: var(--kx-text);
+}
+
+.kx-card-hint {
+    margin: -4px 0 var(--kx-space-3) 0;
+    font-size: var(--kx-text-sm);
+    color: var(--kx-muted);
+}
+
+/* ---- 按钮 ---------------------------------------------------------------------------------------- */
+
+.kx-btn {
+    display: inline-block;
+    padding: var(--kx-space-2) var(--kx-space-4);
+    background: var(--kx-raised);
+    color: var(--kx-text);
+    border: 1px solid var(--kx-border-strong);
+    border-radius: var(--kx-radius-sm);
+    font-family: var(--kx-font);
+    font-size: var(--kx-text-md);
+    font-weight: 600;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.kx-btn:hover {
+    border-color: var(--kx-accent);
+    background: var(--kx-accent-soft);
+}
+
+.kx-btn:active {
+    background: var(--kx-accent-soft);
+    border-color: var(--kx-accent-hover);
+}
+
+.kx-btn:focus-visible {
+    outline: 2px solid var(--kx-focus-ring);
+    outline-offset: 2px;
+}
+
+.kx-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+    border-color: var(--kx-border);
+    background: var(--kx-raised);
+}
+
+.kx-btn-primary {
+    background: var(--kx-accent);
+    color: var(--kx-accent-text);
+    border-color: var(--kx-accent);
+}
+
+.kx-btn-primary:hover,
+.kx-btn-primary:active {
+    background: var(--kx-accent-hover);
+    border-color: var(--kx-accent-hover);
+}
+
+/* 禁用的主按钮：保持强调色底（只靠 .kx-btn:disabled 的半透明变淡），否则底色被盖成 --kx-raised、文字是 --kx-accent-text，两个主题下都看不清 */
+.kx-btn-primary:disabled {
+    background: var(--kx-accent);
+    border-color: var(--kx-accent);
+    color: var(--kx-accent-text);
+}
+
+.kx-btn-danger {
+    color: var(--kx-danger);
+    border-color: var(--kx-danger);
+    background: transparent;
+}
+
+.kx-btn-danger:hover,
+.kx-btn-danger:active {
+    background: var(--kx-danger-soft);
+    border-color: var(--kx-danger);
+}
+
+.kx-btn-ghost {
+    background: transparent;
+    border-color: var(--kx-border);
+    color: var(--kx-muted);
+}
+
+.kx-btn-sm {
+    padding: var(--kx-space-1) var(--kx-space-3);
+    font-size: var(--kx-text-sm);
+}
+
+/* ---- 标签 ---------------------------------------------------------------------------------------- */
+
+.kx-tag {
+    display: inline-block;
+    padding: 2px var(--kx-space-2);
+    background: var(--kx-raised);
+    color: var(--kx-muted);
+    border: 1px solid var(--kx-border);
+    border-radius: 999px;
+    font-size: var(--kx-text-xs);
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.kx-tag-accent {
+    background: var(--kx-accent-soft);
+    color: var(--kx-accent);
+    border-color: transparent;
+}
+
+.kx-tag-success {
+    background: var(--kx-success-soft);
+    color: var(--kx-success);
+    border-color: transparent;
+}
+
+.kx-tag-warning {
+    background: var(--kx-warning-soft);
+    color: var(--kx-warning);
+    border-color: transparent;
+}
+
+.kx-tag-danger {
+    background: var(--kx-danger-soft);
+    color: var(--kx-danger);
+    border-color: transparent;
+}
+
+.kx-tag-info {
+    background: var(--kx-info-soft);
+    color: var(--kx-info);
+    border-color: transparent;
+}
+
+/* ---- 表单控件 ------------------------------------------------------------------------------------ */
+
+.kx-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kx-space-1);
+}
+
+.kx-label {
+    font-size: var(--kx-text-sm);
+    font-weight: 600;
+    color: var(--kx-muted);
+}
+
+/* 文本框、下拉、多行文本共用一套外观 */
+.kx-input,
+.kx-select,
+.kx-textarea {
+    width: 100%;
+    padding: var(--kx-space-2) var(--kx-space-3);
+    background: var(--kx-inset);
+    color: var(--kx-text);
+    border: 1px solid var(--kx-border-strong);
+    border-radius: var(--kx-radius-sm);
+    font-family: var(--kx-font);
+    font-size: var(--kx-text-md);
+    line-height: 1.3;
+}
+
+.kx-input:focus,
+.kx-select:focus,
+.kx-textarea:focus {
+    outline: 2px solid var(--kx-focus-ring);
+    outline-offset: 1px;
+    border-color: var(--kx-accent);
+}
+
+.kx-input::placeholder,
+.kx-textarea::placeholder {
+    color: var(--kx-faint);
+}
+
+.kx-textarea {
+    min-height: 72px;
+    resize: vertical;
+}
+
+.kx-range {
+    width: 100%;
+    margin: 0;
+    background: transparent;
+    accent-color: var(--kx-accent);
+}
+
+.kx-check {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--kx-space-2);
+    font-size: var(--kx-text-md);
+    color: var(--kx-text);
+}
+
+/* ---- 日志区、数值、辅助 -------------------------------------------------------------------------- */
+
+/* 日志区：等宽、固定高度内滚动、保留换行（一段带 
+ 的文字就是多行；想给每行单独的样式再用 .kx-log-line / .kx-log-time） */
+.kx-log {
+    height: 112px;
+    padding: var(--kx-space-2) var(--kx-space-3);
+    overflow-y: auto;
+    background: var(--kx-inset);
+    border: 1px solid var(--kx-border);
+    border-radius: var(--kx-radius-sm);
+    font-family: var(--kx-font-mono);
+    font-size: var(--kx-text-xs);
+    line-height: 1.6;
+    color: var(--kx-muted);
+    white-space: pre-wrap;
+}
+
+.kx-log-line {
+    white-space: pre-wrap;
+}
+
+.kx-log-time {
+    color: var(--kx-faint);
+    margin-right: var(--kx-space-2);
+}
+
+/* 大数字 + 说明（计数、帧率、尺寸） */
+.kx-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.kx-stat-value {
+    font-family: var(--kx-font-mono);
+    font-size: var(--kx-text-xl);
+    font-weight: 700;
+    color: var(--kx-text);
+}
+
+.kx-stat-label {
+    font-size: var(--kx-text-xs);
+    color: var(--kx-muted);
+}
+
+.kx-muted {
+    color: var(--kx-muted);
+}
+
+.kx-mono {
+    font-family: var(--kx-font-mono);
+}
+
+.kx-hidden {
+    display: none;
+}

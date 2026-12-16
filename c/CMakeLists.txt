@@ -49,6 +49,8 @@ add_library(kui_c SHARED
     src/kui_c_widgets.cpp
     src/kui_c_components.cpp
     src/kui_c_diagnostics.cpp
+    src/kui_c_canvas.cpp
+    src/kui_c_glcanvas.cpp
 )
 
 target_include_directories(kui_c
@@ -82,36 +84,15 @@ endif()
 # were caught).
 
 # --- Full Profile examples ---------------------------------------------------
-# These are real pure-C entry points, not C++ sources compiled as C. Keep the
-# list explicit and count-gated so a release cannot silently fall back to the
-# original two Core Profile demos.
-set(_kui_c_example_sources
-    hello_world.c
-    window_demo.c
-    lua_dom_demo.c
-    http_client_demo.c
-    platform_services_demo.c
-    custom_element_demo.c
-    media_lottie_demo.c
-    extension_3d_demo.c
-    canvas_webgl_demo.c
-    pdf_export_demo.c
-    devtools_demo.c
-)
-set(KUI_C_EXAMPLE_TARGETS "")
-foreach(_source IN LISTS _kui_c_example_sources)
-    get_filename_component(_name "${_source}" NAME_WE)
-    set(_target "kui_c_${_name}")
-    add_executable(${_target} "examples/${_source}")
-    target_link_libraries(${_target} PRIVATE kui_c)
-    list(APPEND KUI_C_EXAMPLE_TARGETS ${_target})
-endforeach()
+# These are real pure-C entry points, not C++ sources compiled as C. The list
+# and its size come from examples/quickstart.json (generated from the example
+# catalog, see examples/kui_c_quickstart.cmake), so a release cannot silently
+# build a different set. The packaged examples project builds the same list
+# under the same names (kui_c_example_<name>).
+include("${CMAKE_CURRENT_SOURCE_DIR}/examples/kui_c_quickstart.cmake")
+kui_c_add_quickstart_examples("${CMAKE_CURRENT_SOURCE_DIR}/examples" kui_c KUI_C_EXAMPLE_TARGETS)
 list(LENGTH KUI_C_EXAMPLE_TARGETS _kui_c_example_count)
-if(NOT _kui_c_example_count EQUAL 11)
-    message(FATAL_ERROR
-        "KUI C Full Profile expects exactly 11 pure-C examples, got ${_kui_c_example_count}")
-endif()
-message(STATUS "kui_c: ${_kui_c_example_count} pure-C Full Profile examples")
+message(STATUS "kui_c: ${_kui_c_example_count} pure-C quickstart examples")
 
 # --- Tests: also written in C, for the same reason ---
 add_executable(test_kui_c_abi tests/test_kui_c_abi.c)
@@ -139,6 +120,13 @@ target_link_libraries(test_kui_c_framework PRIVATE kui_c)
 add_executable(test_kui_c_widgets tests/test_kui_c_widgets.c)
 target_link_libraries(test_kui_c_widgets PRIVATE kui_c)
 
+# Section 20 (Canvas 2D); one real window, and the same scene drawn through Lua and through C.
+add_executable(test_kui_c_canvas tests/test_kui_c_canvas.c)
+target_link_libraries(test_kui_c_canvas PRIVATE kui_c)
+if(NOT WIN32)
+    target_link_libraries(test_kui_c_canvas PRIVATE m)
+endif()
+
 # Both executables need kui.dll and kui_c.dll beside them.
 foreach(_tgt IN LISTS KUI_C_EXAMPLE_TARGETS)
     add_custom_command(TARGET ${_tgt} POST_BUILD
@@ -154,7 +142,7 @@ foreach(_tgt IN LISTS KUI_C_EXAMPLE_TARGETS)
 endforeach()
 
 foreach(_tgt test_kui_c_abi test_kui_c_full test_kui_c_threading test_kui_c_common test_kui_c_desktop
-             test_kui_c_framework test_kui_c_widgets)
+             test_kui_c_framework test_kui_c_widgets test_kui_c_canvas)
     add_custom_command(TARGET ${_tgt} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 $<TARGET_FILE:kui_c> $<TARGET_FILE_DIR:${_tgt}>
@@ -178,6 +166,7 @@ if(MSVC)
     target_compile_options(test_kui_c_desktop PRIVATE /utf-8)
     target_compile_options(test_kui_c_framework PRIVATE /utf-8)
     target_compile_options(test_kui_c_widgets PRIVATE /utf-8)
+    target_compile_options(test_kui_c_canvas PRIVATE /utf-8)
 endif()
 
 enable_testing()
@@ -190,3 +179,4 @@ add_test(NAME kui_c_common COMMAND test_kui_c_common)
 add_test(NAME kui_c_desktop COMMAND test_kui_c_desktop)
 add_test(NAME kui_c_framework COMMAND test_kui_c_framework)
 add_test(NAME kui_c_widgets COMMAND test_kui_c_widgets)
+add_test(NAME kui_c_canvas COMMAND test_kui_c_canvas)

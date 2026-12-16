@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Anchored Popup</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 Element::positionRelativeTo(锚点, placement, 选项)：浮层 #popup 是一个普通的 position: fixed 元素，宿主在点锚点按钮后先把它显示出来，再调这一个方法，
+   引擎按「放置边-对齐」把它的 left / top 写进内联样式，放不下就翻到对面一侧（flip）、再夹进视口（clamp to viewport）。右边可以换放置边与对齐、开关翻转与夹紧、调间距（offset）
+   与离视口边缘的最小距离（margin），浮层打开着时每次改动立刻重新定位；Result 读回浮层实际落在锚点的哪一侧、有没有被翻转、左上角坐标。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 280px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; flex-direction: column; justify-content: space-between; height: 176px; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius); }
+.srow { display: flex; flex-direction: row; justify-content: space-between; }
+.srow.mid { justify-content: center; }
+.anchor[aria-expanded="true"] { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.popup { position: fixed; display: none; z-index: 50; width: 196px; padding: var(--kx-space-3) var(--kx-space-4); background: var(--kx-text); color: var(--kx-bg); border-radius: var(--kx-radius); box-shadow: var(--kx-shadow); font-size: var(--kx-text-sm); line-height: 1.5; }
+.pp-title { display: block; font-weight: 700; }
+.pp-line { display: block; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); }
+.opt-label { display: block; margin-bottom: var(--kx-space-2); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.seg { display: flex; flex-direction: row; gap: 4px; margin-bottom: var(--kx-space-3); }
+.seg-btn { flex: 1 1 0; padding: 5px 4px; text-align: center; font-size: var(--kx-text-xs); }
+.seg-btn[aria-pressed="true"] { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.slider { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.slider .s-lbl { width: 50px; flex: none; }
+.slider .kx-range { flex: 1 1 0; min-width: 0; }
+.slider .s-val { width: 26px; flex: none; text-align: right; font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); }
+.res { display: flex; flex-direction: row; gap: var(--kx-space-5); }
+.res .rcol { flex: 1 1 0; min-width: 0; }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Anchored Popup</h1>
+    <p class="kx-subtitle">Element.positionRelativeTo places a floating box next to an anchor.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost keep" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Stage</h2>
+      <p class="kx-card-hint">Click an anchor to open the popup. Click it again, press Esc or click an empty spot to close.</p>
+      <div class="stage">
+        <div class="srow"><button id="aTL" class="kx-btn kx-btn-sm anchor keep" type="button" data-name="Top left" aria-haspopup="true" aria-expanded="false" aria-controls="popup">Top left</button><button id="aTR" class="kx-btn kx-btn-sm anchor keep" type="button" data-name="Top right" aria-haspopup="true" aria-expanded="false" aria-controls="popup">Top right</button></div>
+        <div class="srow mid"><button id="aC" class="kx-btn kx-btn-sm anchor keep" type="button" data-name="Center" aria-haspopup="true" aria-expanded="false" aria-controls="popup">Center</button></div>
+        <div class="srow"><button id="aBL" class="kx-btn kx-btn-sm anchor keep" type="button" data-name="Bottom left" aria-haspopup="true" aria-expanded="false" aria-controls="popup">Bottom left</button><button id="aBR" class="kx-btn kx-btn-sm anchor keep" type="button" data-name="Bottom right" aria-haspopup="true" aria-expanded="false" aria-controls="popup">Bottom right</button></div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Result</h2>
+      <div class="res">
+        <div class="rcol">
+          <div class="row-kv"><span class="row-key">Anchor</span><span id="resAnchor" class="row-val">-</span></div>
+          <div class="row-kv"><span class="row-key">Requested</span><span id="resPlace" class="row-val">-</span></div>
+        </div>
+        <div class="rcol">
+          <div class="row-kv"><span class="row-key">Landed on</span><span id="resSide" class="row-val">-</span></div>
+          <div class="row-kv"><span class="row-key">Position</span><span id="resPos" class="row-val">-</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <aside class="side keep">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Placement</h2>
+      <span class="opt-label">Side</span>
+      <div class="seg" role="group" aria-label="Side">
+        <button id="sideTop" class="kx-btn kx-btn-sm seg-btn" type="button" data-side="top" aria-pressed="false">Top</button>
+        <button id="sideBottom" class="kx-btn kx-btn-sm seg-btn" type="button" data-side="bottom" aria-pressed="true">Bottom</button>
+        <button id="sideLeft" class="kx-btn kx-btn-sm seg-btn" type="button" data-side="left" aria-pressed="false">Left</button>
+        <button id="sideRight" class="kx-btn kx-btn-sm seg-btn" type="button" data-side="right" aria-pressed="false">Right</button>
+      </div>
+      <span class="opt-label">Align</span>
+      <div class="seg" role="group" aria-label="Align" style="margin-bottom: 0;">
+        <button id="alignStart" class="kx-btn kx-btn-sm seg-btn" type="button" data-align="start" aria-pressed="true">Start</button>
+        <button id="alignCenter" class="kx-btn kx-btn-sm seg-btn" type="button" data-align="center" aria-pressed="false">Center</button>
+        <button id="alignEnd" class="kx-btn kx-btn-sm seg-btn" type="button" data-align="end" aria-pressed="false">End</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Options</h2>
+      <label class="kx-check"><input id="flip" type="checkbox" checked><span>Flip when it does not fit</span></label>
+      <label class="kx-check" style="margin-top: var(--kx-space-2);"><input id="clamp" type="checkbox" checked><span>Clamp to the viewport</span></label>
+      <div class="slider"><span class="s-lbl">Offset</span><input id="offset" class="kx-range" type="range" min="0" max="24" step="2" value="6" aria-label="Offset"><span id="offsetVal" class="s-val">6</span></div>
+      <div class="slider"><span class="s-lbl">Margin</span><input id="margin" class="kx-range" type="range" min="0" max="120" step="8" value="8" aria-label="Viewport margin"><span id="marginVal" class="s-val">8</span></div>
+    </section>
+  </aside>
+</main>
+<div id="popup" class="popup keep" role="dialog" aria-label="Anchored popup">
+  <span class="pp-title">Anchored popup</span>
+  <span class="pp-line">placement: <span id="ppPlace">-</span></span>
+</div>
+</body>
+</html>

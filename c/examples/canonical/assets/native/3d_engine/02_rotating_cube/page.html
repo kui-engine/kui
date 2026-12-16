@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Rotating Cube</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个立方体，每帧由宿主把「绕某根轴转了多少度」换成四元数，经 setEntityTransform 写给扩展。
+   页面上的 Quaternion 不是宿主算出来的数，而是向扩展读回的世界变换（getEntityTransform）——所以 Angle 与 Quaternion 之间的 sin / cos 关系
+   是真实的验证：转 90° 绕 Y 轴就是 (0, 0.71, 0, 0.71)。暂停之后可以用 Angle 滑块手动拨到任意角度，或者 Step 一步 15°。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 76px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 56px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Rotating Cube</h1>
+    <p class="kx-subtitle">A box whose quaternion is rewritten every frame; the numbers beside it are read back from the extension.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Rotating</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="angle" class="kx-stat-value">0°</span><span class="kx-stat-label">Angle</span></div>
+      <div class="kx-stat"><span id="turns" class="kx-stat-value">0</span><span class="kx-stat-label">Full turns</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Quaternion</dt><dd id="quat">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Rotation">
+      <h2 class="card-title">Rotation</h2>
+      <div class="btn-row">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step 15°</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+      <div class="line"><span class="lab">Axis</span>
+        <select id="axis" class="kx-select" aria-label="Rotation axis">
+          <option value="y" selected>Y (vertical)</option>
+          <option value="x">X</option>
+          <option value="z">Z</option>
+          <option value="d">Diagonal (1, 1, 1)</option>
+        </select></div>
+      <div class="line"><span class="lab">Speed</span><input id="speed" class="kx-range" type="range" min="0" max="180" step="15" value="45"><span id="speedVal" class="val">45°/s</span></div>
+      <div class="line"><span class="lab">Angle</span><input id="angleRange" class="kx-range" type="range" min="0" max="360" step="15" value="0" disabled><span id="angleVal" class="val">0°</span></div>
+      <p class="hint">Pause to drag the Angle slider or press Step; while it rotates the host advances the angle by speed x elapsed time.</p>
+    </section>
+    <section class="panel kx-card" aria-label="Cube">
+      <h2 class="card-title">Cube</h2>
+      <div class="line"><span class="lab">Size</span><input id="size" class="kx-range" type="range" min="50" max="150" step="25" value="100"><span id="sizeVal" class="val">1.00</span></div>
+      <div class="line"><span class="lab">Colour</span>
+        <select id="color" class="kx-select" aria-label="Cube colour">
+          <option value="blue" selected>Blue</option>
+          <option value="orange">Orange</option>
+          <option value="green">Green</option>
+        </select></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

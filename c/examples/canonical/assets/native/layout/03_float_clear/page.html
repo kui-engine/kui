@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Float & Clear</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的布局：浮动与清除——float 把盒子挪到容器的左 / 右边，文字绕着它排（文字所在行盒变短）；浮动脱离正常流，不撑高容器，
+   除非容器自己建立块格式化上下文（display: flow-root，常见的 clearfix 的现代写法）；clear 让后面的块排到浮动的下面。
+   #fbox 是容器，里面是一个可调的浮动盒 #fl（左 / 右 / 不浮动，边长可调）、一个固定在右边的浮动盒 #fr（40 × 56）和一段文字 #fp；#after 是容器后面的块，
+   右边的控件改 float 方向、浮动盒边长、容器是否包住浮动（flow-root）、#after 的 clear。左下角的读数是引擎排好版之后的真实结果：容器高度、
+   蓝色浮动盒的位置、段落的位置、后面那个块的位置。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 212px; padding: 10px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.fbox { display: block; background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-accent); }
+.flt { display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: var(--kx-text-xs); font-weight: 600; color: #ffffff; }
+.fl { float: left; width: 80px; height: 80px; margin: 0 10px; background: var(--kx-demo-1); }
+.fr { float: right; width: 40px; height: 56px; margin: 0 10px; background: var(--kx-demo-2); }
+.fp { margin: 0; font-size: var(--kx-text-sm); line-height: 20px; color: var(--kx-text); }
+.after { height: 28px; margin-top: 8px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; font-size: var(--kx-text-xs); font-weight: 600; color: #ffffff; background: var(--kx-demo-3); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Float &amp; Clear</h1>
+    <p class="kx-subtitle">Floats, containing floats and clearing.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Floats and the box around them</h2>
+    <div id="stage" class="stage">
+      <div id="fbox" class="fbox">
+        <div id="fl" class="flt fl">Float</div>
+        <div id="fr" class="flt fr">Right</div>
+        <p id="fp" class="fp">Text flows beside the floats.</p>
+      </div>
+      <div id="after" class="after">Next block</div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">container height</span><span id="rHeight" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">blue box (x · y)</span><span id="rBlue" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">paragraph (top)</span><span id="rText" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">next block (top)</span><span id="rAfter" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Float and clear</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="side">Blue box: float</label>
+          <select id="side" class="kx-select sm">
+            <option value="left" selected>left</option>
+            <option value="right">right</option>
+            <option value="none">none</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="size">Blue box size: <span id="sizeValue" class="kx-mono">80px</span></label>
+          <input id="size" class="kx-range" type="range" min="40" max="120" step="20" value="80">
+        </div>
+        <label class="kx-check"><input id="contain" type="checkbox"> Container contains floats (flow-root)</label>
+        <div class="kx-field">
+          <label class="kx-label" for="clear">Next block: clear</label>
+          <select id="clear" class="kx-select sm">
+            <option value="none" selected>none</option>
+            <option value="left">left</option>
+            <option value="right">right</option>
+            <option value="both">both</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

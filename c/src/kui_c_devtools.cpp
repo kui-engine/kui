@@ -70,6 +70,12 @@ KuiStatus kui_devtools_dispatch_mouse_event(KuiDocument* d, KuiCMouseEventType t
         if (!valid_button) return KUI_ERR_INVALID_ARG;
         const kui::u8 buttons = native_button == kui::MouseButton::Left ? 1u
                               : native_button == kui::MouseButton::Right ? 2u : 0u;
+        // T-BUG-C-ABI-DEVTOOLS-DISPATCH-MOUSE-IGNORES-CLICK-COUNT：以前调的是不带计数的重载，click_count
+        // 被丢掉、连击数一律按本机时间间隔与距离推断（同一处很快点两次 click_count=1 也成了双击）。
+        // 现在与 CDP Input.dispatchMouseEvent 的 clickCount 同一条路径：> 0 原样作为这次按下 / 释放的
+        // 连击数（mousedown / mouseup / click 的 detail，2 产生 dblclick）；0 保留按时间与距离推断
+        // （绑定与 Wrapper 的默认值是 0，旧调用方行为不变）。
+        const kui::i32 clicks = click_count > 0 ? click_count : -1;
 
         switch (type) {
             case KUI_C_MOUSE_MOVED:
@@ -77,11 +83,11 @@ KuiStatus kui_devtools_dispatch_mouse_event(KuiDocument* d, KuiCMouseEventType t
                 break;
             case KUI_C_MOUSE_PRESSED:
                 dispatcher->handleMouseDown(x, y, native_button, buttons,
-                                            ctrl, shift, alt, meta);
+                                            ctrl, shift, alt, meta, clicks);
                 break;
             case KUI_C_MOUSE_RELEASED:
                 dispatcher->handleMouseUp(x, y, native_button, buttons,
-                                          ctrl, shift, alt, meta);
+                                          ctrl, shift, alt, meta, clicks);
                 break;
             case KUI_C_MOUSE_WHEEL:
                 dispatcher->handleMouseWheel(x, y, delta_x, delta_y,

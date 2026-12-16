@@ -297,8 +297,8 @@ KuiStatus kui_element_child_count(KuiElement* e, size_t* out_count) {
 KuiStatus kui_element_append_child(KuiElement* parent, KuiElement* child) {
     if (!parent || !child) return KUI_ERR_INVALID_ARG;
     KUI_C_BEGIN
-        // The native appendChild does not check: appending an ancestor (or the node
-        // itself) under its own subtree would turn the tree into a cycle.
+        // The native appendChild rejects an ancestor (or the node itself) as well; checking
+        // here first reports it as KUI_ERR_INVALID_ARG instead of silently doing nothing.
         for (const kui::Node* node = el(parent); node; node = node->parentNode())
             if (node == el(child)) return KUI_ERR_INVALID_ARG;
         el(parent)->appendChild(kui::RefPtr<kui::Node>(el(child)));

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Gradients</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：linear-gradient / radial-gradient / conic-gradient 与三种 repeating-*。
+   #preview 是一块定高的底板，右边的控件把渐变的类型、角度、起点、调色板、中间色标的位置、是否硬色标写成它的 background-image（内联样式）；
+   左边的「Written CSS」是刚写进去的那一行，色板条是当前调色板的三个颜色（色标）。画出来的渐变就是引擎自己的渐变绘制结果。 */
+.side { width: 288px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.preview { height: 184px; border-radius: var(--kx-radius-sm); border: 1px solid var(--kx-border); background-image: linear-gradient(135deg, #f12711 0%, #f5af19 50%, #fff3b0 100%); }
+.chips { display: flex; flex-direction: row; gap: var(--kx-space-3); margin-top: var(--kx-space-3); }
+.chip { flex: 1; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.dot { width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--kx-border); }
+.css-text { margin: var(--kx-space-3) 0 0 0; height: 78px; padding: var(--kx-space-2) var(--kx-space-3); overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre-wrap; word-break: break-all; }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); flex-wrap: nowrap; }
+.pair .kx-field { flex: 1; min-width: 0; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side > .kx-card { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Gradients</h1>
+    <p class="kx-subtitle">Linear, radial, conic and their repeating forms: pick one and see what the engine paints.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Preview</h2>
+      <span id="kind" class="kx-tag kx-tag-accent">linear</span>
+    </div>
+    <div id="preview" class="preview"></div>
+    <div class="chips">
+      <span class="chip"><span id="chipA" class="dot" style="background-color: #f12711"></span><span id="hexA">#f12711</span></span>
+      <span class="chip"><span id="chipB" class="dot" style="background-color: #f5af19"></span><span id="hexB">#f5af19</span></span>
+      <span class="chip"><span id="chipC" class="dot" style="background-color: #fff3b0"></span><span id="hexC">#fff3b0</span></span>
+    </div>
+    <pre id="css" class="css-text">linear-gradient(135deg, #f12711 0%, #f5af19 50%, #fff3b0 100%)</pre>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Gradient</h2>
+      <div class="kx-stack">
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="type">type</label>
+            <select id="type" class="kx-select sm">
+              <option value="linear" selected>linear</option>
+              <option value="radial">radial</option>
+              <option value="conic">conic</option>
+              <option value="repeating-linear">repeating-linear</option>
+              <option value="repeating-radial">repeating-radial</option>
+              <option value="repeating-conic">repeating-conic</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="palette">colors</label>
+            <select id="palette" class="kx-select sm">
+              <option value="sunset" selected>Sunset</option>
+              <option value="ocean">Ocean</option>
+              <option value="forest">Forest</option>
+              <option value="violet">Violet</option>
+            </select>
+          </div>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="angle">angle: <span id="angleValue" class="kx-mono">135°</span></label>
+          <input id="angle" class="kx-range" type="range" min="0" max="360" step="45" value="135">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="origin">center (radial and conic)</label>
+          <select id="origin" class="kx-select sm" disabled>
+            <option value="50% 50%" selected>center</option>
+            <option value="0% 0%">top left</option>
+            <option value="100% 100%">bottom right</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="mid">middle stop: <span id="midValue" class="kx-mono">50%</span></label>
+          <input id="mid" class="kx-range" type="range" min="10" max="90" step="10" value="50">
+        </div>
+        <label class="kx-check"><input id="hard" type="checkbox"> Hard stops (two bands)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

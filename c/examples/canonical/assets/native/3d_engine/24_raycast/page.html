@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Raycast</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 射线拾取：点画面时同一条鼠标射线走两条独立的路——渲染侧 pickEntity（按物体的精确形状求交）与物理侧 raycast（按 Bullet 碰撞体求交），两边命中同一个物体、距离对得上，说明画面形状与碰撞体一致；
+   绿色圆柱没有碰撞体，所以只有 pickEntity 看得见它。左边的发射器沿水平方向打一束「激光」（物理 raycast），红色细圆柱画到命中点为止；Angle 转激光、Sphere z 挪球（setRigidbodyTransform，链接的渲染实体跟着动）。
+   命中点标记与激光本身设成不可拾取（setEntityPickable），点到它们时射线穿过去打后面的东西。读数全是向扩展读回的：screenToWorldRay、pickEntity、raycast、getMaterialProperties、getSceneStats。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 52px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 70px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.mono { font-family: var(--kx-font-mono); color: var(--kx-text); overflow-wrap: anywhere; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Raycast</h1>
+    <p class="kx-subtitle">One mouse ray, picked by shape and by physics.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="objects" class="kx-stat-value">—</span><span class="kx-stat-label">Objects</span></div>
+      <div class="kx-stat"><span id="bodies" class="kx-stat-value">—</span><span class="kx-stat-label">Bodies</span></div>
+      <div class="kx-stat"><span id="gap" class="kx-stat-value">—</span><span class="kx-stat-label">Pick vs physics</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Pick</dt><dd id="pickInfo">—</dd>
+      <dt>Physics</dt><dd id="physInfo">—</dd>
+      <dt>Laser</dt><dd id="laserInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Mouse ray">
+      <h2 class="card-title">Mouse ray</h2>
+      <p id="clickInfo" class="info mono">Click anywhere in the scene.</p>
+      <p id="rayInfo" class="info mono">—</p>
+      <p id="selInfo" class="info mono">nothing highlighted</p>
+      <div class="btn-row">
+        <button id="clear" class="kx-btn kx-btn-sm" type="button">Clear</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Laser">
+      <h2 class="card-title">Laser</h2>
+      <div class="line"><span class="lab">Angle</span><input id="angle" class="kx-range" type="range" min="-8" max="8" step="1" value="0"><span id="angleVal" class="val">0°</span></div>
+      <div class="line"><span class="lab">Sphere z</span><input id="sphereZ" class="kx-range" type="range" min="-4" max="4" step="1" value="0"><span id="sphereZVal" class="val">0.0 m</span></div>
+      <p class="info">The green cylinder has no collider: the laser passes through it.</p>
+    </section>
+  </div>
+</div>
+</body>
+</html>

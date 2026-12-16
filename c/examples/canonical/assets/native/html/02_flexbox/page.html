@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Flexbox Layout</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：flex 容器的 flex-direction / flex-wrap / justify-content / align-items / gap，以及 flex-grow。
+   #flex 是 display: flex 的容器（高度固定 160px），里面最多 5 个定宽 84px 的方块；右边的控件把这几个属性写成 #flex 的内联样式，
+   「Item rectangles」里的数字是引擎排好版之后每个方块相对容器的真实位置与大小（getBoundingClientRect）。 */
+:root, :root[data-theme="light"] { --fx-ink: #ffffff; }
+:root[data-theme="dark"] { --fx-ink: #07122b; }
+
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-card { display: flex; flex-direction: column; }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.stage { padding: var(--kx-space-2); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.flexbox { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: stretch; gap: 8px; height: 160px; background-color: var(--kx-surface); border-radius: 4px; }
+.item { width: 84px; padding: 10px 0; line-height: 20px; text-align: center; font-size: var(--kx-text-sm); font-weight: 700; color: var(--fx-ink); border-radius: 6px; }
+#i1 { background: var(--kx-demo-1); }
+#i2 { background: var(--kx-demo-2); height: 56px; }
+#i3 { background: var(--kx-demo-3); }
+#i4 { background: var(--kx-demo-4); height: 72px; }
+#i5 { background: var(--kx-demo-5); }
+.rects { margin: var(--kx-space-2) 0 0 0; height: 114px; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-muted); white-space: pre; }
+.grid2 { display: flex; flex-direction: row; gap: var(--kx-space-3); flex-wrap: nowrap; }
+.grid2 .kx-field { flex: 1; min-width: 0; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.css-text { margin: var(--kx-space-3) 0 0 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre; }
+.side > .kx-card { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Flexbox Layout</h1>
+    <p class="kx-subtitle">Direction, wrap, alignment, gap and grow: change the container and read the boxes back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Container</h2>
+      <span id="lines" class="kx-tag kx-tag-accent">Lines: 1</span>
+    </div>
+    <div class="stage">
+      <div id="flex" class="flexbox">
+        <div id="i1" class="item">A</div>
+        <div id="i2" class="item">B</div>
+        <div id="i3" class="item">C</div>
+        <div id="i4" class="item">D</div>
+        <div id="i5" class="item" style="display: none">E</div>
+      </div>
+    </div>
+    <pre id="css" class="css-text">flex-direction: row; flex-wrap: nowrap;
+justify-content: flex-start;
+align-items: stretch; gap: 8px;</pre>
+    <pre id="rects" class="rects"></pre>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Container properties</h2>
+      <div class="kx-stack">
+        <div class="grid2">
+          <div class="kx-field">
+            <label class="kx-label" for="direction">flex-direction</label>
+            <select id="direction" class="kx-select sm">
+              <option value="row" selected>row</option>
+              <option value="row-reverse">row-reverse</option>
+              <option value="column">column</option>
+              <option value="column-reverse">column-reverse</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="wrap">flex-wrap</label>
+            <select id="wrap" class="kx-select sm">
+              <option value="nowrap" selected>nowrap</option>
+              <option value="wrap">wrap</option>
+              <option value="wrap-reverse">wrap-reverse</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="kx-field">
+            <label class="kx-label" for="justify">justify-content</label>
+            <select id="justify" class="kx-select sm">
+              <option value="flex-start" selected>flex-start</option>
+              <option value="center">center</option>
+              <option value="flex-end">flex-end</option>
+              <option value="space-between">space-between</option>
+              <option value="space-around">space-around</option>
+              <option value="space-evenly">space-evenly</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="align">align-items</label>
+            <select id="align" class="kx-select sm">
+              <option value="stretch" selected>stretch</option>
+              <option value="flex-start">flex-start</option>
+              <option value="center">center</option>
+              <option value="flex-end">flex-end</option>
+            </select>
+          </div>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="gap">gap: <span id="gapValue" class="kx-mono">8px</span></label>
+          <input id="gap" class="kx-range" type="range" min="0" max="24" step="4" value="8">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="count">items: <span id="countValue" class="kx-mono">4</span></label>
+          <input id="count" class="kx-range" type="range" min="3" max="5" step="1" value="4">
+        </div>
+        <label class="kx-check"><input id="grow" type="checkbox"> Item C grows (flex-grow: 1)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

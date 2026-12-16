@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Shader Uniforms</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文里着色器 uniform（float / vec3 / mat4）。画布固定 416 x 320 像素。 */
+.side { width: 256px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 416px; height: 320px; background: #0a0a14; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1 1 0; min-width: 0; }
+.pair .kx-select { padding-left: 8px; padding-right: 8px; font-size: var(--kx-text-sm); }
+.inline { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.inline .kx-label { width: 96px; flex: 0 0 96px; }
+.inline .kx-range { flex: 1 1 0; min-width: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Shader Uniforms</h1>
+    <p class="kx-subtitle">A wave surface displaced and coloured by the vertex shader. Every control on the right is a uniform: float, vec3 or a 4 x 4 matrix.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Wave surface</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <canvas id="gl" width="416" height="320"></canvas>
+    <div class="stats">
+      <div class="kx-stat"><span id="time" class="kx-stat-value">0.00 s</span><span class="kx-stat-label">uTime (frame / 60)</span></div>
+      <div class="kx-stat"><span id="amp" class="kx-stat-value">1.00</span><span class="kx-stat-label">uAmplitude</span></div>
+      <div class="kx-stat"><span id="freq" class="kx-stat-value">1</span><span class="kx-stat-label">uFrequency</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Uniforms</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="play" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+          <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+          <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        </div>
+        <div class="inline">
+          <label class="kx-label" for="ampRange">Amplitude <span id="ampValue" class="kx-mono">100%</span></label>
+          <input id="ampRange" class="kx-range" type="range" min="0" max="100" step="25" value="100">
+        </div>
+        <div class="inline">
+          <label class="kx-label" for="freqRange">Frequency <span id="freqValue" class="kx-mono">1x</span></label>
+          <input id="freqRange" class="kx-range" type="range" min="1" max="3" step="1" value="1">
+        </div>
+        <div class="inline">
+          <label class="kx-label" for="tiltRange">Tilt <span id="tiltValue" class="kx-mono">45°</span></label>
+          <input id="tiltRange" class="kx-range" type="range" min="0" max="90" step="15" value="45">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="palette">Colours</label>
+            <select id="palette" class="kx-select">
+              <option value="ocean" selected>Ocean</option>
+              <option value="fire">Fire</option>
+              <option value="mono">Mono</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="proj">Projection</label>
+            <select id="proj" class="kx-select">
+              <option value="persp" selected>Persp.</option>
+              <option value="ortho">Ortho</option>
+            </select>
+          </div>
+        </div>
+        <label class="kx-check"><input id="wire" type="checkbox"> Wireframe (LINES)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 一张 40 x 40 格的网格（x、z 在 -2..2，顶点只有 (x, 0, z)），高度完全在顶点着色器里算：
+--   s = 0.3 sin(3 F x + 2 t) + 0.25 sin(2.5 F z + 1.5 t) + 0.15 sin(2 F (x + z) + t)，y = A s，颜色 = mix(uLow, uHigh, (s + 0.7) / 1.4)
+-- 其中 t = uTime、A = uAmplitude、F = uFrequency 都是 float uniform，uLow / uHigh 是 vec3 uniform，uMVP 是 mat4 uniform（视图的俯仰角 + 投影方式在 Lua 里算好再传）。
+-- 时间 = 帧号 / 60 秒（与墙钟无关）：播放时每个 requestAnimationFrame 回调加一帧，Step 一次加 10 帧，Reset 回到第 0 帧。
+local W, H = 416, 320
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+local PALETTES = {
+  ocean = { { 0.0, 0.2, 0.6 }, { 0.0, 0.9, 0.4 } },
+  fire  = { { 0.5, 0.0, 0.1 }, { 1.0, 0.85, 0.2 } },
+  mono  = { { 0.1, 0.1, 0.1 }, { 1.0, 1.0, 1.0 } },
+}
+local state = { frame = 0, playing = true, amp = 100, freq = 1, tilt = 45, palette = "ocean", proj = "persp", wire = false }
+local rafId = nil
+local gl = canvas:getContext("webgl")
+if not gl then
+  local tag = byId("state")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-success"); tag.classList:add("kx-tag-danger")
+  byId("play"):setAttribute("disabled", "disabled")
+  return
+end
+
+local function mat4_multiply(a, b)
+  local r = {}
+  for col = 0, 3 do
+    for row = 0, 3 do
+      local sum = 0
+      for k = 0, 3 do sum = sum + a[k * 4 + row + 1] * b[col * 4 + k + 1] end
+      r[col * 4 + row + 1] = sum
+    end
+  end
+  return r
+end
+local function mat4_perspective(fovY, aspect, near, far)
+  local f = 1.0 / math.tan(fovY / 2.0)
+  local nf = 1.0 / (near - far)
+  return { f / aspect, 0, 0, 0,  0, f, 0, 0,  0, 0, (far + near) * nf, -1,  0, 0, 2 * far * near * nf, 0 }
+end
+local function mat4_ortho(halfW, halfH, near, far)
+  return { 1 / halfW, 0, 0, 0,  0, 1 / halfH, 0, 0,  0, 0, -2 / (far - near), 0,  0, 0, -(far + near) / (far - near), 1 }
+end
+local function mat4_translate(x, y, z) return { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  x, y, z, 1 } end
+local function mat4_rotateX(rad)
+  local c, s = math.cos(rad), math.sin(rad)
+  return { 1, 0, 0, 0,  0, c, s, 0,  0, -s, c, 0,  0, 0, 0, 1 }
+end
+
+local VS = [[
+  attribute vec3 aPosition;
+  uniform mat4 uMVP;
+  uniform float uTime;
+  uniform float uAmplitude;
+  uniform float uFrequency;
+  uniform vec3 uLow;
+  uniform vec3 uHigh;
+  varying vec3 vColor;
+  void main() {
+    vec3 pos = aPosition;
+    float s = sin(pos.x * 3.0 * uFrequency + uTime * 2.0) * 0.3
+            + sin(pos.z * 2.5 * uFrequency + uTime * 1.5) * 0.25
+            + sin((pos.x + pos.z) * 2.0 * uFrequency + uTime) * 0.15;
+    pos.y = s * uAmplitude;
+    vColor = mix(uLow, uHigh, clamp((s + 0.7) / 1.4, 0.0, 1.0));
+    gl_Position = uMVP * vec4(pos, 1.0);
+  }
+]]
+local FS = [[
+  precision mediump float;
+  varying vec3 vColor;
+  void main() { gl_FragColor = vec4(vColor, 1.0); }
+]]
+local function compile(kind, source)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, source)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then
+    print("Shader compile error: " .. gl:getShaderInfoLog(shader))
+    return nil
+  end
+  return shader
+end
+local program = gl:createProgram()
+gl:attachShader(program, compile(gl.VERTEX_SHADER, VS))
+gl:attachShader(program, compile(gl.FRAGMENT_SHADER, FS))
+gl:linkProgram(program)
+if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+  print("Program link error: " .. gl:getProgramInfoLog(program))
+  return
+end
+gl:useProgram(program)
+
+-- 网格顶点 + 两套索引：三角形（实心）与线段（线框，只画格线）。
+local N = 40
+local vertices, triIndices, lineIndices = {}, {}, {}
+for iz = 0, N do
+  for ix = 0, N do
+    vertices[#vertices + 1] = -2 + 4 * ix / N
+    vertices[#vertices + 1] = 0
+    vertices[#vertices + 1] = -2 + 4 * iz / N
+  end
+end
+for iz = 0, N - 1 do
+  for ix = 0, N - 1 do
+    local i00 = iz * (N + 1) + ix
+    local i10, i01, i11 = i00 + 1, i00 + N + 1, i00 + N + 2
+    for _, i in ipairs({ i00, i10, i01, i10, i11, i01 }) do triIndices[#triIndices + 1] = i end
+    for _, i in ipairs({ i00, i10, i00, i01 }) do lineIndices[#lineIndices + 1] = i end
+  end
+end
+for iz = 0, N - 1 do      -- 右边缘与下边缘
+  local a = iz * (N + 1) + N
+  lineIndices[#lineIndices + 1] = a; lineIndices[#lineIndices + 1] = a + N + 1
+end
+for ix = 0, N - 1 do
+  local a = N * (N + 1) + ix
+  lineIndices[#lineIndices + 1] = a; lineIndices[#lineIndices + 1] = a + 1
+end
+local vbo = gl:createBuffer()
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:bufferDataFloat(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+local triBuffer = gl:createBuffer()
+gl:bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triBuffer)
+gl:bufferDataInt(gl.ELEMENT_ARRAY_BUFFER, triIndices, gl.STATIC_DRAW)
+local lineBuffer = gl:createBuffer()
+gl:bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lineBuffer)
+gl:bufferDataInt(gl.ELEMENT_ARRAY_BUFFER, lineIndices, gl.STATIC_DRAW)
+local aPos = gl:getAttribLocation(program, "aPosition")
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:enableVertexAttribArray(aPos)
+gl:vertexAttribPointer(aPos, 3, gl.FLOAT, false, 12, 0)
+local U = {}
+for _, name in ipairs({ "uMVP", "uTime", "uAmplitude", "uFrequency", "uLow", "uHigh" }) do U[name] = gl:getUniformLocation(program, name) end
+
+-- 相机：把网格往后推 7 个单位、绕 X 轴俯仰 tilt 度；透视（45 度）或正交（半高 2.4，半宽按宽高比）。
+local function mvp()
+  local view = mat4_multiply(mat4_translate(0, 0, -7), mat4_rotateX(math.rad(state.tilt)))
+  local proj
+  if state.proj == "persp" then
+    proj = mat4_perspective(math.rad(45), W / H, 0.1, 100.0)
+  else
+    proj = mat4_ortho(2.4 * W / H, 2.4, 0.1, 20.0)
+  end
+  return mat4_multiply(proj, view)
+end
+
+local function draw()
+  gl:beginFrame()
+  gl:clearColor(0.04, 0.04, 0.08, 1.0)
+  gl:clear(gl.COLOR_BUFFER_BIT + gl.DEPTH_BUFFER_BIT)
+  gl:enable(gl.DEPTH_TEST)
+  local t = state.frame / 60
+  local colors = PALETTES[state.palette]
+  gl:uniformMatrix4fv(U.uMVP, false, mvp())
+  gl:uniform1f(U.uTime, t)
+  gl:uniform1f(U.uAmplitude, state.amp / 100)
+  gl:uniform1f(U.uFrequency, state.freq)
+  gl:uniform3f(U.uLow, colors[1][1], colors[1][2], colors[1][3])
+  gl:uniform3f(U.uHigh, colors[2][1], colors[2][2], colors[2][3])
+  if state.wire then
+    gl:bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lineBuffer)
+    gl:drawElements(gl.LINES, #lineIndices, gl.UNSIGNED_SHORT, 0)
+  else
+    gl:bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triBuffer)
+    gl:drawElements(gl.TRIANGLES, #triIndices, gl.UNSIGNED_SHORT, 0)
+  end
+  gl:endFrame()
+  byId("time").textContent = string.format("%.2f s", t)
+  byId("amp").textContent = string.format("%.2f", state.amp / 100)
+  byId("freq").textContent = tostring(state.freq)
+end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+  local tag = byId("state")
+  tag.textContent = state.playing and "Playing" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+  end
+end
+
+local function tick()
+  rafId = nil
+  if not state.playing then return end
+  state.frame = state.frame + 1
+  draw()
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  state.frame = state.frame + 10
+  draw()
+end)
+byId("reset"):addEventListener("click", function()
+  state.frame = 0
+  draw()
+end)
+byId("ampRange"):addEventListener("input", function(e)
+  state.amp = tonumber(e.target.value)
+  byId("ampValue").textContent = state.amp .. "%"
+  draw()
+end)
+byId("freqRange"):addEventListener("input", function(e)
+  state.freq = tonumber(e.target.value)
+  byId("freqValue").textContent = state.freq .. "x"
+  draw()
+end)
+byId("tiltRange"):addEventListener("input", function(e)
+  state.tilt = tonumber(e.target.value)
+  byId("tiltValue").textContent = state.tilt .. "°"
+  draw()
+end)
+byId("palette"):addEventListener("change", function(e)
+  state.palette = e.target.value
+  draw()
+end)
+byId("proj"):addEventListener("change", function(e)
+  state.proj = e.target.value
+  draw()
+end)
+byId("wire"):addEventListener("change", function(e)
+  state.wire = e.target.checked
+  draw()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+draw()
+play()
+</script>
+</body>
+</html>

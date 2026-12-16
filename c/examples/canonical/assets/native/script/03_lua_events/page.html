@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lua Events</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的是 Lua 里的事件：指针（move / down / up / click / dblclick / wheel）、键盘（keydown）、冒泡与捕获、移除监听器。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.left { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+#pad { width: 100%; height: 88px; background: var(--kx-inset); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+.pad-info { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.row-actions { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.row-actions .kx-btn { flex: 0 0 auto; }
+.nest { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+#outer { width: 100%; height: 112px; background: var(--kx-accent-soft); }
+#middle { width: 80%; height: 76px; background: var(--kx-info-soft); }
+#inner { width: 70%; height: 34px; background: var(--kx-success-soft); color: var(--kx-text); cursor: pointer; }
+#order { min-height: 36px; font-size: var(--kx-text-sm); }
+#log { height: 96px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lua Events</h1>
+    <p class="kx-subtitle">Lua listeners for pointer, keyboard and bubbling events, with real input.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow left">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Pointer</h2>
+      <div id="pad"></div>
+      <div class="pad-info kx-mono">
+        <span id="pointer">x –, y –</span>
+        <span id="button">Button: –</span>
+        <span id="wheel">Wheel: 0</span>
+        <span id="dbl">Double clicks: 0</span>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Click and keys</h2>
+      <div class="kx-stack">
+        <div class="row-actions">
+          <button id="action" class="kx-btn kx-btn-primary" type="button">Click me</button>
+          <button id="detach" class="kx-btn" type="button">Detach listener</button>
+        </div>
+        <div id="output" class="kx-mono kx-muted">Waiting for a real click...</div>
+        <input id="keys" class="kx-input" type="text" placeholder="Focus here and press a key">
+        <div id="key" class="kx-mono kx-muted">Key: –</div>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Bubbling</h2>
+      <div class="kx-stack">
+        <div id="outer" class="nest">outer
+          <div id="middle" class="nest">middle
+            <div id="inner" class="nest">inner</div>
+          </div>
+        </div>
+        <label class="kx-check"><input id="stop" type="checkbox"> Stop at middle</label>
+        <div id="order" class="kx-mono">Click inner</div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log"></div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 事件实验台：全部监听器都是 Lua 函数，由真实的指针 / 键盘输入触发。
+--   Pointer：#pad 上的 mousemove / mousedown / mouseup / dblclick / wheel，读出 offsetX / offsetY、button、deltaY；
+--   Click and keys：按钮的 click 监听器（addEventListener 返回监听器 id，removeEventListener 凭 id 摘掉它），输入框的 keydown 读 e.key；
+--   Bubbling：outer / middle / inner 三层，outer 上还有一个 capture 监听器；勾上「Stop at middle」时 middle 的监听器调 stopPropagation。
+local function byId(id) return document:getElementById(id) end
+local logLines = {}
+local function log(text)
+  table.insert(logLines, 1, text)
+  while #logLines > 5 do table.remove(logLines) end
+  byId("log").textContent = table.concat(logLines, "\n")
+end
+local function round(v) return math.floor(v + 0.5) end
+
+-- ---- Pointer ----------------------------------------------------------------------------------
+local pad = byId("pad")
+local BUTTONS = { [0] = "left", [1] = "middle", [2] = "right" }
+local wheelTotal, doubleClicks = 0, 0
+pad:addEventListener("mousemove", function(e)
+  byId("pointer").textContent = "x " .. round(e.offsetX) .. ", y " .. round(e.offsetY)
+end)
+pad:addEventListener("mousedown", function(e)
+  byId("button").textContent = "Button: " .. (BUTTONS[e.button] or tostring(e.button))
+  log("mousedown " .. (BUTTONS[e.button] or e.button))
+end)
+pad:addEventListener("mouseup", function(e) log("mouseup " .. (BUTTONS[e.button] or e.button)) end)
+pad:addEventListener("dblclick", function()
+  doubleClicks = doubleClicks + 1
+  byId("dbl").textContent = "Double clicks: " .. doubleClicks
+  log("dblclick")
+end)
+pad:addEventListener("wheel", function(e)
+  wheelTotal = wheelTotal + e.deltaY
+  byId("wheel").textContent = "Wheel: " .. round(wheelTotal)
+  log("wheel " .. round(e.deltaY))
+end)
+
+-- ---- Click and keys ---------------------------------------------------------------------------
+local count = 0
+local listenerId = nil
+local function onClick(event)
+  count = count + 1
+  byId("output").textContent = "Lua handled click #" .. count .. " (" .. event.type .. ")"
+  log("click #" .. count)
+end
+local action = byId("action")
+listenerId = action:addEventListener("click", onClick)
+byId("detach"):addEventListener("click", function()
+  if listenerId then
+    action:removeEventListener("click", listenerId)
+    listenerId = nil
+    byId("detach").textContent = "Attach listener"
+    log("listener detached")
+  else
+    listenerId = action:addEventListener("click", onClick)
+    byId("detach").textContent = "Detach listener"
+    log("listener attached")
+  end
+end)
+byId("keys"):addEventListener("keydown", function(e)
+  byId("key").textContent = "Key: " .. e.key
+  log("keydown " .. e.key)
+end)
+
+-- ---- Bubbling ---------------------------------------------------------------------------------
+local order = {}
+local function visit(name) order[#order + 1] = name end
+local outer, middle, inner = byId("outer"), byId("middle"), byId("inner")
+outer:addEventListener("click", function() order = {}; visit("outer (capture)") end, { capture = true })
+inner:addEventListener("click", function() visit("inner") end)
+middle:addEventListener("click", function(e)
+  visit("middle")
+  if byId("stop").checked then e:stopPropagation() end
+end)
+outer:addEventListener("click", function()
+  visit("outer")
+  byId("order").textContent = table.concat(order, " → ")
+end)
+-- 冒泡被 middle 截住时 outer 的冒泡监听器不会跑，顺序读数改由 middle 补写。
+middle:addEventListener("click", function() byId("order").textContent = table.concat(order, " → ") end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+</script>
+</body>
+</html>

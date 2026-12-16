@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Post Processing</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 后处理：同一个场景（三排亮色的盒子和球，远近各一排）上叠三种后处理——Bloom（亮处泛光）、色调映射（Linear / ACES legacy / ACES）、距离雾。
+   勾选与滑块经 configureBloom / setBloomEnabled、setToneMapping、configureFog / setFogEnabled 改扩展里的后处理设置；页面下面的读数是向扩展读回的真实设置（getPostProcessInfo），
+   所以它也会反映扩展对参数的夹取（比如 Bloom 的阈值最低 10）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 64px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.line .kx-check { flex: 1 1 0; font-weight: 600; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Post Processing</h1>
+    <p class="kx-subtitle">Bloom, tone mapping and fog applied to one scene.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="objects" class="kx-stat-value">—</span><span class="kx-stat-label">Objects</span></div>
+      <div class="kx-stat"><span id="lights" class="kx-stat-value">—</span><span class="kx-stat-label">Lights</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Bloom</dt><dd id="bloomInfo">—</dd>
+      <dt>Tone map</dt><dd id="toneInfo">—</dd>
+      <dt>Fog</dt><dd id="fogInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Bloom">
+      <h2 class="card-title">Bloom</h2>
+      <div class="line"><label class="kx-check"><input id="bloomOn" type="checkbox" checked> Enabled</label></div>
+      <div class="line"><span class="lab">Strength</span><input id="bloomStrength" class="kx-range" type="range" min="1" max="10" step="1" value="4"><span id="bloomStrengthVal" class="val">0.40</span></div>
+      <div class="line"><span class="lab">Threshold</span>
+        <select id="bloomThreshold" class="kx-select" aria-label="Bloom threshold">
+          <option value="10" selected>10 (low)</option>
+          <option value="100">100</option>
+          <option value="1000">1000 (high)</option>
+        </select></div>
+    </section>
+    <section class="panel kx-card" aria-label="Tone mapping">
+      <h2 class="card-title">Tone mapping</h2>
+      <div class="line"><span class="lab">Operator</span>
+        <select id="toneMap" class="kx-select" aria-label="Tone mapping operator">
+          <option value="0">Linear</option>
+          <option value="1" selected>ACES legacy</option>
+          <option value="2">ACES</option>
+        </select></div>
+    </section>
+    <section class="panel kx-card" aria-label="Fog">
+      <h2 class="card-title">Fog</h2>
+      <div class="line"><label class="kx-check"><input id="fogOn" type="checkbox"> Enabled</label></div>
+      <div class="line"><span class="lab">Density</span><input id="fogDensity" class="kx-range" type="range" min="1" max="15" step="1" value="6"><span id="fogDensityVal" class="val">0.06</span></div>
+      <div class="line"><span class="lab">Colour</span>
+        <select id="fogColour" class="kx-select" aria-label="Fog colour">
+          <option value="slate" selected>Slate</option>
+          <option value="warm">Warm</option>
+          <option value="white">White</option>
+        </select></div>
+    </section>
+    <div class="btn-row">
+      <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset effects</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

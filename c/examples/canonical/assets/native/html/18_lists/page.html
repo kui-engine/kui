@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lists</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：列表——list-style-type（圆点 / 数字 / 字母 / 罗马数字 / 无）、list-style-position（outside / inside）、ol 的 start 与 reversed、嵌套列表。
+   左边是一个无序列表 #ul 与一个有序列表 #ol，第二项里各有一个嵌套的子列表（勾上 Nested lists 才显示）；右边的控件把类型与位置写成两个列表的内联样式、把 start / reversed 写成 #ol 的属性。
+   列表标记（圆点、数字、字母）不在 DOM 里，宿主读不到它们本身，读的是它们撑出来的真实布局：每个列表第一项的文字离列表左边多远（outside 是固定的 padding，inside 要再加上标记的宽度）、
+   嵌套列表的文字比外层文字缩进多少、两个列表的高度。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.cols { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.col { flex: 1; min-width: 0; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.col-title { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.col ul, .col ol { margin: 0; padding-left: 40px; font-size: var(--kx-text-md); line-height: 20px; color: var(--kx-text); }
+.nest { display: none; }
+.nested .nest { display: block; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lists</h1>
+    <p class="kx-subtitle">Markers, position, start, reversed and nesting.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Two lists</h2>
+      <span id="css" class="kx-tag kx-tag-accent">disc · decimal · outside</span>
+    </div>
+    <div id="lists" class="cols">
+      <div class="col">
+        <h3 class="col-title">Unordered list</h3>
+        <ul id="ul">
+          <li id="ulI1"><span id="ulT">Apples</span></li>
+          <li><span id="ulB">Bananas</span>
+            <ul id="ulN" class="nest"><li id="ulNI"><span id="ulNT">Cavendish</span></li><li>Plantain</li></ul>
+          </li>
+          <li>Cherries</li>
+          <li>Dates</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3 class="col-title">Ordered list</h3>
+        <ol id="ol" start="1">
+          <li id="olI1"><span id="olT">Apples</span></li>
+          <li><span id="olB">Bananas</span>
+            <ol id="olN" class="nest"><li id="olNI"><span id="olNT">Cavendish</span></li><li>Plantain</li></ol>
+          </li>
+          <li>Cherries</li>
+          <li>Dates</li>
+        </ol>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">unordered: first item text x</span><span id="rUl" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">ordered: first item text x</span><span id="rOl" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">nested indent (ul · ol)</span><span id="rNest" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">list heights (ul · ol)</span><span id="rHeights" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">List properties</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="ulType">unordered: list-style-type</label>
+          <select id="ulType" class="kx-select sm">
+            <option value="disc" selected>disc</option>
+            <option value="circle">circle</option>
+            <option value="square">square</option>
+            <option value="decimal">decimal</option>
+            <option value="decimal-leading-zero">decimal-leading-zero</option>
+            <option value="lower-alpha">lower-alpha</option>
+            <option value="upper-roman">upper-roman</option>
+            <option value="none">none</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="olType">ordered: list-style-type</label>
+          <select id="olType" class="kx-select sm">
+            <option value="disc">disc</option>
+            <option value="circle">circle</option>
+            <option value="square">square</option>
+            <option value="decimal" selected>decimal</option>
+            <option value="decimal-leading-zero">decimal-leading-zero</option>
+            <option value="lower-alpha">lower-alpha</option>
+            <option value="upper-roman">upper-roman</option>
+            <option value="none">none</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="position">list-style-position</label>
+          <select id="position" class="kx-select sm">
+            <option value="outside" selected>outside</option>
+            <option value="inside">inside</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="start">ordered start: <span id="startValue" class="kx-mono">1</span></label>
+          <input id="start" class="kx-range" type="range" min="1" max="9" step="1" value="1">
+        </div>
+        <label class="kx-check"><input id="reversed" type="checkbox"> Reversed</label>
+        <label class="kx-check"><input id="nested" type="checkbox"> Nested lists</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Extension Data Table</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 表里的每一格都是宿主向扩展要来的：getRowCount() 说有几行，getRow(i) 返回一行的六个值（整数 id、名字、组、整数分数、浮点趋势、布尔是否活跃）。
+   排序、过滤、汇总都是宿主在这些值上做的；Refresh data 让扩展换一版数据（refreshData()，修订号加一，行数与每一行的值都变）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-bottom: var(--kx-space-3); }
+.bar .kx-input { flex: 1 1 0; min-width: 0; }
+.rev { flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.tablecard { flex: none; padding: var(--kx-space-2) var(--kx-space-3); }
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--kx-text-sm); }
+th { text-align: left; padding: 5px 10px; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); border-bottom: 1px solid var(--kx-border-strong); user-select: none; }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--kx-text); }
+th.asc::after { content: " \25B2"; }
+th.desc::after { content: " \25BC"; }
+td { padding: 3px 10px; border-bottom: 1px solid var(--kx-border); color: var(--kx-text); }
+tr.row { cursor: pointer; }
+tr.row:hover td { background: var(--kx-accent-soft); }
+tr.row.sel td { background: var(--kx-accent-soft); color: var(--kx-accent); }
+td.c-id, td.c-score, td.c-trend { font-family: var(--kx-font-mono); }
+td.c-score, td.c-trend, th.r { text-align: right; }
+td.no { color: var(--kx-faint); }
+.foot { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.foot .summary { font-family: var(--kx-font-mono); color: var(--kx-muted); }
+.foot .detail { flex: 1 1 0; min-width: 0; color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Extension Data Table</h1>
+    <p class="kx-subtitle">Native extension calls populate and refresh a real data table.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<kui-hello id="handle" mode="data" style="display: none;"></kui-hello>
+<div class="bar">
+  <input id="filter" class="kx-input" type="text" placeholder="Filter by name or team" spellcheck="false" aria-label="Filter">
+  <label class="kx-check"><input id="activeOnly" type="checkbox"> Active only</label>
+  <button id="refresh" class="kx-btn kx-btn-primary" type="button">Refresh data</button>
+  <span id="revision" class="rev">—</span>
+</div>
+<section class="tablecard kx-card" aria-label="Data">
+  <table id="grid">
+    <thead>
+      <tr><th id="hId">ID</th><th id="hName" class="sortable">Name</th><th id="hTeam" class="sortable">Team</th><th id="hScore" class="sortable r">Score</th><th id="hTrend" class="sortable r">Trend</th><th id="hActive">Active</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</section>
+<div class="foot">
+  <span id="summary" class="summary">—</span>
+  <span id="detail" class="detail">Select a row.</span>
+</div>
+</body>
+</html>

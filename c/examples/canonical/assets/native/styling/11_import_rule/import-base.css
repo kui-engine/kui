@@ -1,0 +1,12 @@
+/* The base look of the sample card. This file is not part of the page: it sits next to it and is pulled in with @import. */
+.imp-card {
+    --imp-accent: #64748b;
+    padding: 14px 16px;
+    border: 2px solid var(--imp-accent);
+    border-radius: 10px;
+    background: var(--kx-raised);
+    color: var(--kx-text);
+}
+.imp-name { font-size: 16px; font-weight: 700; color: var(--imp-accent); }
+.imp-text { margin: 6px 0 10px 0; font-size: 13px; line-height: 20px; color: var(--kx-muted); }
+.imp-chip { display: inline-block; padding: 2px 10px; border-radius: 10px; background: var(--imp-accent); color: #ffffff; font-size: 12px; font-weight: 600; }

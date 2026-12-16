@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Framebuffer</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文里的离屏帧缓冲（渲染到纹理）。画布固定 416 x 320 像素。 */
+.side { width: 256px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 416px; height: 320px; background: #050814; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1 1 0; min-width: 0; }
+.pair .kx-select { padding-left: 8px; padding-right: 8px; font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Framebuffer</h1>
+    <p class="kx-subtitle">Pass 1 draws a colour field into a texture attached to an offscreen framebuffer. Pass 2 samples that texture onto a sheared quad.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Render to texture</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <canvas id="gl" width="416" height="320"></canvas>
+    <div class="stats">
+      <div class="kx-stat"><span id="fbo" class="kx-stat-value">FBO incomplete</span><span class="kx-stat-label">checkFramebufferStatus</span></div>
+      <div class="kx-stat"><span id="target" class="kx-stat-value">0 x 0 RGBA</span><span class="kx-stat-label">render target</span></div>
+      <div class="kx-stat"><span id="frame" class="kx-stat-value">Frame 0</span><span class="kx-stat-label">Step adds 10</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="play" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+          <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+          <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="res">Target size</label>
+            <select id="res" class="kx-select">
+              <option value="4">4 x 4</option>
+              <option value="16">16 x 16</option>
+              <option value="64">64 x 64</option>
+              <option value="256" selected>256 x 256</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="filter">Filter</label>
+            <select id="filter" class="kx-select">
+              <option value="nearest">Nearest</option>
+              <option value="linear" selected>Linear</option>
+            </select>
+          </div>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="tilt">Shear: <span id="tiltValue" class="kx-mono">0.2</span></label>
+          <input id="tilt" class="kx-range" type="range" min="0" max="40" step="10" value="20">
+        </div>
+        <label class="kx-check"><input id="vignette" type="checkbox" checked> Vignette in pass 2</label>
+        <label class="kx-check"><input id="preview" type="checkbox" checked> Show the texture itself</label>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 两遍渲染：第 1 遍把帧缓冲（附着一张 N x N 的 RGBA 纹理）绑上，视口设成 N x N，画一个随时间变化的彩色场；第 2 遍绑回画布自己的帧缓冲，
+-- 把这张纹理采样到一个剪切（shear）过的四边形上（可选暗角）；左上角的小窗是同一张纹理 1:1 画出来的。时间 = 帧号 / 60 秒（与墙钟无关），Step 一次加 10 帧。
+local W, H = 416, 320
+local PREVIEW = { x = 8, y = H - 8 - 96, size = 96 }        -- 小窗（GL 坐标：原点在左下角）
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+local state = { frame = 0, playing = true, res = 256, filter = "linear", tilt = 20, vignette = true, preview = true }
+local rafId = nil
+local gl = canvas:getContext("webgl")
+if not gl then
+  local tag = byId("state")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-success"); tag.classList:add("kx-tag-danger")
+  byId("play"):setAttribute("disabled", "disabled")
+  return
+end
+
+local function compile(kind, source)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, source)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then
+    print("Shader compile error: " .. gl:getShaderInfoLog(shader))
+    return nil
+  end
+  return shader
+end
+local function makeProgram(vs, fs)
+  local program = gl:createProgram()
+  gl:attachShader(program, compile(gl.VERTEX_SHADER, vs))
+  gl:attachShader(program, compile(gl.FRAGMENT_SHADER, fs))
+  gl:linkProgram(program)
+  if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+    print("Program link error: " .. gl:getProgramInfoLog(program))
+    return nil
+  end
+  return program
+end
+
+-- 第 1 遍：全屏四边形，片段着色器画彩色场（纹理坐标 = 位置 * 0.5 + 0.5）。
+local pass1 = makeProgram([[
+  attribute vec2 aPos;
+  varying vec2 vUV;
+  void main() { gl_Position = vec4(aPos, 0.0, 1.0); vUV = aPos * 0.5 + 0.5; }
+]], [[
+  precision mediump float;
+  varying vec2 vUV;
+  uniform float uTime;
+  void main() {
+    float r = 0.5 + 0.5 * sin(uTime + vUV.x * 10.0);
+    float g = 0.5 + 0.5 * sin(uTime * 1.3 + vUV.y * 12.0);
+    float b = 0.5 + 0.5 * sin(uTime * 0.7 + (vUV.x + vUV.y) * 8.0);
+    gl_FragColor = vec4(r, g, b, 1.0);
+  }
+]])
+-- 第 2 遍：四边形的 x 加上 shear * y（剪切），采样第 1 遍的纹理，可选暗角。
+local pass2 = makeProgram([[
+  attribute vec2 aPos;
+  attribute vec2 aUV;
+  uniform float uShear;
+  varying vec2 vUV;
+  void main() { gl_Position = vec4(aPos.x + uShear * aPos.y, aPos.y, 0.0, 1.0); vUV = aUV; }
+]], [[
+  precision mediump float;
+  varying vec2 vUV;
+  uniform sampler2D uScene;
+  uniform float uVignette;
+  void main() {
+    vec2 p = vUV - 0.5;
+    float vignette = 1.0 - dot(p, p) * 0.75 * uVignette;
+    gl_FragColor = vec4(texture2D(uScene, vUV).rgb * vignette, 1.0);
+  }
+]])
+if not pass1 or not pass2 then return end
+
+local quad = { -1, -1, 0, 0,   1, -1, 1, 0,   -1, 1, 0, 1,   1, 1, 1, 1 }       -- 位置 (x, y) + 纹理坐标 (u, v)
+local vbo = gl:createBuffer()
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:bufferDataFloat(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW)
+
+local texture, fbo = nil, nil
+local complete = false
+local function buildTarget()
+  if fbo then gl:deleteFramebuffer(fbo) end
+  if texture then gl:deleteTexture(texture) end
+  texture = gl:createTexture()
+  gl:activeTexture(gl.TEXTURE0)
+  gl:bindTexture(gl.TEXTURE_2D, texture)
+  gl:texImage2DEmpty(gl.TEXTURE_2D, 0, gl.RGBA, state.res, state.res, 0, gl.RGBA, gl.UNSIGNED_BYTE)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  local filter = state.filter == "nearest" and gl.NEAREST or gl.LINEAR
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+  fbo = gl:createFramebuffer()
+  gl:bindFramebuffer(gl.FRAMEBUFFER, fbo)
+  gl:framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+  complete = gl:checkFramebufferStatus(gl.FRAMEBUFFER) == gl.FRAMEBUFFER_COMPLETE
+  gl:bindFramebuffer(gl.FRAMEBUFFER, 0)
+  byId("fbo").textContent = complete and "FBO COMPLETE" or "FBO incomplete"
+  byId("target").textContent = state.res .. " x " .. state.res .. " RGBA"
+end
+local function applyFilter()
+  local filter = state.filter == "nearest" and gl.NEAREST or gl.LINEAR
+  gl:activeTexture(gl.TEXTURE0)
+  gl:bindTexture(gl.TEXTURE_2D, texture)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+end
+
+local function bindQuad(program, withUV)
+  gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+  local pos = gl:getAttribLocation(program, "aPos")
+  gl:enableVertexAttribArray(pos)
+  gl:vertexAttribPointer(pos, 2, gl.FLOAT, false, 16, 0)
+  if withUV then
+    local uv = gl:getAttribLocation(program, "aUV")
+    gl:enableVertexAttribArray(uv)
+    gl:vertexAttribPointer(uv, 2, gl.FLOAT, false, 16, 8)
+  end
+end
+
+local function sampleTexture(shear, vignette)
+  gl:activeTexture(gl.TEXTURE0)
+  gl:bindTexture(gl.TEXTURE_2D, texture)
+  gl:uniform1i(gl:getUniformLocation(pass2, "uScene"), 0)
+  gl:uniform1f(gl:getUniformLocation(pass2, "uShear"), shear)
+  gl:uniform1f(gl:getUniformLocation(pass2, "uVignette"), vignette)
+  gl:drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+end
+
+local function draw()
+  if not complete then return end
+  gl:beginFrame()
+  -- 第 1 遍：离屏
+  gl:bindFramebuffer(gl.FRAMEBUFFER, fbo)
+  gl:viewport(0, 0, state.res, state.res)
+  gl:useProgram(pass1)
+  bindQuad(pass1, false)
+  gl:uniform1f(gl:getUniformLocation(pass1, "uTime"), state.frame / 60)
+  gl:drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  -- 第 2 遍：画布自己的帧缓冲
+  gl:bindFramebuffer(gl.FRAMEBUFFER, 0)
+  gl:viewport(0, 0, W, H)
+  gl:clearColor(0.02, 0.03, 0.08, 1.0)
+  gl:clear(gl.COLOR_BUFFER_BIT)
+  gl:useProgram(pass2)
+  bindQuad(pass2, true)
+  sampleTexture(state.tilt / 100, state.vignette and 1.0 or 0.0)
+  -- 小窗：同一张纹理 1:1 画出来（不剪切、没有暗角）
+  if state.preview then
+    gl:viewport(PREVIEW.x, PREVIEW.y, PREVIEW.size, PREVIEW.size)
+    sampleTexture(0.0, 0.0)
+  end
+  gl:endFrame()
+  byId("frame").textContent = "Frame " .. state.frame
+end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+  local tag = byId("state")
+  tag.textContent = state.playing and "Playing" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+  end
+end
+
+local function tick()
+  rafId = nil
+  if not state.playing then return end
+  state.frame = state.frame + 1
+  draw()
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  state.frame = state.frame + 10
+  draw()
+end)
+byId("reset"):addEventListener("click", function()
+  state.frame = 0
+  draw()
+end)
+byId("res"):addEventListener("change", function(e)
+  state.res = tonumber(e.target.value)
+  buildTarget()
+  draw()
+end)
+byId("filter"):addEventListener("change", function(e)
+  state.filter = e.target.value
+  applyFilter()
+  draw()
+end)
+byId("tilt"):addEventListener("input", function(e)
+  state.tilt = tonumber(e.target.value)
+  byId("tiltValue").textContent = string.format("%.1f", state.tilt / 100)
+  draw()
+end)
+byId("vignette"):addEventListener("change", function(e)
+  state.vignette = e.target.checked
+  draw()
+end)
+byId("preview"):addEventListener("change", function(e)
+  state.preview = e.target.checked
+  draw()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+buildTarget()
+draw()
+play()
+</script>
+</body>
+</html>

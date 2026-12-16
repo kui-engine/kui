@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Hover States</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：卡片与按钮的 :hover（背景、边框、上浮 translateY、阴影、颜色）、:focus-visible 焦点环、:disabled 不响应悬停，以及 transition-duration 可调的过渡。
+   六张卡片可以用 Tab 聚焦（tabindex="0"），五个按钮是四种变体加一个禁用的。宿主在每个可交互元素上听 mouseenter / mouseleave / focus / blur，
+   把「现在悬停在谁身上、焦点在谁身上、进入 / 离开各发生了几次」写进右边的「Pointer log」；过渡时长（自定义属性 --dur）由下拉改。 */
+:root, :root[data-theme="light"] { --hv-card: #f1f5f9; --hv-card-hover: #e2e8f0; --hv-danger-hover: #b91c1c; }
+:root[data-theme="dark"] { --hv-card: #1b2740; --hv-card-hover: #2a3b5c; --hv-danger-hover: #f87171; }
+.side { width: 276px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.board { --dur: 300ms; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-3); }
+.hcard { padding: 16px 10px; text-align: center; cursor: pointer; background-color: var(--hv-card); border: 2px solid transparent; border-radius: var(--kx-radius); outline: none; transition-property: background-color, border-color, transform, box-shadow; transition-duration: var(--dur); transition-timing-function: ease; }
+.hcard:hover { background-color: var(--hv-card-hover); border-color: var(--kx-accent); transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3); }
+.hcard:focus-visible { border-color: var(--kx-accent); box-shadow: 0 0 0 3px var(--kx-focus-ring); }
+.hcard h3 { margin: 0 0 4px 0; font-size: var(--kx-text-md); color: var(--kx-text); }
+.hcard p { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.btnrow { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-3); margin-top: var(--kx-space-5); }
+.vb { padding: 8px 18px; font-size: var(--kx-text-sm); font-weight: 600; border: 2px solid transparent; border-radius: 8px; cursor: pointer; outline: none; transition-property: background-color, color, box-shadow; transition-duration: var(--dur); transition-timing-function: ease; }
+.vb:focus-visible { box-shadow: 0 0 0 3px var(--kx-focus-ring); }
+.vb-primary { background-color: var(--kx-accent); color: var(--kx-accent-text); }
+.vb-primary:hover:not(:disabled) { background-color: var(--kx-accent-hover); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4); }
+.vb-danger { background-color: var(--kx-danger); color: #ffffff; }
+.vb-danger:hover:not(:disabled) { background-color: var(--hv-danger-hover); }
+.vb-outline { background-color: transparent; color: var(--kx-accent); border-color: var(--kx-accent); }
+.vb-outline:hover:not(:disabled) { background-color: var(--kx-accent); color: var(--kx-accent-text); }
+.vb-ghost { background-color: transparent; color: var(--kx-muted); }
+.vb-ghost:hover:not(:disabled) { background-color: var(--hv-card-hover); color: var(--kx-text); }
+.vb:disabled { opacity: 0.45; cursor: default; }
+.tbl { display: flex; flex-direction: column; }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 76px; font-weight: 600; color: var(--kx-text); }
+.c-val { flex: 1; min-width: 0; text-align: right; color: var(--kx-muted); font-size: var(--kx-text-xs); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Hover States</h1>
+    <p class="kx-subtitle">Hover, focus and disabled: move over the cards and buttons or Tab through them, and watch the log.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Cards and buttons</h2>
+    <div id="board" class="board">
+      <div class="grid3">
+        <div id="c1" class="hcard" tabindex="0"><h3>Analytics</h3><p>View detailed reports</p></div>
+        <div id="c2" class="hcard" tabindex="0"><h3>Settings</h3><p>Configure preferences</p></div>
+        <div id="c3" class="hcard" tabindex="0"><h3>Users</h3><p>Manage team members</p></div>
+        <div id="c4" class="hcard" tabindex="0"><h3>Storage</h3><p>Monitor disk usage</p></div>
+        <div id="c5" class="hcard" tabindex="0"><h3>Security</h3><p>Review access logs</p></div>
+        <div id="c6" class="hcard" tabindex="0"><h3>Billing</h3><p>Manage subscriptions</p></div>
+      </div>
+      <div class="btnrow">
+        <button id="bPrimary" class="vb vb-primary" type="button">Primary</button>
+        <button id="bDanger" class="vb vb-danger" type="button">Danger</button>
+        <button id="bOutline" class="vb vb-outline" type="button">Outline</button>
+        <button id="bGhost" class="vb vb-ghost" type="button">Ghost</button>
+        <button id="bDisabled" class="vb vb-primary" type="button" disabled>Disabled</button>
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Pointer log</h2>
+      <div class="tbl">
+        <div class="tbl-row"><span class="c-name">hovering</span><span id="vHover" class="c-val kx-mono">none</span></div>
+        <div class="tbl-row"><span class="c-name">focus</span><span id="vFocus" class="c-val kx-mono">none</span></div>
+        <div class="tbl-row"><span class="c-name">entered</span><span id="vEntered" class="c-val kx-mono">0</span></div>
+        <div class="tbl-row"><span class="c-name">left</span><span id="vLeft" class="c-val kx-mono">0</span></div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Transition</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="dur">transition-duration</label>
+          <select id="dur" class="kx-select sm">
+            <option value="0ms">0 ms</option>
+            <option value="150ms">150 ms</option>
+            <option value="300ms" selected>300 ms</option>
+            <option value="600ms">600 ms</option>
+          </select>
+        </div>
+        <button id="resetBtn" class="kx-btn" type="button">Reset counters</button>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

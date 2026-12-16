@@ -28,7 +28,7 @@ git clone --depth 1 https://github.com/kui-engine/kui.git
 $KUI = "$PWD\kui"
 ```
 
-For a fixed version: `git clone --depth 1 --branch v3.61.8 https://github.com/kui-engine/kui.git`.
+For a fixed version: `git clone --depth 1 --branch v3.62.0 https://github.com/kui-engine/kui.git`.
 
 > Keep `--depth 1`: every version commits its runtimes, so the full history is large.
 
@@ -93,10 +93,13 @@ int main(void) {
 
     /* The window owns its document; this hands back a counted reference. */
     kui_window_get_document(win, &doc);
-    /* A relative path is resolved against the current directory. */
-    kui_document_load_html_file(doc, "app.html", 0);
-    if (kui_document_get_element_by_id(doc, "count", 0, &app.count) != KUI_OK) {
+    /* A relative path is resolved against the current directory. KUI_ERR_IO: the file cannot be
+     * opened (the document is left as it was). */
+    if (kui_document_load_html_file(doc, "app.html", 0) != KUI_OK) {
         fprintf(stderr, "app.html not found in the current directory\n");
+        exit_code = 1;
+    } else if (kui_document_get_element_by_id(doc, "count", 0, &app.count) != KUI_OK) {
+        fprintf(stderr, "app.html has no #count\n");
         exit_code = 1;
     } else {
         kui_document_get_element_by_id(doc, "inc", 0, &button);
@@ -253,7 +256,8 @@ after each build; the custom command does the same for `app.html`. To ship the p
 
 `kui_document_get_element_by_id` finds `#count` once and keeps the handle in `app`. On each click,
 `kui_element_set_text_content` replaces its text with the new number. Strings are UTF-8; a length of 0 means
-NUL-terminated. Reading text back uses a two-call pattern, see `c/examples/hello_world.c`.
+NUL-terminated. Reading text back uses a two-call pattern (ask for the length first, then fill a buffer), see
+`examples/quickstart/01_dom_basics/main.c` in the SDK package (`c/examples/quickstart/01_dom_basics/main.c` in this repository).
 
 ## 7. One event listener
 
@@ -294,10 +298,10 @@ three platforms.
 
 ## 10. Common problems
 
-- **"app.html not found in the current directory", or a blank window.** The page path is relative to the current
-  directory, not to the exe. Start the program from its own folder (double-clicking it in Explorer does that), or pass
-  an absolute path. `kui_document_load_html_file` currently reports success even for a missing file, which is why the
-  program checks for `#count` instead.
+- **"app.html not found in the current directory".** The page path is relative to the current directory, not to the
+  exe. Start the program from its own folder (double-clicking it in Explorer does that), or pass an absolute path.
+  `kui_document_load_html_file` returns `KUI_ERR_IO` for a file that cannot be opened (and leaves the document
+  untouched), which is what the program checks.
 - **"kui_c.dll was not found" (a system error box, or exit code `0xc0000135`).** The DLLs are not next to the exe:
   keep `kui_c_copy_runtime_dlls(...)`, or copy `$KUI/runtime/windows-x64/bin/*` next to the exe.
 - **Debug builds.** Only Release runtimes ship. `--config Debug` links the same `kui_c.dll`; that is fine because no

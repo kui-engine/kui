@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Backdrop Filter</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：backdrop-filter——只处理元素「后面」已经画好的东西，元素自己的内容不受影响（和 filter 相反）。
+   #back 是一张硬边的底图（四种颜色每 20px 一条的竖条纹），所以模糊、变亮、反色之后哪里变了一眼就能看出来；#glass 是压在上面的玻璃面板，自己带半透明底色。
+   下拉选滤镜函数、滑块给量、第二个下拉换玻璃的底色，第三个滑块把玻璃从左推到右（让它压在不同的条纹上）。舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 248px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.back { position: relative; width: 320px; height: 176px; overflow: hidden; background: repeating-linear-gradient(90deg, #ef4444 0px, #ef4444 20px, #22c55e 20px, #22c55e 40px, #3b82f6 40px, #3b82f6 60px, #eab308 60px, #eab308 80px); }
+.glass { position: absolute; top: 36px; left: 70px; width: 160px; height: 104px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.35); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; }
+.glass span { font-size: var(--kx-text-xs); font-weight: 600; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 104px; flex: 0 0 104px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Backdrop Filter</h1>
+    <p class="kx-subtitle">Filter what is behind a panel: frosted glass, brighter, inverted.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">A glass panel over stripes</h2>
+    <div id="stage" class="stage">
+      <div id="back" class="back">
+        <div id="glass" class="glass"><span>Glass</span></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">You wrote</span><span id="rWrote" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Panel box</span><span id="rBox" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Panel position</span><span id="rAt" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Backdrop filter</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="fn">Function</label>
+          <select id="fn" class="kx-select sm">
+            <option value="blur" selected>blur</option>
+            <option value="brightness">brightness</option>
+            <option value="contrast">contrast</option>
+            <option value="grayscale">grayscale</option>
+            <option value="hue-rotate">hue-rotate</option>
+            <option value="invert">invert</option>
+            <option value="saturate">saturate</option>
+            <option value="sepia">sepia</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="amt">Amount: <span id="amtValue" class="kx-mono">50</span></label>
+          <input id="amt" class="kx-range" type="range" min="0" max="100" step="10" value="50">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Panel</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="tint">Tint</label>
+          <select id="tint" class="kx-select sm">
+            <option value="rgba(255, 255, 255, 0.12)" selected>Light glass</option>
+            <option value="rgba(15, 23, 42, 0.35)">Dark glass</option>
+            <option value="transparent">No tint</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="pos">Position: <span id="posValue" class="kx-mono">50</span></label>
+          <input id="pos" class="kx-range" type="range" min="0" max="100" step="10" value="50">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

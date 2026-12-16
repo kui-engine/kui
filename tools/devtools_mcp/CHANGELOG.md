@@ -10,6 +10,10 @@ All notable changes to this tool follow [Semantic Versioning](https://semver.org
 
 - 录制合计（`kui_perf_record_get` / `kui_perf_capture_interaction` 的 totals）新增 `backendParagraphShapeCacheLayoutFirstHits`：后端整形缓存命中里，由 LayoutContext 段落缓存未命中驱动、第一次查表就命中的部分（T-PERF-SHAPE-CACHE-HIT-ATTRIBUTION，2026-10-31）。与 `backendParagraphShapeCacheHits`（整帧所有查表命中）本就不相等。
 
+### Fixed
+
+- 依赖范围写成 `mcp>=1.2.0,<2`（`requirements.txt`、README、`server.py` 同一个范围；d-rec 反馈 KUI-DREC-032）：以前是 `mcp>=1.0.0` 没有上界，`pip install mcp` 装到 2.x 时 `from mcp.server.fastmcp import FastMCP` 直接 `ModuleNotFoundError`（2.x 把 FastMCP 搬到了 `mcp.server.mcpserver`，接口不兼容，尚未适配），MCP 宿主只看到「连接已关闭」。下界也一并更正：`mcp.server.fastmcp` 自 1.2.0 起才有（1.0 / 1.1 的包里没有这个模块，按旧下界装到也起不来）。`server.py` 现在导入失败时把检测到的 mcp 版本、本工具要求的范围与 `python -m pip install "mcp>=1.2.0,<2" websockets httpx` 写到 stderr 再以退出码 1 结束。适配 mcp 2.x 的 `MCPServer` 另登记 `T-DEBT-DEVTOOLS-MCP-ADAPT-MCP-2X`。
+
 ## [1.4.0] — 2026-09-16
 
 ### Added

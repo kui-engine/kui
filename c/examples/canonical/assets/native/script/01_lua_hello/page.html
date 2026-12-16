@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lua Hello</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的是页面里的 Lua：<script type="text/lua"> 里的代码在 KUI 内置的 Lua 里运行，结果写回 DOM。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.main-card { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.head { justify-content: space-between; }
+.head .kx-card-title { margin: 0; }
+.recipes { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--kx-space-2); }
+.recipes .kx-btn { padding-left: 0; padding-right: 0; }
+#about { margin: 0; min-height: 40px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.controls { display: flex; flex-direction: row; align-items: flex-end; gap: var(--kx-space-4); }
+.controls .kx-field { flex: 1 1 0; }
+#output { height: 148px; font-size: var(--kx-text-sm); }
+.readout { display: flex; flex-direction: row; align-items: center; justify-content: space-between; font-size: var(--kx-text-sm); }
+.rows { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.row-item { display: flex; flex-direction: row; align-items: center; justify-content: space-between; font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lua Hello</h1>
+    <p class="kx-subtitle">Lua runs inside the page. Pick a recipe, press Run and read what it prints.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow main-card">
+    <div class="kx-row head">
+      <h2 class="kx-card-title">Recipe</h2>
+      <span id="version" class="kx-tag kx-tag-info">Lua</span>
+    </div>
+    <div class="recipes">
+      <button class="kx-btn kx-btn-sm kx-btn-primary recipe" data-recipe="primes" type="button">Primes</button>
+      <button class="kx-btn kx-btn-sm recipe" data-recipe="fibonacci" type="button">Fibonacci</button>
+      <button class="kx-btn kx-btn-sm recipe" data-recipe="words" type="button">Words</button>
+      <button class="kx-btn kx-btn-sm recipe" data-recipe="counter" type="button">Counter</button>
+      <button class="kx-btn kx-btn-sm recipe" data-recipe="errors" type="button">Errors</button>
+    </div>
+    <p id="about"></p>
+    <div class="controls">
+      <div class="kx-field">
+        <label class="kx-label" for="count">Count: <span id="countValue" class="kx-mono">6</span></label>
+        <input id="count" class="kx-range" type="range" min="1" max="12" step="1" value="6">
+      </div>
+      <button id="run" class="kx-btn kx-btn-primary" type="button">Run</button>
+    </div>
+    <div id="output" class="kx-log"></div>
+    <div class="readout">
+      <span id="status" class="kx-tag kx-tag-success">Ready</span>
+      <span id="runs" class="kx-mono">Runs: 0</span>
+      <span id="took" class="kx-mono kx-muted">– ms</span>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Sandbox</h2>
+      <p class="kx-card-hint">What type(name) says inside this page's Lua.</p>
+      <div id="sandbox" class="rows"></div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 每个菜谱是一个 Lua 函数：拿到「Count」，把要打印的行交给 out()。Run 执行当前菜谱，结果写进 #output，
+-- 用 performance.now() 量耗时；右边的 Sandbox 用 type(_G[name]) 现查这个 Lua 环境里有哪些标准库（load / io / os 被去掉了）。
+local RECIPES = {
+  primes = {
+    about = "A while loop and ipairs: the first N primes and their sum.",
+    run = function(n, out)
+      local primes, candidate = {}, 2
+      while #primes < n do
+        local isPrime = true
+        for _, p in ipairs(primes) do
+          if p * p > candidate then break end
+          if candidate % p == 0 then isPrime = false; break end
+        end
+        if isPrime then primes[#primes + 1] = candidate end
+        candidate = candidate + 1
+      end
+      local sum = 0
+      for _, p in ipairs(primes) do sum = sum + p end
+      out("primes: " .. table.concat(primes, " "))
+      out("sum = " .. sum)
+    end,
+  },
+  fibonacci = {
+    about = "Tables and string.format: the first N Fibonacci numbers and the ratio of the last two.",
+    run = function(n, out)
+      local fib = { 1, 1 }
+      for i = 3, n do fib[i] = fib[i - 1] + fib[i - 2] end
+      out("fib: " .. table.concat(fib, " ", 1, n))
+      if n >= 2 then out(string.format("ratio = %.4f", fib[n] / fib[n - 1])) end
+    end,
+  },
+  words = {
+    about = "String methods: split a sentence with gmatch, capitalise the first N words.",
+    run = function(n, out)
+      local sentence = "the quick brown fox jumps over the lazy dog"
+      local words = {}
+      for w in sentence:gmatch("%a+") do words[#words + 1] = w end
+      local shown = {}
+      for i = 1, math.min(n, #words) do shown[i] = words[i]:sub(1, 1):upper() .. words[i]:sub(2) end
+      local longest = ""
+      for _, w in ipairs(words) do if #w > #longest then longest = w end end
+      out("words: " .. #words)
+      out(table.concat(shown, " "))
+      out("longest = " .. longest)
+    end,
+  },
+  counter = {
+    about = "Closures: every counter keeps its own upvalue. Counter a ticks N times, counter b once.",
+    run = function(n, out)
+      local function makeCounter()
+        local count = 0
+        return function() count = count + 1; return count end
+      end
+      local a, b = makeCounter(), makeCounter()
+      local last
+      for _ = 1, n do last = a() end
+      out("a = " .. last)
+      out("b = " .. b())
+      out("each closure keeps its own count")
+    end,
+  },
+  errors = {
+    about = "pcall catches errors: a string, a table with a code, and indexing nil.",
+    run = function(n, out)
+      local _, message = pcall(function() error("boom", 0) end)
+      out("string error: " .. tostring(message))
+      local _, failure = pcall(function() error({ code = n }) end)
+      out("table error: code = " .. failure.code)
+      local ok = pcall(function() local x = nil; return x.field end)
+      out("indexing nil: ok = " .. tostring(ok))
+    end,
+  },
+}
+local state = { recipe = "primes", count = 6, runs = 0 }
+
+local function byId(id) return document:getElementById(id) end
+
+local function execute()
+  local lines = {}
+  local started = performance.now()
+  RECIPES[state.recipe].run(state.count, function(line) lines[#lines + 1] = line end)
+  local took = performance.now() - started
+  state.runs = state.runs + 1
+  byId("output").textContent = table.concat(lines, "\n")
+  byId("status").textContent = "Done"
+  byId("runs").textContent = "Runs: " .. state.runs
+  byId("took").textContent = string.format("%.2f ms", took)
+end
+
+local function choose(name)
+  state.recipe = name
+  local buttons = document:querySelectorAll(".recipe")
+  for i = 0, buttons.length - 1 do
+    if buttons[i]:getAttribute("data-recipe") == name then buttons[i].classList:add("kx-btn-primary") else buttons[i].classList:remove("kx-btn-primary") end
+  end
+  byId("about").textContent = RECIPES[name].about
+  byId("output").textContent = "Press Run to execute the recipe."
+  byId("status").textContent = "Ready"
+end
+
+local buttons = document:querySelectorAll(".recipe")
+for i = 0, buttons.length - 1 do
+  local btn = buttons[i]
+  btn:addEventListener("click", function() choose(btn:getAttribute("data-recipe")) end)
+end
+byId("count"):addEventListener("input", function(e)
+  state.count = tonumber(e.target.value)
+  byId("countValue").textContent = tostring(state.count)
+  byId("status").textContent = "Ready"
+end)
+byId("run"):addEventListener("click", execute)
+
+-- Sandbox：这个 Lua 里每个全局名字的类型
+local sandbox = byId("sandbox")
+for _, name in ipairs({ "string", "table", "math", "utf8", "coroutine", "load", "dofile", "io", "os", "debug" }) do
+  local kind = type(_G[name])
+  local row = document:createElement("div")
+  row.className = "row-item"
+  row:setAttribute("data-name", name)
+  local label = document:createElement("span"); label.className = "kx-mono"; label.textContent = name
+  local tag = document:createElement("span"); tag.className = (kind == "nil") and "kx-tag kind kx-tag-danger" or "kx-tag kind kx-tag-success"; tag.textContent = kind
+  row:appendChild(label); row:appendChild(tag)
+  sandbox:appendChild(row)
+end
+byId("version").textContent = _VERSION
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+choose("primes")
+execute()
+</script>
+</body>
+</html>

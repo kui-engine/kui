@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Markdown Editor</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* Markdown 编辑器：左边写、右边实时预览。Markdown → HTML 的转换写在本页底部的 Lua 里（各语言共用这一份），textarea 每次 input 都重画预览；
+   宿主（C++ / C / Go / Rust）只管文件与状态：新建、载入样例、打开 / 保存 notes.md、「已保存 / 已修改」状态、字数统计、主题。
+   宿主从代码里改了编辑器的内容（打开文件、载入样例、新建）之后派发一个 input 事件，预览就跟用户打字时一样由页面脚本重画。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.kx-header { flex: none; margin-bottom: var(--kx-space-3); }
+#themeBtn { flex: none; }
+.toolbar { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.file { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--kx-space-2); }
+#filePath { min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#docState { flex: none; }
+.split { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-3); }
+.pane .kx-card-title { flex: none; margin-bottom: var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+#editor { flex: 1 1 0; min-height: 0; resize: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); line-height: 1.6; white-space: pre-wrap; }
+#preview { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 var(--kx-space-2); font-size: var(--kx-text-md); line-height: 1.6; color: var(--kx-text); }
+#stats { flex: none; margin-top: var(--kx-space-3); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+#sample { display: none; }
+
+/* 预览里的 Markdown 排版 */
+#preview h1 { margin: 0 0 12px 0; padding-bottom: 6px; font-size: 24px; border-bottom: 1px solid var(--kx-border); }
+#preview h2 { margin: 18px 0 8px 0; padding-bottom: 4px; font-size: 19px; border-bottom: 1px solid var(--kx-border); }
+#preview h3 { margin: 14px 0 6px 0; font-size: 16px; }
+#preview p { margin: 0 0 10px 0; }
+#preview ul, #preview ol { margin: 0 0 10px 0; padding-left: 22px; }
+#preview li { margin-bottom: 2px; }
+#preview code { padding: 1px 5px; border-radius: 4px; background: var(--kx-inset); color: var(--kx-accent); font-family: var(--kx-font-mono); font-size: 0.92em; }
+#preview pre { margin: 0 0 10px 0; padding: 10px 12px; border-radius: var(--kx-radius-sm); background: var(--kx-inset); border: 1px solid var(--kx-border); overflow: auto;
+               font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); line-height: 1.5; }
+#preview pre code { padding: 0; background: none; color: var(--kx-text); font-size: 1em; }
+#preview blockquote { margin: 0 0 10px 0; padding: 6px 12px; border-left: 3px solid var(--kx-accent); background: var(--kx-accent-soft); color: var(--kx-muted); }
+#preview blockquote p { margin: 0; }
+#preview a { color: var(--kx-accent); text-decoration: underline; }
+#preview hr { margin: 14px 0; border: 0; border-top: 1px solid var(--kx-border); }
+#preview strong { font-weight: 700; }
+#preview em { font-style: italic; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Markdown Editor</h1>
+    <p class="kx-subtitle">Write on the left, the preview follows as you type. The file and its state are the host's job.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="toolbar">
+  <button id="newBtn" class="kx-btn kx-btn-sm" type="button">New</button>
+  <button id="sampleBtn" class="kx-btn kx-btn-sm" type="button">Sample</button>
+  <button id="openBtn" class="kx-btn kx-btn-sm" type="button">Open</button>
+  <button id="saveBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Save</button>
+  <div class="file"><span id="filePath">notes.md</span><span id="docState" class="kx-tag">Not saved yet</span></div>
+</div>
+<div class="split">
+  <section class="kx-card pane" aria-label="Editor">
+    <h2 class="kx-card-title">Markdown</h2>
+    <textarea id="editor" class="kx-textarea" spellcheck="false" aria-label="Markdown source"></textarea>
+  </section>
+  <section class="kx-card pane" aria-label="Preview">
+    <h2 class="kx-card-title">Preview</h2>
+    <div id="preview"></div>
+  </section>
+</div>
+<div id="stats">0 words · 0 characters · 0 lines</div>
+<textarea id="sample" aria-hidden="true"># Release notes
+
+The editor turns **Markdown** into a *live* preview.
+Inline `code`, **bold**, *italic* and [links](https://example.com/docs) work inside a paragraph.
+
+## What changed
+
+- Faster startup
+- A new *dark* theme
+- Fewer **crashes**
+
+## Steps
+
+1. Write on the left
+2. Watch the preview
+3. Save to notes.md
+
+```lua
+local total = 0
+for i = 1, 3 do total = total + i end
+```
+
+&gt; Quotes are for notes and callouts.
+
+---
+
+### Done
+
+Text with &lt;tags&gt; stays text.</textarea>
+<script>
+-- Markdown → HTML（一个小子集）：# / ## / ### 标题、段落（相邻的行连成一段）、- / * 无序列表、1. 有序列表、``` 代码块、> 引用、--- 分隔线；
+-- 行内：`代码`、**粗体**、*斜体*、[文字](链接)。编辑器里的文字先转义 & < > "，再套标签，所以打进去的东西原样显示，不会被当成 HTML。
+local editor = document:getElementById("editor")
+local preview = document:getElementById("preview")
+
+local function escape(text)
+  return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
+end
+
+local function inline(text)
+  local codes = {}
+  text = escape(text)
+  -- 代码片段先换成占位符，里面的 * 与 [ 不再参与后面的替换
+  text = text:gsub("`([^`]+)`", function(code)
+    codes[#codes + 1] = code
+    return "\1" .. #codes .. "\1"
+  end)
+  text = text:gsub("%[([^%]]+)%]%(([^%)%s]+)%)", '<a href="%2">%1</a>')
+  text = text:gsub("%*%*(.-)%*%*", "<strong>%1</strong>")
+  text = text:gsub("%*([^%*]+)%*", "<em>%1</em>")
+  return (text:gsub("\1(%d+)\1", function(index) return "<code>" .. codes[tonumber(index)] .. "</code>" end))
+end
+
+local function toHtml(source)
+  local out, paragraph, list, code, opener = {}, {}, nil, nil, nil
+  local function flushParagraph()
+    if #paragraph > 0 then out[#out + 1] = "<p>" .. inline(table.concat(paragraph, " ")) .. "</p>" end
+    paragraph = {}
+  end
+  local function closeList()
+    if list then out[#out + 1] = "</" .. list .. ">" end
+    list = nil
+  end
+  local function openList(kind)
+    flushParagraph()
+    if list ~= kind then closeList(); out[#out + 1] = "<" .. kind .. ">"; list = kind end
+  end
+  for line in (source:gsub("\r", "") .. "\n"):gmatch("(.-)\n") do
+    if code then
+      if line:match("^```") then out[#out + 1] = opener .. table.concat(code, "\n") .. "</code></pre>"; code = nil
+      else code[#code + 1] = escape(line) end
+    elseif line:match("^```") then
+      flushParagraph(); closeList()
+      local language = line:match("^```%s*([%w_+-]+)")
+      code = {}
+      opener = language and ('<pre><code class="language-' .. language .. '">') or "<pre><code>"
+    elseif line:match("^%s*$") then
+      flushParagraph(); closeList()
+    elseif line:match("^%-%-%-+%s*$") then
+      flushParagraph(); closeList(); out[#out + 1] = "<hr>"
+    elseif line:match("^#+ ") and #line:match("^(#+) ") <= 3 then
+      flushParagraph(); closeList()
+      local marks, title = line:match("^(#+) (.*)$")
+      out[#out + 1] = "<h" .. #marks .. ">" .. inline(title) .. "</h" .. #marks .. ">"
+    elseif line:match("^> ") then
+      flushParagraph(); closeList()
+      out[#out + 1] = "<blockquote><p>" .. inline(line:sub(3)) .. "</p></blockquote>"
+    elseif line:match("^[-*] ") then
+      openList("ul"); out[#out + 1] = "<li>" .. inline(line:sub(3)) .. "</li>"
+    elseif line:match("^%d+%. ") then
+      openList("ol"); out[#out + 1] = "<li>" .. inline(line:match("^%d+%. (.*)$")) .. "</li>"
+    else
+      closeList(); paragraph[#paragraph + 1] = line
+    end
+  end
+  flushParagraph(); closeList()
+  if code then out[#out + 1] = opener .. table.concat(code, "\n") .. "</code></pre>" end
+  return table.concat(out, "\n")
+end
+
+local function render()
+  preview.innerHTML = toHtml(editor.value or "")
+end
+
+editor:addEventListener("input", render)
+-- 预览里的链接只是演示，点了不跳转（不然整个文档会被换掉）
+preview:addEventListener("click", function(event) event:preventDefault() end)
+render()
+</script>
+</body>
+</html>

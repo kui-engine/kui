@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — File Browser</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个文件浏览器：宿主持有一棵 49 个节点的虚拟文件树（文件夹 + 带大小的文件），页面上的路径、侧栏收藏、文件列表、详情和状态栏都是从「当前文件夹 + 排序 + 过滤 + 选中项」现算现画的。
+   后退 / 前进 / 上一级 / 面包屑 / 侧栏 / 双击或回车打开文件夹都走同一条历史；星标把当前文件夹加进（或移出）侧栏的收藏；列表可以在网格与列表两种视图之间切换。
+   选中只改已有元素的类名（不重画），所以点一下再点一下仍是同一个元素，双击能打开。图标是用 CSS 画的色块（文件夹 + 按类型着色的扩展名徽标）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.app { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.toolbar { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: var(--kx-space-2) var(--kx-space-3); border-bottom: 1px solid var(--kx-border); }
+.crumbs { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 3px var(--kx-space-2); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: hidden; }
+.crumb { padding: 2px 6px; background: transparent; color: var(--kx-muted); border: none; border-radius: 4px; font-family: var(--kx-font); font-size: var(--kx-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.crumb:hover { background: var(--kx-raised); color: var(--kx-text); }
+.crumb:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.crumb[aria-current="page"] { color: var(--kx-text); cursor: default; }
+.sep { color: var(--kx-faint); font-size: var(--kx-text-sm); }
+.body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; }
+.side { width: 148px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--kx-space-2); border-right: 1px solid var(--kx-border); background: var(--kx-inset); overflow-y: auto; }
+.side-title { padding: var(--kx-space-2) var(--kx-space-2) 2px var(--kx-space-2); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--kx-faint); }
+.place, .fav { display: block; width: 100%; padding: 5px var(--kx-space-2); background: transparent; color: var(--kx-muted); border: none; border-radius: var(--kx-radius-sm); font-family: var(--kx-font); font-size: var(--kx-text-sm); font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.place:hover, .fav:hover { background: var(--kx-raised); color: var(--kx-text); }
+.place:focus-visible, .fav:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: -2px; }
+.place[aria-current="true"], .fav[aria-current="true"] { background: var(--kx-accent-soft); color: var(--kx-accent); }
+.favs { display: flex; flex-direction: column; gap: 2px; }
+.nofav { padding: 4px var(--kx-space-2); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bar { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: var(--kx-space-2) var(--kx-space-3); }
+.bar .kx-input { flex: 1 1 0; min-width: 0; width: auto; }
+.bar .kx-select { width: 100px; flex: none; }
+.seg { display: flex; flex-direction: row; gap: 4px; flex: none; }
+.seg .kx-btn[aria-pressed="true"] { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.files { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 var(--kx-space-3) var(--kx-space-3) var(--kx-space-3); }
+.files.grid { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: var(--kx-space-2); }
+.files.list { display: flex; flex-direction: column; gap: 2px; }
+.item { display: flex; border: 1px solid transparent; border-radius: var(--kx-radius-sm); color: var(--kx-muted); cursor: pointer; }
+.item:hover { background: var(--kx-raised); }
+.item:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: -2px; }
+.item.sel { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.grid .item { width: 92px; flex-direction: column; align-items: center; gap: 4px; padding: var(--kx-space-2) 4px; text-align: center; }
+.list .item { width: 100%; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 4px var(--kx-space-2); }
+.nm { font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.grid .nm { width: 100%; }
+.list .nm { flex: 1 1 0; min-width: 0; }
+.item.sel .nm { color: var(--kx-accent); }
+.meta, .typ { font-size: var(--kx-text-xs); color: var(--kx-faint); white-space: nowrap; }
+.list .meta { width: 76px; flex: none; text-align: right; }
+.list .typ { width: 72px; flex: none; }
+.grid .typ { display: none; }
+.ico { flex: none; display: block; width: 34px; height: 26px; border-radius: 5px; font-size: 9px; font-weight: 700; line-height: 26px; text-align: center; color: var(--kx-accent-text); }
+.list .ico { width: 26px; height: 20px; font-size: 8px; line-height: 20px; }
+.ico.k-folder { background: var(--kx-demo-3); }
+.ico.k-text { background: var(--kx-faint); }
+.ico.k-source { background: var(--kx-demo-1); }
+.ico.k-image { background: var(--kx-demo-2); }
+.ico.k-archive { background: var(--kx-demo-4); }
+.ico.k-document { background: var(--kx-info); }
+.ico.k-audio { background: var(--kx-demo-5); }
+.ico.k-binary { background: var(--kx-border-strong); }
+.empty { width: 100%; padding: var(--kx-space-5); text-align: center; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.details { width: 188px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3); border-left: 1px solid var(--kx-border); background: var(--kx-inset); overflow-y: auto; }
+.d-title { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--kx-faint); }
+.d-name { font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); overflow-wrap: anywhere; }
+.d-row { display: flex; flex-direction: column; gap: 1px; padding: 4px 0; border-bottom: 1px solid var(--kx-border); }
+.d-key { font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.d-val { font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.statusbar { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 5px var(--kx-space-3); border-top: 1px solid var(--kx-border); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">File Browser</h1>
+    <p class="kx-subtitle">A virtual file system: open folders, go back and forward, keep favorites, sort and filter.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="app kx-card">
+  <div class="toolbar">
+    <button id="backBtn" class="kx-btn kx-btn-sm" type="button" disabled>Back</button>
+    <button id="fwdBtn" class="kx-btn kx-btn-sm" type="button" disabled>Forward</button>
+    <button id="upBtn" class="kx-btn kx-btn-sm" type="button">Up</button>
+    <nav id="crumbs" class="crumbs" aria-label="Path"></nav>
+    <button id="favBtn" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">Favorite</button>
+  </div>
+  <div class="body">
+    <aside class="side" aria-label="Places">
+      <div class="side-title">Places</div>
+      <button id="home" class="place" type="button" data-id="0" aria-current="false">Home</button>
+      <div class="side-title">Favorites</div>
+      <div id="favs" class="favs"></div>
+    </aside>
+    <section class="main" aria-label="Files">
+      <div class="bar">
+        <input id="filter" class="kx-input" type="text" placeholder="Filter this folder" aria-label="Filter this folder" autocomplete="off">
+        <select id="sort" class="kx-select" aria-label="Sort by">
+          <option value="name" selected>Name</option>
+          <option value="size">Size</option>
+          <option value="type">Type</option>
+        </select>
+        <div class="seg" role="group" aria-label="View">
+          <button id="viewGrid" class="kx-btn kx-btn-sm" type="button" aria-pressed="true">Grid</button>
+          <button id="viewList" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">List</button>
+        </div>
+      </div>
+      <div id="files" class="files grid" role="listbox" aria-label="Items"></div>
+    </section>
+    <aside id="details" class="details" aria-label="Details">
+      <div class="d-title" id="dTitle">Folder</div>
+      <div id="dName" class="d-name"></div>
+      <div class="d-row"><span class="d-key">Type</span><span id="dKind" class="d-val"></span></div>
+      <div class="d-row"><span class="d-key">Size</span><span id="dSize" class="d-val"></span></div>
+      <div class="d-row"><span class="d-key">Location</span><span id="dPath" class="d-val"></span></div>
+      <button id="openBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button" disabled>Open folder</button>
+    </aside>
+  </div>
+  <div class="statusbar"><span id="count"></span><span id="selInfo"></span><span id="total"></span></div>
+</div>
+</body>
+</html>

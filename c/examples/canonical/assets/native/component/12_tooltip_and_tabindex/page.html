@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tooltip and Tabindex</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示引擎自带的两个能力，页面里没有一行是自己搭的提示或焦点管理：① 任何带 title 属性的元素悬停一会儿后，引擎自己弹出原生提示（元素自己没有 title 就沿祖先找）；
+   ② tabindex 决定 Tab / Shift+Tab 的顺序（正数从小到大先走，再走 0 与默认可聚焦的元素按文档顺序，-1 不参与 Tab 但可以点中聚焦），:focus 画焦点环。
+   宿主只做一件事：把 focus / blur / keydown 记成日志，并让右边的按钮改 / 去掉一个元素的 title。（自己用 DOM + CSS 搭提示组件是 component/04 的内容。） */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 320px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.cards { display: flex; flex-direction: row; gap: 6px; }
+.fcard { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; background: var(--kx-raised); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); color: var(--kx-text); cursor: pointer; outline: none; }
+.fcard b { font-weight: 600; }
+.fcard span { font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-muted); }
+.fcard:focus { outline: 3px solid var(--kx-accent); outline-offset: 2px; background: var(--kx-accent-soft); border-color: var(--kx-accent); }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+.trow { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.group { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); padding: var(--kx-space-3); margin-bottom: var(--kx-space-3); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+#log { height: 136px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tooltip and Tabindex</h1>
+    <p class="kx-subtitle">Two things the engine does by itself: title tooltips and the Tab order.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tab order</h2>
+      <p class="kx-card-hint">Click an empty spot, then press Tab or Shift+Tab.</p>
+      <div class="cards">
+        <div id="cardA" class="fcard" tabindex="1" data-name="Card A (tabindex=1)"><b>Card A</b><span>tabindex 1</span></div>
+        <div id="cardC" class="fcard" tabindex="3" data-name="Card C (tabindex=3)"><b>Card C</b><span>tabindex 3</span></div>
+        <div id="cardB" class="fcard" tabindex="2" data-name="Card B (tabindex=2)"><b>Card B</b><span>tabindex 2</span></div>
+        <div id="cardD" class="fcard" tabindex="0" data-name="Card D (tabindex=0)"><b>Card D</b><span>tabindex 0</span></div>
+        <div id="cardE" class="fcard" tabindex="-1" data-name="Card E (tabindex=-1)"><b>Card E</b><span>tabindex -1</span></div>
+      </div>
+      <p class="hint">Order: 1, 2, 3, then tabindex 0 and the buttons in document order. Card E (-1) is skipped by Tab but a click focuses it.</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Focus log</h2>
+      <div id="log" class="kx-log">Press Tab to start...</div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Title tooltips</h2>
+      <p class="kx-card-hint">Hover a control and wait a moment: the engine shows a native tooltip from its title attribute.</p>
+      <div class="trow">
+        <button id="newBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button" title="New file (Ctrl+N)">New</button>
+        <button id="openBtn" class="kx-btn kx-btn-sm" type="button" title="Open folder (Ctrl+O)">Open</button>
+        <button id="saveBtn" class="kx-btn kx-btn-sm" type="button" title="Save changes (Ctrl+S)">Save</button>
+      </div>
+      <div id="group" class="group" title="Toolbar: the engine falls back to an ancestor's title">
+        <button id="inherit" class="kx-btn kx-btn-sm" type="button">No title of its own</button>
+        <button id="own" class="kx-btn kx-btn-sm" type="button" title="Its own title wins">Own title</button>
+      </div>
+      <div class="trow" style="margin-bottom: var(--kx-space-2);">
+        <button id="dyn" class="kx-btn kx-btn-sm" type="button" title="First tooltip text">Dynamic title</button>
+        <button id="titleA" class="kx-btn kx-btn-sm" type="button">Set A</button>
+        <button id="titleB" class="kx-btn kx-btn-sm" type="button">Set B</button>
+        <button id="titleOff" class="kx-btn kx-btn-sm" type="button">Remove</button>
+      </div>
+      <div class="row-kv"><span class="row-key">title of Dynamic</span><span id="titleNow" class="row-val">First tooltip text</span></div>
+      <div class="row-kv"><span class="row-key">Focused</span><span id="focused" class="row-val">-</span></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

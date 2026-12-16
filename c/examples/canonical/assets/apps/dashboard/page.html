@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Analytics Dashboard</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 实时监控仪表盘：宿主（C++ / C / Go / Rust）按固定种子的发生器每拍产出四个服务的延迟、请求数与错误数，
+   把同一份数据绑到指标卡、两张行内 SVG 折线图、服务表与告警列表上；侧栏切换三个面板，工具栏暂停 / 单步 / 重置 / 改刷新间隔。
+   页面只负责样子，没有脚本。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: var(--kx-space-4); }
+.kx-header { flex: none; margin-bottom: var(--kx-space-3); }
+#themeBtn { flex: none; }
+.shell { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+
+/* 侧栏：三个按钮切面板，Alerts 上的数字是未确认的告警数 */
+.side { flex: none; width: 148px; display: flex; flex-direction: column; gap: var(--kx-space-1); padding: var(--kx-space-2); }
+.nav-item { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px;
+            border: 0; border-radius: var(--kx-radius-sm); background: transparent; color: var(--kx-muted);
+            font-family: var(--kx-font); font-size: var(--kx-text-md); text-align: left; cursor: pointer; }
+.nav-item:hover { background: var(--kx-raised); color: var(--kx-text); }
+.nav-item.active { background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 600; }
+.badge { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--kx-danger); color: var(--kx-surface);
+         font-size: var(--kx-text-xs); font-weight: 700; line-height: 18px; text-align: center; }
+
+.content { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.toolbar { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.toolbar .kx-btn { white-space: nowrap; }
+.toolbar label { color: var(--kx-muted); font-size: var(--kx-text-sm); }
+#rate { padding: 4px 6px; border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); background: var(--kx-raised);
+        color: var(--kx-text); font-family: var(--kx-font); font-size: var(--kx-text-sm); }
+.clock { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--kx-space-2); }
+#tick { color: var(--kx-muted); font-size: var(--kx-text-sm); white-space: nowrap; }
+
+.panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); overflow-y: auto; }
+.panel.kx-hidden { display: none; }
+
+/* 概览：四张指标卡 + 两张图 */
+.kpis { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.kpi { flex: 1 1 0; min-width: 0; padding: var(--kx-space-3); }
+.kpi .kx-stat-label { white-space: nowrap; }
+.kpi .kx-stat-value { font-size: var(--kx-text-xl); }
+.delta { font-size: var(--kx-text-xs); color: var(--kx-faint); white-space: nowrap; }
+.charts { flex: 1 1 0; min-height: 200px; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.chart-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-3); }
+.chart-card .kx-card-title { flex: none; margin-bottom: var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+/* 行内 SVG：折线与面积用 currentColor 画，颜色由 svg 元素的 color 给（跟主题走）。图形的填充 / 描边写成 SVG 自己的属性而不是 CSS 规则：
+   行内 SVG 交给独立的 SVG 渲染器画，作者样式要原样注入过去，共享样式里的 ::placeholder 规则会让那边整张样式表失效（见 README）。 */
+.chart { display: block; flex: 1 1 0; min-height: 100px; width: 100%; background: var(--kx-inset); border-radius: var(--kx-radius-sm); }
+.chart.requests { color: var(--kx-accent); }
+.chart.latency { color: var(--kx-warning); }
+.range { flex: none; margin-top: var(--kx-space-1); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+
+/* 服务表 */
+.controls { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); }
+.controls .kx-btn.active { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+#summary { flex: none; color: var(--kx-muted); font-size: var(--kx-text-sm); }
+table.services { width: 100%; border-collapse: collapse; font-size: var(--kx-text-sm); }
+table.services th { padding: 6px 10px; border-bottom: 1px solid var(--kx-border-strong); color: var(--kx-muted); font-weight: 600; text-align: left; }
+table.services td { padding: 7px 10px; border-bottom: 1px solid var(--kx-border); }
+table.services .num { text-align: right; font-family: var(--kx-font-mono); }
+table.services .empty { color: var(--kx-muted); text-align: center; }
+
+/* 告警列表 */
+.alerts-head { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+#alertList { margin: 0; padding: 0; list-style: none; }
+#alertList li { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 7px 10px;
+                border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+#alertList .what { flex: 1 1 0; min-width: 0; }
+#alertList li.open { border-left: 3px solid var(--kx-danger); }
+#alertList li.acked { border-left: 3px solid var(--kx-border); color: var(--kx-muted); }
+#alertList li.empty { color: var(--kx-muted); border-left: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Analytics Dashboard</h1>
+    <p class="kx-subtitle">A live stream from four services, bound to cards, charts, a table and alerts.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="shell">
+  <nav class="kx-card side" aria-label="Views">
+    <button id="navOverview" class="nav-item active" type="button">Overview</button>
+    <button id="navServices" class="nav-item" type="button">Services</button>
+    <button id="navAlerts" class="nav-item" type="button">Alerts <span id="alertBadge" class="badge kx-hidden">0</span></button>
+  </nav>
+  <main class="content">
+    <div class="toolbar">
+      <button id="pauseBtn" class="kx-btn kx-btn-sm" type="button">Pause</button>
+      <button id="stepBtn" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+      <button id="resetBtn" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      <label for="rate">Every</label>
+      <select id="rate" aria-label="Refresh interval">
+        <option value="500">0.5 s</option>
+        <option value="1000" selected>1 s</option>
+        <option value="2000">2 s</option>
+      </select>
+      <div class="clock"><span id="tick">Tick 0</span><span id="state" class="kx-tag kx-tag-success">Live</span></div>
+    </div>
+
+    <section id="panelOverview" class="panel" aria-label="Overview">
+      <div class="kpis">
+        <div class="kx-card kpi"><div class="kx-stat-label">Requests / s</div><div id="kpiRps" class="kx-stat-value">0</div><div id="kpiRpsDelta" class="delta">no change</div></div>
+        <div class="kx-card kpi"><div class="kx-stat-label">Avg latency</div><div id="kpiLatency" class="kx-stat-value">0 ms</div><div id="kpiLatencyDelta" class="delta">no change</div></div>
+        <div class="kx-card kpi"><div class="kx-stat-label">Error rate</div><div id="kpiErrors" class="kx-stat-value">0.0%</div><div class="delta">errors / requests</div></div>
+        <div class="kx-card kpi"><div class="kx-stat-label">Open alerts</div><div id="kpiAlerts" class="kx-stat-value">0</div><div class="delta">latency over 200 ms</div></div>
+      </div>
+      <div class="charts">
+        <div class="kx-card chart-card">
+          <h2 class="kx-card-title">Requests / s</h2>
+          <svg id="reqChart" class="chart requests" viewBox="0 0 290 100" preserveAspectRatio="none">
+            <polygon id="reqArea" points="0,100 290,100" fill="currentColor" fill-opacity="0.22" stroke="none"/>
+            <polyline id="reqLine" points="0,100" fill="none" stroke="currentColor" stroke-width="2"/>
+          </svg>
+          <div id="reqRange" class="range">no data</div>
+        </div>
+        <div class="kx-card chart-card">
+          <h2 class="kx-card-title">Avg latency (ms)</h2>
+          <svg id="latChart" class="chart latency" viewBox="0 0 290 100" preserveAspectRatio="none">
+            <polygon id="latArea" points="0,100 290,100" fill="currentColor" fill-opacity="0.22" stroke="none"/>
+            <polyline id="latLine" points="0,100" fill="none" stroke="currentColor" stroke-width="2"/>
+          </svg>
+          <div id="latRange" class="range">no data</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="panelServices" class="panel kx-hidden" aria-label="Services">
+      <div class="controls">
+        <span class="kx-muted">Sort by</span>
+        <button id="sortName" class="kx-btn kx-btn-sm active" type="button">Name</button>
+        <button id="sortLatency" class="kx-btn kx-btn-sm" type="button">Latency</button>
+        <button id="sortRps" class="kx-btn kx-btn-sm" type="button">Requests</button>
+        <label class="kx-check"><input id="onlyProblems" type="checkbox"> Only problems</label>
+      </div>
+      <div id="summary">4 services</div>
+      <table class="services">
+        <thead><tr><th>Service</th><th>Status</th><th class="num">Latency</th><th class="num">Req / s</th><th class="num">Errors</th></tr></thead>
+        <tbody id="serviceRows"></tbody>
+      </table>
+    </section>
+
+    <section id="panelAlerts" class="panel kx-hidden" aria-label="Alerts">
+      <div class="alerts-head">
+        <span id="alertSummary" class="kx-muted">No alerts yet</span>
+        <button id="ackAll" class="kx-btn kx-btn-sm" type="button" disabled>Acknowledge all</button>
+      </div>
+      <ul id="alertList"><li class="empty">No alerts yet</li></ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -945,7 +945,7 @@ filterBtn:addEventListener("click", function(e)
 end)
 
 -- 点击外部关闭 filter 菜单
-local docRoot = document:documentElement()
+local docRoot = document.documentElement
 docRoot:addEventListener("mousedown", function(e)
     if not filterMenu:hasClass("open") then return end
     local n = e.target

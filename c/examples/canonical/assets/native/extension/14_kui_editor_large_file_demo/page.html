@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Large Files</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器处理大文件的方式：只排版看得见的行（虚拟视口）、查找时把整份文本拼成的缓冲区缓存起来，只有文本真的变了才重拼（bufferContentVersion 变了才重建）。
+   这个页面在运行时生成一份几万行的文本（没有任何大文件进仓库），放进编辑器，再量一量：setValue 花了多久、一次查找花了多久、连续 findNext 一千次花了多久；
+   测出来的毫秒数写在下面的日志里，每台机器的数字不同，页面不预设任何「快多少倍」。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.bar .grp { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.bar .lab { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.bar .kx-select { width: 146px; }
+.bar .needle { width: 110px; }
+.bar .count { width: 76px; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.side { flex: 0 0 292px; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.stats { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2) var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.stats .kx-stat { min-width: 0; }
+.log-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); gap: var(--kx-space-2); }
+.log-card .kx-card-title { margin: 0; }
+#log { flex: 1 1 0; min-height: 0; font-size: var(--kx-text-xs); }
+.foot { flex: none; margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.foot b { color: var(--kx-text); font-weight: 600; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Large Files</h1>
+    <p class="kx-subtitle">Generate a big buffer at run time, search it, and measure what the editor spends.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Workload">
+  <div class="grp"><label class="lab" for="size">Buffer</label>
+    <select id="size" class="kx-select">
+      <option value="1000">1,000 lines</option>
+      <option value="10000" selected>10,000 lines</option>
+      <option value="50000">50,000 lines</option>
+      <option value="100000">100,000 lines</option>
+    </select>
+    <button id="regen" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Regenerate</button></div>
+  <div class="grp"><label class="lab" for="needle">Find</label>
+    <input id="needle" class="kx-input needle" type="text" value="row42">
+    <button id="find" class="kx-btn kx-btn-sm" type="button">Search</button></div>
+  <div class="grp"><label class="lab" for="repeat">Repeat</label>
+    <input id="repeat" class="kx-input count" type="text" value="1000">
+    <button id="run" class="kx-btn kx-btn-sm" type="button">findNext × N</button>
+    <button id="clearLog" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Clear log</button></div>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="side">
+    <section class="stats kx-card" aria-label="Buffer">
+      <div class="kx-stat"><span id="lines" class="kx-stat-value">0</span><span class="kx-stat-label">Lines</span></div>
+      <div class="kx-stat"><span id="bytes" class="kx-stat-value">0</span><span class="kx-stat-label">Bytes</span></div>
+      <div class="kx-stat"><span id="matches" class="kx-stat-value">0</span><span class="kx-stat-label">Matches</span></div>
+      <div class="kx-stat"><span id="bufver" class="kx-stat-value">0</span><span class="kx-stat-label">Buffer version</span></div>
+    </section>
+    <section class="log-card kx-card" aria-label="Timings">
+      <h2 class="kx-card-title">Timings</h2>
+      <div id="log" class="kx-log"></div>
+    </section>
+  </aside>
+</main>
+<footer class="foot kx-card" aria-label="Editor status">
+  Caret <b id="caret">0:0</b> · Current match <b id="current">—</b> · Last operation <b id="last">none</b>
+</footer>
+
+<script type="text/lua">
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+local logLines = {}
+local function logLine(text)
+  logLines[#logLines + 1] = text
+  if #logLines > 40 then table.remove(logLines, 1) end
+  local box = byId("log")
+  box.textContent = table.concat(logLines, "\n")
+  box.scrollTop = box.scrollHeight
+end
+byId("clearLog"):addEventListener("click", function()
+  logLines = {}
+  byId("log").textContent = ""
+end)
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then
+    shown[id] = text
+    byId(id).textContent = text
+  end
+end
+
+-- 状态：行数、字节数、匹配数、缓冲区版本号（文本变了才会涨）、光标。
+local function refresh()
+  show("lines", tostring(ed:getLineCount()))
+  show("bytes", tostring(#ed:getValue()))
+  show("matches", tostring(ed:findCount()))
+  show("bufver", tostring(ed:getBufferContentVersion()))
+  show("caret", ed:getCaretLine() .. ":" .. ed:getCaretCol())
+  local index = ed:findCurrentIndex()
+  show("current", index >= 0 and tostring(index + 1) .. " of " .. ed:findCount() or "—")
+end
+
+-- 第 i 行是「row<i>: lorem ipsum dolor sit amet, line filler <i>」，行与行之间只有换行，没有结尾换行。
+local function generate(n)
+  local parts = {}
+  for i = 0, n - 1 do
+    parts[#parts + 1] = string.format("row%d: lorem ipsum dolor sit amet, line filler %d", i, i)
+  end
+  return table.concat(parts, "\n")
+end
+
+local function ms(t) return string.format("%.1f ms", t) end
+
+local function regenerate()
+  local n = tonumber(byId("size").value) or 10000
+  local t0 = performance.now()
+  local body = generate(n)
+  local t1 = performance.now()
+  logLine(string.format("generated %d lines (%d bytes) in %s", n, #body, ms(t1 - t0)))
+  ed:findClear()
+  local t2 = performance.now()
+  ed:setValue(body)
+  local t3 = performance.now()
+  logLine(string.format("setValue(%d bytes) took %s", #body, ms(t3 - t2)))
+  byId("last").textContent = "regenerate " .. n
+  shown.last = "regenerate " .. n
+  refresh()
+  ed:focus()
+end
+byId("regen"):addEventListener("click", regenerate)
+
+byId("find"):addEventListener("click", function()
+  local needle = byId("needle").value
+  local t0 = performance.now()
+  local count = ed:findSet(needle)
+  local t1 = performance.now()
+  logLine(string.format("findSet(%q) -> %d matches in %s", needle, count, ms(t1 - t0)))
+  byId("last").textContent = string.format("findSet '%s' = %d", needle, count)
+  refresh()
+  ed:focus()
+end)
+
+byId("run"):addEventListener("click", function()
+  local n = math.floor(tonumber(byId("repeat").value) or 0)
+  local needle = byId("needle").value
+  if n < 1 then logLine("Repeat needs a number of at least 1."); return end
+  if needle == "" then logLine("Type something to find first."); return end
+  if ed:findCount() == 0 then ed:findSet(needle) end
+  local t0 = performance.now()
+  for _ = 1, n do ed:findNext() end
+  local total = performance.now() - t0
+  logLine(string.format("findNext x %d took %s (%.2f us each)", n, ms(total), total * 1000 / n))
+  byId("last").textContent = string.format("findNext x %d", n)
+  refresh()
+  ed:focus()
+end)
+
+ed:setLanguage("plain")
+syncTheme()
+regenerate()
+setInterval(refresh, 100)
+</script>
+</body>
+</html>

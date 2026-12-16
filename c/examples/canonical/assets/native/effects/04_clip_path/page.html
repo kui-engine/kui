@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Clip Path</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：clip-path——把元素画成某个形状（圆、椭圆、内缩矩形、多边形、SVG 路径），形状外面的部分不画。clip-path 只裁画面，不改布局：
+   元素原来的盒子（虚线框）仍然占着它的位置。形状后面可以接一个「参照盒」（border-box / padding-box / content-box），决定百分比和圆心是相对哪一层盒子算的：
+   #shape 带 8px 琥珀色边框和 8px 内边距，所以参照盒不同，形状的大小与边框是否保留都会变。舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 248px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.holder { position: relative; width: 168px; height: 168px; }
+.ghost { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border: 1px dashed #64748b; display: none; }
+.ghost.show { display: block; }
+.shape { position: absolute; left: 0; top: 0; width: 168px; height: 168px; box-sizing: border-box; border: 8px solid #f59e0b; padding: 8px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 104px; flex: 0 0 104px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); word-break: break-all; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Clip Path</h1>
+    <p class="kx-subtitle">Paint an element as a circle, polygon or path. The layout box stays where it was.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">One box, one shape</h2>
+    <div id="stage" class="stage">
+      <div class="holder">
+        <div id="ghost" class="ghost"></div>
+        <div id="shape" class="shape"></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">You wrote</span><span id="rWrote" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Layout box</span><span id="rBox" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Shape</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="kind">Clip path</label>
+          <select id="kind" class="kx-select sm">
+            <option value="circle(50%)" selected>circle(50%)</option>
+            <option value="circle(30% at 30% 40%)">circle(30% at 30% 40%)</option>
+            <option value="ellipse(50% 35%)">ellipse(50% 35%)</option>
+            <option value="inset(10px)">inset(10px)</option>
+            <option value="inset(10px round 20px)">inset(10px round 20px)</option>
+            <option value="inset(0 round 50%)">inset(0 round 50%)</option>
+            <option value="polygon(50% 0%, 0% 100%, 100% 100%)">polygon: triangle</option>
+            <option value="polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)">polygon: diamond</option>
+            <option value="polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)">polygon: hexagon</option>
+            <option value="polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)">polygon: star</option>
+            <option value="path('M 20 20 L 148 20 L 84 148 Z')">path('M 20 20 L 148 20 L 84 148 Z')</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ref">Reference box</label>
+          <select id="ref" class="kx-select sm">
+            <option value="border-box" selected>border-box</option>
+            <option value="padding-box">padding-box</option>
+            <option value="content-box">content-box</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="ghostOn" type="checkbox"> Show the layout box</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

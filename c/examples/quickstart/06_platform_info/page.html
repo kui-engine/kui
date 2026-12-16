@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — Platform Info</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 06：没有窗口，程序查询平台信息并写进下面四个格子（数值随机器而变；? 是程序写入之前的样子）。 */
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kx-space-4); max-width: 640px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — Platform Info</h1>
+    <p class="kx-subtitle">Operating system, monitor count and the primary monitor, read through the platform API.</p>
+  </div>
+</header>
+<section class="facts kx-card" aria-label="Platform info">
+  <div class="kx-stat"><span id="os" class="kx-stat-value">?</span><span class="kx-stat-label">Operating system</span></div>
+  <div class="kx-stat"><span id="monitors" class="kx-stat-value">?</span><span class="kx-stat-label">Monitors</span></div>
+  <div class="kx-stat"><span id="primary" class="kx-stat-value">?</span><span class="kx-stat-label">Primary monitor (logical px)</span></div>
+  <div class="kx-stat"><span id="scale" class="kx-stat-value">?</span><span class="kx-stat-label">Primary monitor scale</span></div>
+</section>
+</body>
+</html>

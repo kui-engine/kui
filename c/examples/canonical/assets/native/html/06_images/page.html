@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Images</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：<img> 的 object-fit（fill / contain / cover / none / scale-down）与 object-position，以及 border-radius: 50%。
+   #frame 是定尺寸的框，里面三张图（两张 SVG：横 300×200、竖 200×300；一张 96×64 的位图 PNG）同一时刻只显示一张；每张都是四个象限四种颜色加中间一个白圆 / 白块，
+   所以图被缩放 / 裁剪 / 留白成什么样，看哪个角是什么颜色就知道。两张 SVG 的根元素带 preserveAspectRatio='none'：否则 object-fit: fill 只会拉伸图片盒，SVG 自己的绘制仍按 viewBox 等比缩放（浏览器同样如此）。「Natural size」是页面里三张不可见、不设尺寸的同款图（#probe…）排版后的大小——图片解码完成后才有——不是写死的数字。 */
+:root, :root[data-theme="light"] { --im-bg: #dbe4f0; }
+:root[data-theme="dark"] { --im-bg: #1b2740; }
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.stage { position: relative; display: flex; align-items: center; justify-content: center; height: 252px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: hidden; }
+.frame { width: 220px; height: 140px; overflow: hidden; background: var(--im-bg); outline: 1px dashed var(--kx-border-strong); }
+.frame img { display: none; width: 100%; height: 100%; object-fit: fill; object-position: 50% 50%; }
+.frame img.on { display: block; }
+.probes { position: absolute; left: 0; top: 0; visibility: hidden; }
+.probes img { position: absolute; left: 0; top: 0; }
+.tbl { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 96px; font-weight: 600; color: var(--kx-text); }
+.c-how { flex: 1; color: var(--kx-muted); }
+.c-val { width: 96px; text-align: right; font-weight: 700; color: var(--kx-text); }
+.grid2 { display: flex; flex-direction: row; gap: var(--kx-space-3); flex-wrap: nowrap; }
+.grid2 .kx-field { flex: 1; min-width: 0; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.note { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.side > .kx-card { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Images</h1>
+    <p class="kx-subtitle">object-fit and object-position on a vector and a bitmap image.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Frame</h2>
+      <span id="fitTag" class="kx-tag kx-tag-accent">object-fit: fill</span>
+    </div>
+    <div class="stage">
+      <div id="frame" class="frame">
+        <img id="picL" class="on" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200' viewBox='0 0 300 200' preserveAspectRatio='none'%3E%3Crect width='150' height='100' fill='%23ef4444'/%3E%3Crect x='150' width='150' height='100' fill='%2310b981'/%3E%3Crect y='100' width='150' height='100' fill='%233b82f6'/%3E%3Crect x='150' y='100' width='150' height='100' fill='%23f59e0b'/%3E%3Ccircle cx='150' cy='100' r='36' fill='white'/%3E%3C/svg%3E" alt="Landscape SVG">
+        <img id="picP" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='300' viewBox='0 0 200 300' preserveAspectRatio='none'%3E%3Crect width='100' height='150' fill='%23ef4444'/%3E%3Crect x='100' width='100' height='150' fill='%2310b981'/%3E%3Crect y='150' width='100' height='150' fill='%233b82f6'/%3E%3Crect x='100' y='150' width='100' height='150' fill='%23f59e0b'/%3E%3Ccircle cx='100' cy='150' r='36' fill='white'/%3E%3C/svg%3E" alt="Portrait SVG">
+        <img id="picB" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAjklEQVR42u3QMRGAMBAAwfQ0+KGNMRASH6hKBS1o+CJ8htmbU7Cl1zrV67lPdQEECBAgQIAAAQIECBAgQIAAAQIECBAgQIAAAQIECNDQn0iAAAECBAgQoDDQdtxZh4CutqQMCBAgQIAAAQL01VkQgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgH4N9ALklrfqEOuUqAAAAABJRU5ErkJggg==" alt="Bitmap PNG">
+      </div>
+      <div class="probes">
+        <img id="probeL" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200' viewBox='0 0 300 200' preserveAspectRatio='none'%3E%3Crect width='150' height='100' fill='%23ef4444'/%3E%3Crect x='150' width='150' height='100' fill='%2310b981'/%3E%3Crect y='100' width='150' height='100' fill='%233b82f6'/%3E%3Crect x='150' y='100' width='150' height='100' fill='%23f59e0b'/%3E%3Ccircle cx='150' cy='100' r='36' fill='white'/%3E%3C/svg%3E" alt="">
+        <img id="probeP" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='300' viewBox='0 0 200 300' preserveAspectRatio='none'%3E%3Crect width='100' height='150' fill='%23ef4444'/%3E%3Crect x='100' width='100' height='150' fill='%2310b981'/%3E%3Crect y='150' width='100' height='150' fill='%233b82f6'/%3E%3Crect x='100' y='150' width='100' height='150' fill='%23f59e0b'/%3E%3Ccircle cx='100' cy='150' r='36' fill='white'/%3E%3C/svg%3E" alt="">
+        <img id="probeB" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAjklEQVR42u3QMRGAMBAAwfQ0+KGNMRASH6hKBS1o+CJ8htmbU7Cl1zrV67lPdQEECBAgQIAAAQIECBAgQIAAAQIECBAgQIAAAQIECNDQn0iAAAECBAgQoDDQdtxZh4CutqQMCBAgQIAAAQL01VkQgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgH4N9ALklrfqEOuUqAAAAABJRU5ErkJggg==" alt="">
+      </div>
+    </div>
+    <div class="tbl">
+      <div class="tbl-row"><span class="c-name">natural size</span><span class="c-how">the image, unscaled</span><span id="naturalSize" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">frame size</span><span class="c-how">the box it is fitted into</span><span id="frameSize" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">what happens</span><span id="fitNote" class="c-how">stretched to fill the frame, aspect ratio ignored</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Image and frame</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="source">source</label>
+          <select id="source" class="kx-select sm">
+            <option value="landscape" selected>SVG landscape, 300 × 200</option>
+            <option value="portrait">SVG portrait, 200 × 300</option>
+            <option value="bitmap">PNG bitmap, 96 × 64</option>
+          </select>
+        </div>
+        <div class="grid2">
+          <div class="kx-field">
+            <label class="kx-label" for="fit">object-fit</label>
+            <select id="fit" class="kx-select sm">
+              <option value="fill" selected>fill</option>
+              <option value="contain">contain</option>
+              <option value="cover">cover</option>
+              <option value="none">none</option>
+              <option value="scale-down">scale-down</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="position">object-position</label>
+            <select id="position" class="kx-select sm">
+              <option value="50% 50%" selected>center</option>
+              <option value="0% 0%">left top</option>
+              <option value="100% 100%">right bottom</option>
+            </select>
+          </div>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="shape">frame size</label>
+          <select id="shape" class="kx-select sm">
+            <option value="wide" selected>wide, 220 × 140</option>
+            <option value="tall">tall, 140 × 220</option>
+            <option value="square">square, 180 × 180</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="round" type="checkbox"> Round frame (border-radius: 50%)</label>
+        <p class="note">Each quadrant of the image has its own colour, so you can see which part is scaled, cropped or left out.</p>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

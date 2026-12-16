@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Query Selectors</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 querySelector / querySelectorAll：在 #sandbox 里按 CSS 选择器找元素，命中的加 hit 类（第一个再加 first 类）。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.inv { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.item { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 6px 12px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); color: var(--kx-text); font-size: var(--kx-text-md); }
+.name { font-weight: 600; }
+.qty { min-width: 26px; text-align: center; padding: 1px 8px; background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: 10px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.hit { outline: 2px solid var(--kx-accent); outline-offset: 1px; }
+.first { background: var(--kx-accent-soft); }
+.chips { gap: 6px; }
+.chips .kx-btn { padding: 3px 8px; font-family: var(--kx-font-mono); font-size: 11px; }
+.result-row { justify-content: space-between; align-items: center; margin-bottom: var(--kx-space-2); }
+.result-row .kx-card-title { margin: 0; }
+.hits { margin: 0; min-height: 36px; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); line-height: 1.5; }
+#log { height: 56px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Query Selectors</h1>
+    <p class="kx-subtitle">querySelectorAll finds every match under an element, querySelector only the first.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Sandbox</h2>
+      <div id="sandbox">
+        <ul id="list" class="inv">
+          <li id="apple" class="item fruit new" data-kind="fruit"><span class="name">Apple</span><span class="qty">3</span></li>
+          <li id="banana" class="item fruit" data-kind="fruit"><span class="name">Banana</span><span class="qty">12</span></li>
+          <li id="carrot" class="item veg new" data-kind="veg"><span class="name">Carrot</span><span class="qty">7</span></li>
+          <li id="leek" class="item veg" data-kind="veg"><span class="name">Leek</span><span class="qty">0</span></li>
+          <li id="milk" class="item dairy" data-kind="dairy"><span class="name">Milk</span><span class="qty">2</span></li>
+          <li id="cheese" class="item dairy new" data-kind="dairy"><span class="name">Cheese</span><span class="qty">5</span></li>
+        </ul>
+      </div>
+    </section>
+    <section class="kx-card">
+      <div class="kx-row result-row">
+        <h2 class="kx-card-title">Result</h2>
+        <span id="count" class="kx-tag kx-tag-accent">6 elements</span>
+      </div>
+      <p id="hits" class="hits">Run a query to highlight matches.</p>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Selector</h2>
+      <div class="kx-stack">
+        <input id="selector" class="kx-input kx-mono" type="text" value=".fruit">
+        <div class="kx-row">
+          <button id="queryAllBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Query all</button>
+          <button id="queryOneBtn" class="kx-btn kx-btn-sm" type="button">Query first</button>
+        </div>
+        <div class="kx-row chips">
+          <button id="chipFruit" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">.fruit</button>
+          <button id="chipId" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">#carrot</button>
+          <button id="chipNew" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">li.new</button>
+          <button id="chipOdd" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">li:nth-child(odd)</button>
+          <button id="chipAttr" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">[data-kind="veg"]</button>
+          <button id="chipChild" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">.item &gt; .qty</button>
+          <button id="chipBroken" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">li[</button>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Canvas 2D Basic Drawing</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 与它的 2D 上下文。画板固定 448 x 336 像素，CSS 尺寸与位图尺寸相同，鼠标坐标就是画布坐标。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.pad-card { display: flex; flex-direction: column; }
+.pad-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.pad-head .kx-card-title { margin: 0; }
+#pad { display: block; width: 448px; height: 336px; background: #0f172a; outline: 1px solid var(--kx-border-strong); border: 0; border-radius: var(--kx-radius); cursor: crosshair; }
+.readout { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.tools .kx-btn { width: 100%; }
+.swatches { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.swatch { width: 28px; height: 28px; padding: 0; border: 2px solid var(--kx-border-strong); border-radius: 14px; cursor: pointer; }
+.swatch.on { border-color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Canvas 2D Basic Drawing</h1>
+    <p class="kx-subtitle">Pick a tool and a brush, then click or drag on the pad. Every stamp is one 2D context call.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow pad-card">
+    <div class="kx-row pad-head">
+      <h2 class="kx-card-title">Pad</h2>
+      <span id="count" class="kx-tag kx-tag-accent">0 shapes</span>
+    </div>
+    <canvas id="pad" width="448" height="336"></canvas>
+    <div class="readout">
+      <span id="call" class="kx-mono kx-muted">No call yet</span>
+      <span id="pos" class="kx-mono">x –, y –</span>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tool</h2>
+      <div class="tools">
+        <button class="kx-btn kx-btn-sm kx-btn-primary kx-mono tool" data-tool="rect" type="button">fillRect</button>
+        <button class="kx-btn kx-btn-sm kx-mono tool" data-tool="outline" type="button">strokeRect</button>
+        <button class="kx-btn kx-btn-sm kx-mono tool" data-tool="circle" type="button">arc</button>
+        <button class="kx-btn kx-btn-sm kx-mono tool" data-tool="line" type="button">lineTo</button>
+        <button class="kx-btn kx-btn-sm kx-mono tool" data-tool="text" type="button">fillText</button>
+        <button class="kx-btn kx-btn-sm kx-mono tool" data-tool="erase" type="button">clearRect</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Brush</h2>
+      <div class="kx-stack">
+        <div class="swatches">
+          <button class="swatch on" data-color="#ef4444" style="background: #ef4444" type="button" aria-label="Red"></button>
+          <button class="swatch" data-color="#22c55e" style="background: #22c55e" type="button" aria-label="Green"></button>
+          <button class="swatch" data-color="#3b82f6" style="background: #3b82f6" type="button" aria-label="Blue"></button>
+          <button class="swatch" data-color="#f59e0b" style="background: #f59e0b" type="button" aria-label="Amber"></button>
+          <button class="swatch" data-color="#e2e8f0" style="background: #e2e8f0" type="button" aria-label="White"></button>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="size">Size: <span id="sizeValue" class="kx-mono">48</span></label>
+          <input id="size" class="kx-range" type="range" min="16" max="96" step="8" value="48">
+        </div>
+        <div class="btn-row">
+          <button id="solid" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Solid</button>
+          <button id="gradient" class="kx-btn kx-btn-sm" type="button">Gradient</button>
+        </div>
+        <label class="kx-check"><input id="shadow" type="checkbox"> Shadow</label>
+      </div>
+    </section>
+    <div class="btn-row">
+      <button id="undo" class="kx-btn" type="button">Undo</button>
+      <button id="clear" class="kx-btn kx-btn-danger" type="button">Clear</button>
+    </div>
+  </aside>
+</main>
+<script type="text/lua">
+-- 画板：每一笔都记成一条操作（工具、颜色、大小、位置），重画时把全部操作按顺序放一遍。
+-- 这样「撤销」只是少放最后一笔，「清除矩形」（clearRect）也能和它前面的笔画正确叠在一起。
+local W, H = 448, 336
+local pad = document:getElementById("pad")
+local ctx = pad:getContext("2d")
+local ops = {}
+local state = { tool = "rect", color = "#ef4444", size = 48, gradient = false, shadow = false }
+local down = nil          -- 按下鼠标时的位置（直线工具要起点）
+local preview = nil       -- 拖动直线时的预览终点
+local lastCall = "No call yet"
+
+local function byId(id) return document:getElementById(id) end
+local function round(v) return math.floor(v + 0.5) end
+
+-- 把一条操作画到画板上，同时返回这条操作对应的 2D 调用（给页面上的读数用）。
+local function paintOp(op)
+  ctx:save()
+  if op.shadow then
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)"
+    ctx.shadowBlur = 10
+    ctx.shadowOffsetX = 4
+    ctx.shadowOffsetY = 4
+  end
+  local s, half = op.size, op.size / 2
+  local call
+  if op.tool == "erase" then
+    ctx:clearRect(op.x - half, op.y - half, s, s)
+    call = string.format("clearRect(%d, %d, %d, %d)", op.x - half, op.y - half, s, s)
+  else
+    if op.gradient and op.tool ~= "line" and op.tool ~= "outline" then
+      local g = ctx:createLinearGradient(0, op.y - half, 0, op.y + half)
+      g:addColorStop(0, op.color)
+      g:addColorStop(1, "#ffffff")
+      ctx.fillStyle = g
+    else
+      ctx.fillStyle = op.color
+    end
+    ctx.strokeStyle = op.color
+    if op.tool == "rect" then
+      ctx:fillRect(op.x - half, op.y - half, s, s)
+      call = string.format("fillRect(%d, %d, %d, %d)", op.x - half, op.y - half, s, s)
+    elseif op.tool == "outline" then
+      ctx.lineWidth = 4
+      ctx:strokeRect(op.x - half, op.y - half, s, s)
+      call = string.format("strokeRect(%d, %d, %d, %d)", op.x - half, op.y - half, s, s)
+    elseif op.tool == "circle" then
+      ctx:beginPath()
+      ctx:arc(op.x, op.y, half, 0, math.pi * 2)
+      ctx:fill()
+      call = string.format("arc(%d, %d, %d, 0, 2π) + fill()", op.x, op.y, half)
+    elseif op.tool == "line" then
+      ctx.lineWidth = math.max(2, s / 8)
+      ctx.lineCap = "round"
+      ctx:beginPath()
+      ctx:moveTo(op.x, op.y)
+      ctx:lineTo(op.x2, op.y2)
+      ctx:stroke()
+      call = string.format("moveTo(%d, %d) + lineTo(%d, %d) + stroke()", op.x, op.y, op.x2, op.y2)
+    elseif op.tool == "text" then
+      ctx.font = "bold " .. tostring(round(s * 0.6)) .. "px sans-serif"
+      ctx.textAlign = "center"
+      ctx.textBaseline = "middle"
+      ctx:fillText("KUI", op.x, op.y)
+      call = string.format("fillText(\"KUI\", %d, %d)", op.x, op.y)
+    end
+  end
+  ctx:restore()
+  return call
+end
+
+local function redraw()
+  ctx:clearRect(0, 0, W, H)
+  for i = 1, #ops do paintOp(ops[i]) end
+end
+
+local function refreshReadout()
+  byId("count").textContent = #ops .. (#ops == 1 and " shape" or " shapes")
+  byId("call").textContent = lastCall
+end
+
+local function commit(op)
+  ops[#ops + 1] = op
+  lastCall = paintOp(op)
+  refreshReadout()
+end
+
+-- ---- 画板上的鼠标 ----------------------------------------------------------------------------
+local function position(e) return round(e.offsetX), round(e.offsetY) end
+local function showPos(x, y) byId("pos").textContent = "x " .. x .. ", y " .. y end
+
+pad:addEventListener("mousedown", function(e)
+  local x, y = position(e)
+  down = { x = x, y = y }
+  showPos(x, y)
+end)
+pad:addEventListener("mousemove", function(e)
+  local x, y = position(e)
+  showPos(x, y)
+  if down and state.tool == "line" then
+    preview = { x = x, y = y }
+    redraw()
+    ctx:save()
+    ctx.strokeStyle = state.color
+    ctx.lineWidth = 2
+    ctx:setLineDash({6, 4})
+    ctx:beginPath()
+    ctx:moveTo(down.x, down.y)
+    ctx:lineTo(x, y)
+    ctx:stroke()
+    ctx:restore()
+  end
+end)
+pad:addEventListener("mouseup", function(e)
+  local x, y = position(e)
+  showPos(x, y)
+  if not down then return end
+  local start = down
+  down = nil
+  preview = nil
+  local op = { tool = state.tool, color = state.color, size = state.size, gradient = state.gradient, shadow = state.shadow }
+  if state.tool == "line" then
+    op.x, op.y, op.x2, op.y2 = start.x, start.y, x, y
+  else
+    op.x, op.y = x, y
+  end
+  redraw()
+  commit(op)
+end)
+
+-- ---- 工具、画笔、按钮 ------------------------------------------------------------------------
+local function mark(list, attr, value, activeClass)
+  for i = 0, list.length - 1 do
+    local el = list[i]
+    if el:getAttribute(attr) == value then el.classList:add(activeClass) else el.classList:remove(activeClass) end
+  end
+end
+
+local toolButtons = document:querySelectorAll(".tool")
+for i = 0, toolButtons.length - 1 do
+  local btn = toolButtons[i]
+  btn:addEventListener("click", function()
+    state.tool = btn:getAttribute("data-tool")
+    mark(toolButtons, "data-tool", state.tool, "kx-btn-primary")
+  end)
+end
+
+local swatches = document:querySelectorAll(".swatch")
+for i = 0, swatches.length - 1 do
+  local sw = swatches[i]
+  sw:addEventListener("click", function()
+    state.color = sw:getAttribute("data-color")
+    mark(swatches, "data-color", state.color, "on")
+  end)
+end
+
+byId("size"):addEventListener("input", function(e)
+  state.size = tonumber(e.target.value)
+  byId("sizeValue").textContent = tostring(state.size)
+end)
+
+local function setFill(gradient)
+  state.gradient = gradient
+  if gradient then
+    byId("gradient").classList:add("kx-btn-primary"); byId("solid").classList:remove("kx-btn-primary")
+  else
+    byId("solid").classList:add("kx-btn-primary"); byId("gradient").classList:remove("kx-btn-primary")
+  end
+end
+byId("solid"):addEventListener("click", function() setFill(false) end)
+byId("gradient"):addEventListener("click", function() setFill(true) end)
+byId("shadow"):addEventListener("change", function(e) state.shadow = e.target.checked end)
+
+byId("undo"):addEventListener("click", function()
+  if #ops == 0 then return end
+  ops[#ops] = nil
+  redraw()
+  lastCall = #ops == 0 and "No call yet" or lastCall
+  refreshReadout()
+end)
+byId("clear"):addEventListener("click", function()
+  ops = {}
+  redraw()
+  lastCall = "clearRect(0, 0, 448, 336)"
+  refreshReadout()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Performance Monitor</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 性能监视：宿主每 500ms 向引擎要一份性能快照（CDP 的 Performance.snapshot：帧率、各阶段耗时、DOM 节点数、布局盒数）与最近的帧时间线（Performance.getTimeline），画在右边；
+   左边是可以调的负载（动画、额外 DOM 节点、每 60ms 强制一次重新布局），再配一个 2 秒的测量（这 2 秒里窗口画了多少帧）。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 540px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.left { flex: none; width: 300px; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.right { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin: 0; font-size: var(--kx-text-md); }
+.ctl { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); font-size: var(--kx-text-sm); }
+.ctl .kx-select { width: 90px; padding-top: 4px; padding-bottom: 4px; }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.state { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+
+/* 负载 */
+#stage { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 4px; height: 92px; padding: 6px; overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.pbox { width: 12px; height: 12px; border-radius: 3px; background: var(--kx-accent); }
+#stage.running .pbox { animation: pulse 0.7s ease-in-out infinite alternate; }
+@keyframes pulse { from { transform: scale(0.55); opacity: 0.45; } to { transform: scale(1.25); opacity: 1; } }
+#pool { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 1px; height: 52px; overflow: hidden; }
+.cell { display: block; width: 5px; height: 5px; background: var(--kx-demo-3); opacity: 0.8; }
+
+/* 读数 */
+.hero { display: flex; flex-direction: row; gap: var(--kx-space-5); }
+.hero .kx-stat-value { font-size: 30px; color: var(--kx-accent); }
+.hero .kx-stat-label { font-size: var(--kx-text-xs); }
+.phases { display: flex; flex-direction: column; gap: 5px; }
+.phase { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); font-size: var(--kx-text-xs); }
+.phase .pn { flex: none; width: 66px; color: var(--kx-muted); }
+.phase .track { flex: 1 1 0; height: 8px; background: var(--kx-border); border-radius: 4px; overflow: hidden; }
+.phase .fill { display: block; height: 100%; width: 0%; background: var(--kx-accent); border-radius: 4px; }
+.phase .pv { flex: none; width: 62px; text-align: right; font-family: var(--kx-font-mono); color: var(--kx-text); }
+.counts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-2); }
+.counts .kx-stat-value { font-size: var(--kx-text-lg); }
+.timeline { flex: 1 1 0; min-height: 56px; display: flex; flex-direction: row; align-items: flex-end; gap: 2px; padding: 4px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: hidden; }
+.timeline .bar { flex: 1 1 0; min-width: 2px; background: var(--kx-success); border-radius: 1px; }
+.timeline .bar.slow { background: var(--kx-danger); }
+.timeline .bar.none { background: transparent; }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">Performance Monitor</h1>
+    <p class="lead">Live numbers from the engine's own performance counters. Turn on a workload on the left and watch the right.</p>
+  </div>
+  <div class="top-actions">
+    <span id="devState" class="kx-tag kx-tag-warning">DevTools starting…</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="cols">
+  <section class="left kx-card" aria-label="Workload">
+    <h2 class="kx-card-title">Workload</h2>
+    <div class="ctl">
+      <label class="kx-check"><input id="animToggle" type="checkbox"> Animate</label>
+      <label>Boxes <select id="boxCount" class="kx-select"><option value="24" selected>24</option><option value="96">96</option><option value="240">240</option></select></label>
+    </div>
+    <div id="stage"></div>
+    <div class="ctl">
+      <span>Extra nodes: <b id="extraCount">0</b></span>
+      <span class="btns"><button id="addNodes" class="kx-btn kx-btn-sm" type="button">+100</button><button id="clearNodes" class="kx-btn kx-btn-sm" type="button">Remove</button></span>
+    </div>
+    <div id="pool"></div>
+    <label class="kx-check"><input id="stressToggle" type="checkbox"> Force a re-layout every 60 ms</label>
+    <h2 class="kx-card-title">Measure</h2>
+    <div class="ctl">
+      <button id="measureBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Measure 2 s</button>
+      <span id="measureState" class="state">Not measured</span>
+    </div>
+  </section>
+  <section class="right kx-card" aria-label="Live metrics">
+    <div class="hero">
+      <div class="kx-stat"><span id="fps" class="kx-stat-value">—</span><span class="kx-stat-label">frames per second (while drawing)</span></div>
+      <div class="kx-stat"><span id="frameMs" class="kx-stat-value">—</span><span class="kx-stat-label">last frame, ms</span></div>
+    </div>
+    <div class="phases">
+      <div class="phase"><span class="pn">style</span><span class="track"><span id="barStyle" class="fill"></span></span><span id="msStyle" class="pv">—</span></div>
+      <div class="phase"><span class="pn">layout</span><span class="track"><span id="barLayout" class="fill"></span></span><span id="msLayout" class="pv">—</span></div>
+      <div class="phase"><span class="pn">paint</span><span class="track"><span id="barPaint" class="fill"></span></span><span id="msPaint" class="pv">—</span></div>
+      <div class="phase"><span class="pn">composite</span><span class="track"><span id="barComposite" class="fill"></span></span><span id="msComposite" class="pv">—</span></div>
+      <div class="phase"><span class="pn">script</span><span class="track"><span id="barScript" class="fill"></span></span><span id="msScript" class="pv">—</span></div>
+    </div>
+    <div class="counts">
+      <div class="kx-stat"><span id="domNodes" class="kx-stat-value">—</span><span class="kx-stat-label">DOM nodes</span></div>
+      <div class="kx-stat"><span id="layoutBoxes" class="kx-stat-value">—</span><span class="kx-stat-label">layout boxes</span></div>
+      <div class="kx-stat"><span id="frameCount" class="kx-stat-value">—</span><span class="kx-stat-label">frames drawn</span></div>
+    </div>
+    <div id="timeline" class="timeline" aria-label="Recent frames"></div>
+  </section>
+</main>
+</body>
+</html>

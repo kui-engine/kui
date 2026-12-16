@@ -1,0 +1,2 @@
+/* Theme file: a cool blue with very round corners. Pulled in with @import by the page's stylesheet; it only applies to a card that has the theme-ocean class. */
+.imp-card.theme-ocean { --imp-accent: #0ea5e9; border-radius: 18px; }

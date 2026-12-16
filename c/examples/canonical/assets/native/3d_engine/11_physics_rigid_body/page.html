@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Rigid Body</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个刚体（Bullet 的动态盒子，链接着渲染实体）：对它施加冲量、力、直接设线速度 / 角速度、刹车，再看它怎么动。
+   冲量（applyImpulse）立刻改变速度：Δv = 冲量 / 质量，所以读回的速度能直接对上；力（applyForce）只作用于下一步，Δv = 力 x 1/60 / 质量。
+   物理按固定步长 1/60 秒推进；暂停后 Step / Step x10（stepPhysics）精确走 1 / 10 步，所以空中的位置与朝向都能对上解析式。
+   页面上的读数都是向扩展读回的刚体状态：getRigidbodyPosition / getLinearVelocity / getRigidbodyRotation。Mass 改了要重建刚体。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 62px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Rigid Body</h1>
+    <p class="kx-subtitle">Impulses, forces and velocities on one Bullet body.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Running</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="speed" class="kx-stat-value">—</span><span class="kx-stat-label">Speed (m/s)</span></div>
+      <div class="kx-stat"><span id="height" class="kx-stat-value">—</span><span class="kx-stat-label">Height (m)</span></div>
+      <div class="kx-stat"><span id="massVal" class="kx-stat-value">—</span><span class="kx-stat-label">Mass</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Position</dt><dd id="posInfo">—</dd>
+      <dt>Velocity</dt><dd id="velInfo">—</dd>
+      <dt>Rotation</dt><dd id="rotInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation</h2>
+      <div class="btn-row">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button" disabled>Step x10</button>
+      </div>
+      <div class="line"><span class="lab">Mass</span>
+        <select id="mass" class="kx-select" aria-label="Mass">
+          <option value="1" selected>1 kg</option>
+          <option value="2">2 kg</option>
+          <option value="4">4 kg</option>
+        </select></div>
+      <div class="btn-row">
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset body</button>
+        <button id="brake" class="kx-btn kx-btn-sm" type="button">Brake</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Apply">
+      <h2 class="card-title">Apply</h2>
+      <div class="btn-row">
+        <button id="impulseX" class="kx-btn kx-btn-sm" type="button">Impulse +X</button>
+        <button id="impulseUp" class="kx-btn kx-btn-sm" type="button">Impulse up</button>
+      </div>
+      <div class="btn-row">
+        <button id="forceX" class="kx-btn kx-btn-sm" type="button">Force +X</button>
+        <button id="velocityZ" class="kx-btn kx-btn-sm" type="button">Velocity +Z</button>
+        <button id="spin" class="kx-btn kx-btn-sm" type="button">Spin</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

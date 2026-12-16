@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — DPI Scaling</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示「CSS 像素与设备像素」：页面里所有长度都是 CSS 像素，渲染时放大 DPR 倍。数字不是启动时读一次——KUI 没有单独的「DPI 变了」事件，
+   Windows 在窗口换显示器 / 系统缩放变化时会把窗口改成建议的新尺寸，于是窗口的 resize 通知会来；宿主在每次收到 resize / 移动结束 / 获得焦点之后，
+   等当前这条消息处理完（setTimeout 0，合并成一次）再重新读 devicePixelRatio——此时引擎已经把新的 DPR 交给渲染后端。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.top { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.live { flex: 1 1 0; min-width: 0; }
+.presets { width: 270px; flex: none; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kx-space-3) var(--kx-space-4); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.chips { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.chip { padding: var(--kx-space-1) var(--kx-space-3); background: var(--kx-raised); color: var(--kx-muted); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); }
+.chip.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); font-weight: 700; }
+.ruler { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.rule { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-4); }
+.bar { height: 14px; flex: none; border-radius: 3px; }
+#bar1 { width: 100px; background: var(--kx-demo-1); }
+#bar2 { width: 200px; background: var(--kx-demo-2); }
+#bar3 { width: 300px; background: var(--kx-demo-3); }
+.rule-text { font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">DPI Scaling</h1>
+    <p class="kx-subtitle">One CSS pixel is DPR device pixels. The numbers follow the window across monitors and scale changes.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="top">
+    <section class="live kx-card" aria-label="Live scale">
+      <h2 class="kx-card-title">Live scale</h2>
+      <div class="stats">
+        <div class="kx-stat"><span id="dpr" class="kx-stat-value">1.00</span><span class="kx-stat-label">Device pixel ratio</span></div>
+        <div class="kx-stat"><span id="scale" class="kx-stat-value">100%</span><span class="kx-stat-label">Scale</span></div>
+        <div class="kx-stat"><span id="monScale" class="kx-stat-value">1.00×</span><span class="kx-stat-label">Primary monitor</span></div>
+        <div class="kx-stat"><span id="cssSize" class="kx-stat-value">0 × 0</span><span class="kx-stat-label">Window (CSS px)</span></div>
+        <div class="kx-stat"><span id="devSize" class="kx-stat-value">0 × 0</span><span class="kx-stat-label">Window (device px)</span></div>
+        <div class="kx-stat"><span id="updates" class="kx-stat-value">0</span><span class="kx-stat-label">Refreshes · last: <span id="source">startup</span></span></div>
+      </div>
+    </section>
+    <section class="presets kx-card" aria-label="Closest preset">
+      <h2 class="kx-card-title">Closest preset</h2>
+      <p class="kx-card-hint">The standard Windows scale steps; the nearest one lights up.</p>
+      <div id="chips" class="chips">
+        <span id="chip100" class="chip">100%</span>
+        <span id="chip125" class="chip">125%</span>
+        <span id="chip150" class="chip">150%</span>
+        <span id="chip175" class="chip">175%</span>
+        <span id="chip200" class="chip">200%</span>
+        <span id="chip250" class="chip">250%</span>
+        <span id="chip300" class="chip">300%</span>
+      </div>
+    </section>
+  </div>
+  <section class="kx-card" aria-label="Ruler">
+    <h2 class="kx-card-title">Ruler</h2>
+    <p class="kx-card-hint">Three bars with fixed CSS widths; the text under each shows how many device pixels they cover right now.</p>
+    <div class="ruler">
+      <div class="rule"><div id="bar1" class="bar"></div><span id="rule1" class="rule-text"></span></div>
+      <div class="rule"><div id="bar2" class="bar"></div><span id="rule2" class="rule-text"></span></div>
+      <div class="rule"><div id="bar3" class="bar"></div><span id="rule3" class="rule-text"></span></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

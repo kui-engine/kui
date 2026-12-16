@@ -95,8 +95,20 @@ static void on_change(KuiEvent* event, void* user_data) {
     ++changes;
 }
 
+/* <select> change events seen while the host assigns the value / selected index (must stay 0). */
+static int select_changes = 0;
+static void on_select_change(KuiEvent* event, void* user_data) {
+    (void)event;
+    (void)user_data;
+    ++select_changes;
+}
+
 static void test_picker(KuiDocument* doc) {
     kui_document_load_html(doc, "<html><body><input id='d' type='date' value='2026-11-16'>"
+                                "<input id='dt' type='datetime-local' value='2025-03-21T14:30'>"
+                                "<input id='dts' type='datetime-local' value='2025-03-21T09:07:45'>"
+                                "<input id='dt0' type='datetime-local' value='2025-03-21T00:00'>"
+                                "<input id='tm' type='time' value='23:59:30'>"
                                 "<input id='c' type='color' value='#ff0000'>"
                                 "<input id='t' type='text'><p id='p'>p</p></body></html>", 0);
     for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
@@ -127,6 +139,41 @@ static void test_picker(KuiDocument* doc) {
     kui_document_get_input_picker_state(doc, &state);
     CHECK(state.open == 0, "closed");
     CHECK(kui_document_get_input_picker_target(doc, &target) == KUI_ERR_NOT_FOUND, "no target when closed");
+
+    /* T-BUG-DATETIME-LOCAL-PICKER-IGNORES-INPUT-VALUE: the datetime-local panel opens at the input's own
+     * date and time (seconds are accepted), and 00:00 is a real midnight, not "no value". */
+    {
+        static const struct { const char* id; int hour; int minute; const char* what; } cases[] = {
+            { "dt",  14, 30, "datetime-local panel shows the input's time" },
+            { "dts",  9,  7, "datetime-local value with seconds" },
+            { "dt0",  0,  0, "datetime-local midnight is a value, not the current time" },
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            KuiElement* input = NULL;
+            kui_document_get_element_by_id(doc, cases[i].id, 0, &input);
+            CHECK(input != NULL, "datetime-local fixture");
+            if (!input) continue;
+            CHECK_OK(kui_element_open_input_picker(input, KUI_C_PICKER_NONE), "open datetime-local panel");
+            memset(&state, 0, sizeof state);
+            kui_document_get_input_picker_state(doc, &state);
+            CHECK(state.mode == KUI_C_PICKER_DATETIME_LOCAL && state.visible_year == 2025 && state.visible_month == 3,
+                  "datetime-local panel shows the input's month");
+            CHECK(state.hour == cases[i].hour && state.minute == cases[i].minute, cases[i].what);
+            kui_document_close_input_picker(doc);
+            kui_element_release(input);
+        }
+        KuiElement* tm = NULL;
+        kui_document_get_element_by_id(doc, "tm", 0, &tm);
+        CHECK(tm != NULL, "time fixture");
+        if (tm) {
+            CHECK_OK(kui_element_open_input_picker(tm, KUI_C_PICKER_NONE), "open time panel");
+            kui_document_get_input_picker_state(doc, &state);
+            CHECK(state.mode == KUI_C_PICKER_TIME && state.hour == 23 && state.minute == 59,
+                  "time panel reads a value with seconds");
+            kui_document_close_input_picker(doc);
+            kui_element_release(tm);
+        }
+    }
 
     KuiListenerId listener = 0;
     kui_element_add_event_listener(color, "change", 0, on_change, NULL, &listener);
@@ -319,6 +366,125 @@ static void test_declarative_context_menu(KuiDocument* doc) {
     CHECK(kui_event_get_related_target(NULL, NULL) == KUI_ERR_INVALID_ARG, "related target: null event");
     kui_element_release(menu);
     kui_element_release(row);
+}
+
+/* -- DevTools inspector mode: switch, callback and the "Inspect Element" menu item ------------ */
+static int inspects = 0;
+static int inspect_user = 0;
+static char inspect_id[32];
+static float inspect_x = -1, inspect_y = -1;
+static int inspect_released = 0;
+static void inspect_release(void* user_data) {
+    (void)user_data;
+    ++inspect_released;
+}
+static void on_inspect(KuiElement* element, float x, float y, void* user_data) {
+    size_t len = 0;
+    ++inspects;
+    inspect_x = x;
+    inspect_y = y;
+    inspect_id[0] = '\0';
+    kui_element_get_id(element, inspect_id, sizeof inspect_id, &len);
+    ++*(int*)user_data;
+}
+static void mouse_click(KuiDocument* doc, float x, float y, KuiCMouseButton button) {
+    kui_devtools_dispatch_mouse_event(doc, KUI_C_MOUSE_PRESSED, x, y, button, 0, 1, 0, 0);
+    kui_devtools_dispatch_mouse_event(doc, KUI_C_MOUSE_RELEASED, x, y, button, 0, 1, 0, 0);
+}
+static int has_context_menu(KuiDocument* doc) {
+    int has = 0;
+    kui_document_has_popup_of_type(doc, KUI_C_POPUP_CONTEXT_MENU, &has);
+    return has;
+}
+static const char* kInspectPage =
+    "<html><body style='margin:0'><div id='target' style='width:200px;height:60px'>target</div></body></html>";
+
+static void test_inspector(KuiDocument* doc) {
+    int on = -1;
+    CHECK(kui_document_set_inspector_enabled(NULL, 1) == KUI_ERR_INVALID_ARG, "inspector: null document");
+    CHECK(kui_document_get_inspector_enabled(NULL, &on) == KUI_ERR_INVALID_ARG, "inspector get: null document");
+    CHECK(kui_document_get_inspector_enabled(doc, NULL) == KUI_ERR_INVALID_ARG, "inspector get: out pointer required");
+    CHECK(kui_document_set_inspect_callback(NULL, on_inspect, NULL, inspect_release) == KUI_ERR_INVALID_ARG,
+          "inspect callback: null document");
+    CHECK(inspect_released == 0, "a failed call does not release user_data");
+    CHECK_OK(kui_document_get_inspector_enabled(doc, &on), "inspector state");
+    CHECK(on == 0, "the inspector is off by default");
+    CHECK_OK(kui_document_set_inspector_enabled(doc, 1), "inspector on");
+    kui_document_get_inspector_enabled(doc, &on);
+    CHECK(on == 1, "inspector on read back");
+    CHECK_OK(kui_document_set_inspector_enabled(doc, 0), "inspector off");
+    kui_document_get_inspector_enabled(doc, &on);
+    CHECK(on == 0, "inspector off read back");
+
+    kui_document_load_html(doc, kInspectPage, 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    kui_document_set_popup_mode(doc, KUI_C_POPUP_MODE_OVERLAY);
+    kui_document_set_default_context_menu_enabled(doc, 0);
+    inspects = 0;
+    inspect_user = 0;
+    CHECK_OK(kui_document_set_inspect_callback(doc, on_inspect, &inspect_user, inspect_release), "set inspect callback");
+    CHECK(inspect_released == 0, "the callback holds user_data");
+
+    /* off: with the built-in menu off too, right-click shows nothing */
+    mouse_click(doc, 20, 20, KUI_C_MOUSE_BUTTON_RIGHT);
+    CHECK(!has_context_menu(doc), "inspector off: no menu");
+
+    /* on: right-click shows "Inspect Element"; choosing it (first item, below the 4 px padding) calls back */
+    kui_document_set_inspector_enabled(doc, 1);
+    mouse_click(doc, 20, 20, KUI_C_MOUSE_BUTTON_RIGHT);
+    CHECK(has_context_menu(doc), "inspector on: right-click shows the menu");
+    CHECK(inspects == 0, "the callback waits for the menu item");
+    mouse_click(doc, 40, 36, KUI_C_MOUSE_BUTTON_LEFT);
+    CHECK(inspects == 1 && inspect_user == 1, "choosing Inspect Element calls the callback once, with its user_data");
+    CHECK(strcmp(inspect_id, "target") == 0, "the callback gets the right-clicked element");
+    CHECK(inspect_x == 20 && inspect_y == 20, "the callback gets the right-click position");
+    CHECK(!has_context_menu(doc), "the menu closes after the item");
+
+    /* the built-in menu on: Inspect Element comes after its items, as the last item */
+    kui_document_set_default_context_menu_enabled(doc, 1);
+    mouse_click(doc, 20, 20, KUI_C_MOUSE_BUTTON_RIGHT);
+    CHECK(has_context_menu(doc), "built-in menu plus inspector");
+    mouse_click(doc, 40, 36, KUI_C_MOUSE_BUTTON_LEFT);   /* first item is Copy / Select All, not Inspect Element */
+    CHECK(inspects == 1, "Inspect Element is not the first item of the built-in menu");
+    kui_document_set_default_context_menu_enabled(doc, 0);
+    kui_document_dismiss_all_popups(doc);
+
+    /* the switch and the callback survive a reload */
+    kui_document_load_html(doc, kInspectPage, 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    kui_document_get_inspector_enabled(doc, &on);
+    CHECK(on == 1, "the inspector switch survives kui_document_load_html");
+    mouse_click(doc, 30, 25, KUI_C_MOUSE_BUTTON_RIGHT);
+    mouse_click(doc, 50, 41, KUI_C_MOUSE_BUTTON_LEFT);
+    CHECK(inspects == 2 && inspect_x == 30 && inspect_y == 25, "the callback survives kui_document_load_html");
+
+    /* the element may be gone by the time the item is chosen: the callback still gets a live element */
+    mouse_click(doc, 20, 20, KUI_C_MOUSE_BUTTON_RIGHT);
+    {
+        KuiElement* target = NULL;
+        kui_document_get_element_by_id(doc, "target", 0, &target);
+        CHECK_OK(kui_element_remove(target), "remove the right-clicked element");
+        kui_element_release(target);
+    }
+    mouse_click(doc, 40, 36, KUI_C_MOUSE_BUTTON_LEFT);
+    CHECK(inspects == 3 && strcmp(inspect_id, "target") == 0, "a removed element is still valid in the callback");
+
+    /* NULL clears the callback: choosing the item no longer calls anything */
+    kui_document_load_html(doc, kInspectPage, 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    CHECK_OK(kui_document_set_inspect_callback(doc, NULL, NULL, NULL), "clear the callback");
+    CHECK(inspect_released == 1, "clearing the callback releases user_data once");
+    mouse_click(doc, 20, 20, KUI_C_MOUSE_BUTTON_RIGHT);
+    mouse_click(doc, 40, 36, KUI_C_MOUSE_BUTTON_LEFT);
+    CHECK(inspects == 3, "a cleared callback is not called");
+    /* replacing releases the old user_data; the new one is released when the callback is cleared again */
+    CHECK_OK(kui_document_set_inspect_callback(doc, on_inspect, &inspect_user, inspect_release), "set again");
+    CHECK_OK(kui_document_set_inspect_callback(doc, on_inspect, &inspect_user, inspect_release), "replace");
+    CHECK(inspect_released == 2, "replacing releases the previous user_data");
+    CHECK_OK(kui_document_set_inspect_callback(doc, NULL, NULL, NULL), "clear again");
+    CHECK(inspect_released == 3, "every set is released exactly once");
+    kui_document_set_inspector_enabled(doc, 0);
+    kui_document_dismiss_all_popups(doc);
 }
 
 /* -- Section 17: custom element paint, tick and input --------------------- */
@@ -539,6 +705,75 @@ static void comp_focus(int32_t old_index, int32_t new_index, void* ud) {
 }
 static void comp_index(uint32_t index, void* ud) { (void)ud; ++comp.activated; comp.last_selected = index; }
 static void comp_release(void* ud) { (void)ud; ++comp.released; }
+
+/* Re-entrancy: a callback may call back into its own list (the header promises the list is consistent again when
+ * on_focus_change runs).  on_focus_change calls refresh(), which synchronously re-enters render_item. */
+typedef struct {
+    KuiVirtualList* list;
+    int rendered;
+    int refreshes;
+    int nested_renders;  /* render_item calls made synchronously by refresh() inside on_focus_change */
+    KuiStatus refresh_status;
+} ReentState;
+static ReentState reent;
+static KuiElement* reent_render(KuiDocument* d, uint32_t index, void* ud) {
+    KuiElement* row = NULL;
+    char text[32];
+    (void)ud;
+    if (kui_document_create_element(d, "div", 0, &row) != KUI_OK) return NULL;
+    kui_element_set_attribute(row, "class", 0, "reent-row", 0);
+    snprintf(text, sizeof text, "row %u", (unsigned)index);
+    kui_element_set_text_content(row, text, 0);
+    ++reent.rendered;
+    return row;
+}
+static void reent_focus(int32_t old_index, int32_t new_index, void* ud) {
+    (void)old_index; (void)new_index; (void)ud;
+    const int before = reent.rendered;
+    ++reent.refreshes;
+    reent.refresh_status = kui_virtual_list_refresh(reent.list);
+    reent.nested_renders += reent.rendered - before;
+}
+/* Pool mode (kui_virtual_list_create_pooled): the rows are created once and re-bound in place. */
+typedef struct PoolCbState {
+    KuiVirtualList* list;
+    int created, binds, unbinds, released, borrowed_null, reenter, reenter_checked;
+    KuiStatus reenter_status;
+    uint32_t shown[64];   /* data index each slot shows, 0xFFFFFFFF = nothing */
+    char mark[4];         /* appended to every bound row's text, so refresh_index is observable */
+} PoolCbState;
+static PoolCbState pcb;
+static KuiElement* pool_create(KuiDocument* d, uint32_t slot, void* ud) {
+    KuiElement* row = NULL;
+    (void)ud;
+    if (kui_document_create_element(d, "div", 0, &row) != KUI_OK) return NULL;
+    kui_element_set_attribute(row, "class", 0, "prow", 0);
+    if (slot < 64) pcb.shown[slot] = 0xFFFFFFFFu;
+    ++pcb.created;
+    return row;
+}
+static void pool_bind(KuiElement* row, uint32_t slot, uint32_t index, void* ud) {
+    char text[32];
+    (void)ud;
+    if (!row) ++pcb.borrowed_null;
+    snprintf(text, sizeof text, "row %u%s", (unsigned)index, pcb.mark);
+    if (row) kui_element_set_text_content(row, text, 0);
+    if (slot < 64) pcb.shown[slot] = index;
+    ++pcb.binds;
+    if (pcb.reenter && pcb.list) {   /* a mutating call from inside a callback is ignored */
+        pcb.reenter = 0;
+        ++pcb.reenter_checked;
+        pcb.reenter_status = kui_virtual_list_set_total_items(pcb.list, 5);
+    }
+}
+static void pool_unbind(KuiElement* row, uint32_t slot, void* ud) {
+    (void)ud;
+    if (!row) ++pcb.borrowed_null;
+    if (slot < 64) pcb.shown[slot] = 0xFFFFFFFFu;
+    ++pcb.unbinds;
+}
+static void pool_release(void* ud) { (void)ud; ++pcb.released; }
+
 static void comp_item(uint32_t index, KuiCListViewItem* item, void* ud) {
     (void)ud;
     snprintf(comp.label, sizeof comp.label, "Item %u", (unsigned)index);
@@ -606,6 +841,8 @@ static void test_components(KuiDocument* doc) {
         "<div id='vl' style='width:200px;height:100px'></div>"
         "<div style='position:absolute;left:300px;top:0'><div id='lv' style='width:200px;height:120px'></div></div>"
         "<div style='position:absolute;left:0;top:200px'><div id='tv' style='width:200px;height:120px'></div></div>"
+        "<div style='position:absolute;left:300px;top:200px'><div id='vl2' style='width:200px;height:100px'></div></div>"
+        "<div style='position:absolute;left:300px;top:400px'><div id='vl3' style='width:200px;height:100px'></div></div>"
         "</body></html>", 0);
     for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
     {
@@ -628,6 +865,15 @@ static void test_components(KuiDocument* doc) {
             CHECK_OK(kui_virtual_list_get_state(list, &state), "virtual list state");
             CHECK(comp.rendered > 0 && state.visible_end > 0 && state.visible_end - state.visible_start < 50 &&
                   state.total_items == 1000 && state.total_height == 20000, "only the rows in view are rendered");
+            {
+                KuiCVirtualListStats stats;
+                memset(&stats, 0xAA, sizeof stats);
+                CHECK_OK(kui_virtual_list_get_stats(list, &stats), "stats of a render_item list");
+                CHECK(stats.pool_mode == 0 && stats.pool_size == 0 && stats.rows_created > 0 &&
+                          stats.row_binds == stats.rows_created,
+                      "a render_item list reports no pool");
+                CHECK(state.recycle_pool_size == 0, "the recycle pool was removed (always 0)");
+            }
             kui_virtual_list_scroll_to_index(list, 500);
             kui_virtual_list_get_state(list, &state);
             CHECK(state.visible_start <= 500 && 500 < state.visible_end, "scroll_to_index");
@@ -641,6 +887,23 @@ static void test_components(KuiDocument* doc) {
             CHECK(kui_virtual_list_remove_items(list, 10, 5) == KUI_ERR_INVALID_ARG, "remove past the end");
             kui_virtual_list_get_state(list, &state);
             CHECK(state.total_items == 12, "item count after insert and remove");
+            /* The focus follows its row (T-BUG-VIRTUAL-LIST-REMOVE-ITEMS-FOCUS-NOT-CLAMPED): row 5 moved to 10
+             * when 5 rows went in at 0, then to 7 when 3 rows came out at 0; on_focus_change reports both. */
+            CHECK(state.focused_index == 7 && comp.focus_changes == 4 && comp.last_focus == 7,
+                  "focus follows its row across insert and remove");
+            /* Removing the focused row moves the focus to the next surviving row ... */
+            CHECK_OK(kui_virtual_list_remove_items(list, 5, 5), "remove the focused row");
+            kui_virtual_list_get_state(list, &state);
+            CHECK(state.total_items == 7 && state.focused_index == 5 && comp.last_focus == 5,
+                  "removing the focused row focuses the next surviving row");
+            /* ... and when that is past the end, the last row; shrinking the total clamps the same way. */
+            CHECK_OK(kui_virtual_list_remove_items(list, 4, 3), "remove the tail");
+            kui_virtual_list_get_state(list, &state);
+            CHECK(state.total_items == 4 && state.focused_index == 3, "focus clamps to the last row");
+            CHECK_OK(kui_virtual_list_set_total_items(list, 2), "shrink total items");
+            kui_virtual_list_get_state(list, &state);
+            CHECK(state.focused_index == 1, "set_total_items clamps the focus");
+            CHECK_OK(kui_virtual_list_set_total_items(list, 12), "restore total items");
             CHECK_OK(kui_virtual_list_set_scroll_unit(list, KUI_C_SCROLL_LINE), "scroll unit");
             kui_virtual_list_get_state(list, &state);
             CHECK(state.scroll_unit == KUI_C_SCROLL_LINE, "scroll unit read back");
@@ -658,6 +921,153 @@ static void test_components(KuiDocument* doc) {
             kui_virtual_list_get_state(list, &state);
             CHECK(state.total_height == 80, "heights come from height_for_item");
             kui_virtual_list_release(list);
+        }
+        kui_element_release(container);
+    }
+
+    /* A callback may call back into its own list: refresh() inside on_focus_change re-enters render_item and
+     * must leave the list populated (T-BUG-RUST-VIRTUAL-LIST-CALLBACKS-ARE-NOT-RE-ENTRANT: the C ABI always allowed it). */
+    {
+        KuiElement* container = NULL;
+        KuiCVirtualListConfig config;
+        size_t before = 0, after = 0;
+        int rendered_before = 0;
+        memset(&reent, 0, sizeof reent);
+        kui_document_get_element_by_id(doc, "vl2", 0, &container);
+        memset(&config, 0, sizeof config);
+        config.total_items = 50;
+        config.item_height = 20;
+        config.render_item = reent_render;
+        config.on_focus_change = reent_focus;
+        CHECK_OK(kui_virtual_list_create(container, &config, &reent.list), "re-entrant virtual list");
+        if (reent.list) {
+            kui_document_query_selector_all(doc, ".reent-row", 0, NULL, 0, &before);
+            CHECK(before > 0, "the first rows are rendered");
+            rendered_before = reent.rendered;
+            /* Focus -1 -> 0 needs no scrolling, so nothing re-renders after the callback returns. */
+            CHECK_OK(kui_virtual_list_set_focused_index(reent.list, 0), "focus a row");
+            kui_document_query_selector_all(doc, ".reent-row", 0, NULL, 0, &after);
+            CHECK(reent.refreshes == 1 && reent.refresh_status == KUI_OK, "refresh() inside on_focus_change succeeds");
+            CHECK(reent.nested_renders >= (int)before && reent.rendered >= rendered_before + (int)before,
+                  "the nested refresh() re-rendered the rows");
+            CHECK(after >= before, "the list is still populated after a refresh() inside on_focus_change");
+            kui_virtual_list_release(reent.list);
+            reent.list = NULL;
+        }
+        kui_element_release(container);
+    }
+
+    /* pool mode: a fixed set of rows created once, re-bound in place while scrolling */
+    {
+        KuiElement* container = NULL;
+        KuiVirtualList* list = NULL;
+        KuiCVirtualListPoolConfig config;
+        KuiCVirtualListState state;
+        KuiCVirtualListStats stats, after;
+        KuiElement* rows[64];
+        size_t row_count = 0, in_dom = 0, i;
+        int64_t index = 0;
+        uint32_t pool_size = 0;
+        memset(&pcb, 0, sizeof pcb);
+        kui_document_get_element_by_id(doc, "vl3", 0, &container);
+        memset(&config, 0, sizeof config);
+        config.total_items = 1000;
+        config.item_height = 20;
+        config.overscan = 2;
+        config.create_row = pool_create;
+        config.bind_row = pool_bind;
+        config.unbind_row = pool_unbind;
+        config.release_fn = pool_release;
+        CHECK(kui_virtual_list_create_pooled(container, NULL, &list) == KUI_ERR_INVALID_ARG, "pool config required");
+        config.bind_row = NULL;
+        CHECK(kui_virtual_list_create_pooled(container, &config, &list) == KUI_ERR_INVALID_ARG && list == NULL,
+              "bind_row is required");
+        config.bind_row = pool_bind;
+        config.create_row = NULL;
+        CHECK(kui_virtual_list_create_pooled(container, &config, &list) == KUI_ERR_INVALID_ARG, "create_row is required");
+        config.create_row = pool_create;
+        config.item_height = -1;
+        CHECK(kui_virtual_list_create_pooled(container, &config, &list) == KUI_ERR_INVALID_ARG, "negative row height");
+        config.item_height = 20;
+        CHECK_OK(kui_virtual_list_create_pooled(container, &config, &list), "pooled virtual list");
+        pcb.list = list;
+        if (list) {
+            CHECK_OK(kui_virtual_list_get_stats(list, &stats), "pool stats");
+            pool_size = stats.pool_size;
+            CHECK(stats.pool_mode == 1 && pool_size >= 5 && pool_size < 30, "a small fixed pool");
+            CHECK(stats.rows_created == pool_size && (uint64_t)pcb.created == stats.rows_created,
+                  "one create_row call per slot");
+            CHECK(stats.row_binds == (uint64_t)pcb.binds && pcb.borrowed_null == 0, "bind_row got a row each time");
+            kui_document_query_selector_all(doc, ".prow", 0, NULL, 0, &in_dom);
+            CHECK(in_dom == pool_size, "the pool rows are in the DOM, one per slot");
+            CHECK_OK(kui_virtual_list_get_state(list, &state), "pool state");
+            CHECK(state.total_items == 1000 && state.total_height == 20000 && state.recycle_pool_size == 0,
+                  "pool geometry is the same as render_item mode");
+
+            /* scrolling re-binds, it neither creates rows nor changes the DOM */
+            CHECK_OK(kui_virtual_list_scroll_to_index(list, 500), "pool scroll_to_index");
+            CHECK_OK(kui_virtual_list_get_stats(list, &after), "pool stats after the scroll");
+            CHECK(after.rows_created == stats.rows_created && after.pool_size == pool_size, "scrolling created no row");
+            CHECK(after.row_binds > stats.row_binds && after.window_updates > stats.window_updates,
+                  "scrolling re-bound rows");
+            kui_document_query_selector_all(doc, ".prow", 0, NULL, 0, &in_dom);
+            CHECK(in_dom == pool_size, "the DOM still has exactly the pool rows");
+            kui_virtual_list_get_state(list, &state);
+            CHECK(state.visible_start <= 500 && 500 < state.visible_end && pcb.shown[500 % pool_size] == 500,
+                  "index 500 lives in slot 500 % pool_size");
+
+            /* every row maps back to a data index (one listener on the container serves all rows) */
+            kui_document_query_selector_all(doc, ".prow", 0, rows, 64, &row_count);
+            CHECK(row_count == pool_size, "all pool rows are listed");
+            for (i = 0; i < row_count; ++i) {
+                char text[32], expect[32];
+                size_t len = 0;
+                index = -2;
+                CHECK_OK(kui_virtual_list_index_of_element(list, rows[i], &index), "index_of_element");
+                CHECK(index >= (int64_t)state.visible_start && index < (int64_t)state.visible_end,
+                      "the row maps to an index inside the window");
+                snprintf(expect, sizeof expect, "row %d", (int)index);
+                CHECK(kui_element_get_text_content(rows[i], text, sizeof text, &len) == KUI_OK &&
+                          strcmp(text, expect) == 0,
+                      "the mapped index is the one the row shows");
+                kui_element_release(rows[i]);
+            }
+            CHECK_OK(kui_virtual_list_index_of_element(list, container, &index), "index_of_element of the container");
+            CHECK(index == -1, "the container is not a row (-1)");
+            CHECK(kui_virtual_list_index_of_element(list, container, NULL) == KUI_ERR_INVALID_ARG &&
+                      kui_virtual_list_index_of_element(list, NULL, &index) == KUI_ERR_INVALID_ARG && index == -1,
+                  "index_of_element argument checks");
+
+            /* refresh_index re-binds exactly one row; refresh re-binds the rows in the window */
+            strcpy(pcb.mark, "*");
+            CHECK_OK(kui_virtual_list_get_stats(list, &stats), "stats before refresh_index");
+            CHECK_OK(kui_virtual_list_refresh_index(list, 500), "refresh_index");
+            CHECK_OK(kui_virtual_list_get_stats(list, &after), "stats after refresh_index");
+            CHECK(after.row_binds == stats.row_binds + 1 && after.rows_created == stats.rows_created,
+                  "refresh_index binds one row and creates none");
+            CHECK_OK(kui_virtual_list_refresh_index(list, 999999), "refresh_index outside the window is a no-op");
+            CHECK_OK(kui_virtual_list_get_stats(list, &stats), "stats after the no-op");
+            CHECK(stats.row_binds == after.row_binds, "no row was bound for an index outside the window");
+            CHECK_OK(kui_virtual_list_refresh(list), "refresh in pool mode");
+            CHECK_OK(kui_virtual_list_get_stats(list, &after), "stats after refresh");
+            CHECK(after.rows_created == stats.rows_created && after.row_binds > stats.row_binds,
+                  "refresh re-binds in place without creating rows");
+
+            /* a mutating call from inside a callback is ignored (OK, no effect) */
+            pcb.reenter = 1;
+            CHECK_OK(kui_virtual_list_refresh_index(list, 500), "refresh_index with a re-entrant bind_row");
+            CHECK(pcb.reenter_checked == 1 && pcb.reenter_status == KUI_OK, "the nested call returned KUI_OK");
+            kui_virtual_list_get_state(list, &state);
+            CHECK(state.total_items == 1000, "and changed nothing");
+
+            /* a shorter list than the pool: the extra rows go idle through unbind_row */
+            pcb.unbinds = 0;
+            CHECK_OK(kui_virtual_list_set_total_items(list, 3), "shrink the pooled list");
+            CHECK(pcb.unbinds > 0 && pcb.unbinds <= (int)pool_size, "rows that stopped showing data were unbound");
+            CHECK_OK(kui_virtual_list_get_stats(list, &after), "stats after the shrink");
+            CHECK(after.rows_created == stats.rows_created, "the pool did not shrink or grow");
+            CHECK_OK(kui_virtual_list_release(list), "release the pooled list");
+            CHECK(pcb.released == 1, "pool release_fn");
         }
         kui_element_release(container);
     }
@@ -708,6 +1118,14 @@ static void test_components(KuiDocument* doc) {
             kui_list_view_is_selected(list, 2, &is);
             CHECK(is, "clicked row is selected");
             CHECK_OK(kui_list_view_set_item_count(list, 20), "set item count");
+            {   /* the focused row must stay within the rows (T-BUG-VIRTUAL-LIST-REMOVE-ITEMS-FOCUS-NOT-CLAMPED) */
+                int32_t focus = -2;
+                kui_list_view_select(list, 15);
+                CHECK_OK(kui_list_view_set_item_count(list, 10), "shrink item count");
+                kui_list_view_get_focused_index(list, &focus);
+                CHECK(focus == 9, "set_item_count clamps the focused row to the last row");
+                CHECK_OK(kui_list_view_set_item_count(list, 20), "restore item count");
+            }
             CHECK_OK(kui_list_view_scroll_to_bottom(list), "scroll to bottom");
             CHECK_OK(kui_list_view_refresh(list), "refresh");
             kui_list_view_release(list);
@@ -843,6 +1261,10 @@ static void test_form_state(KuiDocument* doc) {
     CHECK_OK(kui_element_get_value(size, buffer, sizeof buffer, &length), "get_value select");
     CHECK(strcmp(buffer, "m") == 0, "select value is the selected option");
     int32_t index = -9;
+    KuiListenerId select_listener = 0;
+    CHECK_OK(kui_element_add_event_listener(size, "change", 0, on_select_change, NULL, &select_listener),
+             "listen for select change");
+    select_changes = 0;
     CHECK_OK(kui_element_get_selected_index(size, &index), "get_selected_index");
     CHECK(index == 1, "selected index 1");
     CHECK_OK(kui_element_set_selected_index(size, 2), "set_selected_index");
@@ -852,6 +1274,20 @@ static void test_form_state(KuiDocument* doc) {
     CHECK_OK(kui_element_set_value(size, "s", 1), "set_value select");
     kui_element_get_selected_index(size, &index);
     CHECK(index == 0, "setting the select value picks the matching option");
+    CHECK_OK(kui_element_set_value(size, "no-such-option", 14), "set_value select without a match");
+    kui_element_get_selected_index(size, &index);
+    CHECK(index == -1, "a value without a matching option selects nothing (like the DOM)");
+    /* T-BUG-SELECT-VALUE-SETTER-MATCHES-OPTION-TEXT-NOT-JUST-VALUE: only the option's value matches, not its display text
+     * ("L" is the text of the option whose value is "l"). */
+    CHECK_OK(kui_element_set_value(size, "L", 1), "set_value select with an option's display text");
+    kui_element_get_selected_index(size, &index);
+    CHECK(index == -1, "the display text of an option does not match, only its value does");
+    CHECK_OK(kui_element_set_value(size, "l", 1), "set_value select with an option's value");
+    kui_element_get_selected_index(size, &index);
+    CHECK(index == 2, "the option value matches");
+    /* kui_c.h: assigning does not dispatch change, for <select> too (set_selected_index and set_value alike). */
+    CHECK(select_changes == 0, "host assignment of a select value / index dispatches no change event");
+    kui_element_remove_event_listener(size, "change", 0, select_listener);
 
     /* checked: checkbox starts unchecked, radio has the checked attribute */
     int checked = -1;
@@ -895,6 +1331,170 @@ static void test_form_state(KuiDocument* doc) {
     kui_element_release(name); kui_element_release(bio); kui_element_release(size);
     kui_element_release(agree); kui_element_release(radio); kui_element_release(prog);
     kui_element_release(meter); kui_element_release(plain);
+}
+
+/* T-DEBT-SELECT-MULTIPLE-HAS-NO-MULTI-SELECTION: a <select multiple> through the C ABI. No new exports: get_value and
+ * get_selected_index report the FIRST selected option, set_selected_index / set_value leave only the target selected
+ * (like the DOM setters), and the whole selection is read with query_selector_all("option:checked"). */
+static size_t count_checked_options(KuiElement* select) {
+    KuiElement* picked[16];
+    size_t count = 0;
+    KuiStatus status = kui_element_query_selector_all(select, "option:checked", 14, picked, 16, &count);
+    CHECK_OK(status, "query option:checked");
+    for (size_t i = 0; i < count && i < 16; ++i) kui_element_release(picked[i]);
+    return count;
+}
+
+static void test_select_multiple(KuiDocument* doc) {
+    kui_document_load_html(doc,
+        "<html><body><select id='m' multiple>"
+        "<option value='a'>A</option><option value='b' selected>B</option>"
+        "<option value='c' selected>C</option><option value='d'>D</option></select></body></html>", 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    KuiElement* m = NULL;
+    kui_document_get_element_by_id(doc, "m", 0, &m);
+    CHECK(m != NULL, "multiple select found");
+    if (!m) return;
+    int32_t index = -9;
+    char buffer[64] = {0};
+    size_t length = 0;
+    CHECK_OK(kui_element_get_selected_index(m, &index), "get_selected_index multiple");
+    CHECK(index == 1, "multiple: selected index is the first selected option");
+    kui_element_get_value(m, buffer, sizeof buffer, &length);
+    CHECK(strcmp(buffer, "b") == 0, "multiple: value is the first selected option's value");
+    CHECK(count_checked_options(m) == 2, "multiple: option:checked lists every selected option");
+
+    CHECK_OK(kui_element_set_selected_index(m, 3), "set_selected_index multiple");
+    kui_element_get_selected_index(m, &index);
+    kui_element_get_value(m, buffer, sizeof buffer, &length);
+    CHECK(index == 3 && strcmp(buffer, "d") == 0, "multiple: set_selected_index leaves only the target");
+    CHECK(count_checked_options(m) == 1, "multiple: the other options were deselected");
+
+    CHECK_OK(kui_element_set_selected_index(m, -1), "set_selected_index -1 multiple");
+    kui_element_get_selected_index(m, &index);
+    kui_element_get_value(m, buffer, sizeof buffer, &length);
+    CHECK(index == -1 && strcmp(buffer, "") == 0 && count_checked_options(m) == 0, "multiple: -1 selects nothing");
+
+    CHECK_OK(kui_element_set_value(m, "c", 1), "set_value multiple");
+    kui_element_get_selected_index(m, &index);
+    CHECK(index == 2 && count_checked_options(m) == 1, "multiple: set_value selects the first match only");
+    CHECK_OK(kui_element_set_selected_index(m, 99), "set_selected_index out of range multiple");
+    kui_element_get_selected_index(m, &index);
+    CHECK(index == -1, "multiple: an out-of-range index selects nothing");
+    kui_element_release(m);
+}
+
+/* T-BUG-TEXTAREA-TEXT-CONTENT-DOES-NOT-UPDATE-VALUE: HTML's dirty value flag. A <textarea> whose value the host has
+ * not set (and the user has not edited) follows its text content; after kui_element_set_value the two are decoupled.
+ * An <input>'s value follows its value attribute under the same rule. */
+static void test_textarea_value_follows_text_content(KuiDocument* doc) {
+    kui_document_load_html(doc,
+        "<html><body>"
+        "<textarea id='ta'>abc</textarea><textarea id='tb'>abc</textarea>"
+        "<input id='in' value='a'>"
+        "</body></html>", 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    KuiElement* ta = NULL; KuiElement* tb = NULL; KuiElement* in = NULL;
+    kui_document_get_element_by_id(doc, "ta", 0, &ta);
+    kui_document_get_element_by_id(doc, "tb", 0, &tb);
+    kui_document_get_element_by_id(doc, "in", 0, &in);
+    CHECK(ta && tb && in, "dirty-flag elements found");
+    if (!(ta && tb && in)) return;
+
+    char buffer[64];
+    size_t length = 0;
+    CHECK_OK(kui_element_set_text_content(ta, "xyz", 3), "set_text_content on an untouched textarea");
+    CHECK_OK(kui_element_get_value(ta, buffer, sizeof buffer, &length), "get_value after set_text_content");
+    CHECK(strcmp(buffer, "xyz") == 0 && length == 3, "an untouched textarea's value follows its text content");
+
+    CHECK_OK(kui_element_set_value(tb, "V", 1), "set_value textarea");
+    CHECK_OK(kui_element_set_text_content(tb, "zzz", 3), "set_text_content after set_value");
+    CHECK_OK(kui_element_get_value(tb, buffer, sizeof buffer, &length), "get_value after both");
+    CHECK(strcmp(buffer, "V") == 0 && length == 1, "after set_value the value no longer follows the text content");
+
+    CHECK_OK(kui_element_set_attribute(in, "value", 0, "b", 1), "set_attribute value on an untouched input");
+    CHECK_OK(kui_element_get_value(in, buffer, sizeof buffer, &length), "get_value input after set_attribute");
+    CHECK(strcmp(buffer, "b") == 0, "an untouched input's value follows its value attribute");
+    CHECK_OK(kui_element_set_value(in, "U", 1), "set_value input");
+    CHECK_OK(kui_element_set_attribute(in, "value", 0, "d", 1), "set_attribute value after set_value");
+    CHECK_OK(kui_element_get_value(in, buffer, sizeof buffer, &length), "get_value input after both");
+    CHECK(strcmp(buffer, "U") == 0, "after set_value the value attribute no longer changes the value");
+
+    kui_element_release(ta); kui_element_release(tb); kui_element_release(in);
+}
+
+/* T-BUG-TEXT-CONTROL-SET-VALUE-DOES-NOT-MOVE-CURSOR-TO-END: kui_element_set_value on a text control moves the cursor to
+ * the end of the new text when the value changes (HTML's value setter) and leaves the selection alone when the text is
+ * the same. There is no selection getter in the C ABI, so the cursor is observed through where the next typed character
+ * lands: Home puts the cursor at 0, a same-value set keeps it there, a different value moves it to the end. */
+static void test_set_value_moves_cursor_to_end(KuiDocument* doc) {
+    static const char* const ids[2] = { "cursor-in", "cursor-ta" };
+    kui_document_load_html(doc,
+        "<html><body style='margin:0'>"
+        "<input id='cursor-in' style='display:block;width:200px'>"
+        "<textarea id='cursor-ta' style='display:block;width:200px;height:60px'></textarea>"
+        "</body></html>", 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    for (int k = 0; k < 2; ++k) {
+        KuiElement* el = NULL;
+        char buffer[64];
+        size_t length = 0;
+        kui_document_get_element_by_id(doc, ids[k], 0, &el);
+        CHECK(el != NULL, "set_value cursor element found");
+        if (!el) continue;
+        CHECK_OK(kui_element_focus(el), "focus the text control");
+
+        CHECK_OK(kui_element_set_value(el, "abcd", 4), "set_value a new text");
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_CHAR, "!", 0, "Digit1", 0, 0, "!", 0, 0);
+        CHECK_OK(kui_element_get_value(el, buffer, sizeof buffer, &length), "get_value after typing");
+        CHECK(strcmp(buffer, "abcd!") == 0, "a different value puts the cursor at the end: typing appends");
+
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_DOWN, "Home", 0, "Home", 0, 0, NULL, 0, 0);
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_UP, "Home", 0, "Home", 0, 0, NULL, 0, 0);
+        CHECK_OK(kui_element_set_value(el, "abcd!", 5), "set_value the same text");
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_CHAR, "X", 0, "KeyX", 0, 0, "X", 0, 0);
+        CHECK_OK(kui_element_get_value(el, buffer, sizeof buffer, &length), "get_value after typing at Home");
+        CHECK(strcmp(buffer, "Xabcd!") == 0, "the same value leaves the cursor where it was (Home)");
+
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_DOWN, "Home", 0, "Home", 0, 0, NULL, 0, 0);
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_UP, "Home", 0, "Home", 0, 0, NULL, 0, 0);
+        CHECK_OK(kui_element_set_value(el, "wxyz", 4), "set_value another text");
+        kui_devtools_dispatch_key_event(doc, KUI_C_KEY_CHAR, "?", 0, "Slash", 0, 0, "?", 0, 0);
+        CHECK_OK(kui_element_get_value(el, buffer, sizeof buffer, &length), "get_value after the second typing");
+        CHECK(strcmp(buffer, "wxyz?") == 0, "another different value moves the cursor from Home to the end");
+        kui_element_release(el);
+    }
+}
+
+/* T-BUG-TEXTAREA-INNER-HTML-NOT-PARSED-AS-RCDATA: setting innerHTML / insertAdjacentHTML on a <textarea> parses the
+ * fragment in the RCDATA context (HTML's fragment parsing algorithm): one text child, character references decoded,
+ * markup kept as text - so the markup shows up in the value. Other contexts still parse markup. */
+static void test_textarea_inner_html_is_rcdata(KuiDocument* doc) {
+    kui_document_load_html(doc,
+        "<html><body><textarea id='rc-ta'></textarea><div id='rc-div'></div></body></html>", 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    KuiElement* ta = NULL; KuiElement* div = NULL;
+    kui_document_get_element_by_id(doc, "rc-ta", 0, &ta);
+    kui_document_get_element_by_id(doc, "rc-div", 0, &div);
+    CHECK(ta && div, "rcdata elements found");
+    if (!(ta && div)) return;
+
+    char buffer[128];
+    size_t length = 0;
+    const char* markup = "<i>x</i>&amp;y";
+    CHECK_OK(kui_element_set_inner_html(ta, markup, strlen(markup)), "set_inner_html on a textarea");
+    CHECK_OK(kui_element_get_value(ta, buffer, sizeof buffer, &length), "get_value after set_inner_html");
+    CHECK(strcmp(buffer, "<i>x</i>&y") == 0, "textarea innerHTML is RCDATA: the markup is the value, &amp; is decoded");
+
+    CHECK_OK(kui_element_insert_adjacent_html(ta, "beforeend", 9, "<b>z</b>", 8), "insert_adjacent_html beforeend on a textarea");
+    CHECK_OK(kui_element_get_value(ta, buffer, sizeof buffer, &length), "get_value after insert_adjacent_html");
+    CHECK(strcmp(buffer, "<i>x</i>&y<b>z</b>") == 0, "insertAdjacentHTML inside a textarea is RCDATA too");
+
+    CHECK_OK(kui_element_set_inner_html(div, markup, strlen(markup)), "set_inner_html on a div");
+    CHECK_OK(kui_element_get_text_content(div, buffer, sizeof buffer, &length), "get_text_content of the div");
+    CHECK(strcmp(buffer, "x&y") == 0, "an ordinary element still parses the markup");
+
+    kui_element_release(ta); kui_element_release(div);
 }
 
 /* Host integration additions: scroll into view / momentum, wheel delta, script timers, base path,
@@ -1025,6 +1625,41 @@ static void test_host_integration(KuiWindow* window, KuiDocument* doc) {
     CHECK(kui_event_wheel_get_delta(NULL, &left, &top) == KUI_ERR_INVALID_ARG, "NULL event rejected");
     kui_element_remove_event_listener(box, "wheel", 0, wheel_id);
     kui_element_remove_event_listener(box, "mousedown", 0, down_id);
+
+    /* textarea: its text scroll is the CSSOM scroll position (T-BUG-TEXTAREA-SCROLLTOP-AND-SCROLLHEIGHT-NOT-CONNECTED-TO-THE-TEXT-SCROLL):
+     * the same host calls that scroll a container read / write / scroll the text, and scrollHeight is the total text height. */
+    kui_document_load_html(doc,
+        "<html><body style='margin:0'>"
+        "<textarea id='ta' style='position:absolute;left:0;top:0;width:200px;height:60px;margin:0;padding:0;"
+        "border:0;font:14px/20px monospace;overflow:auto'></textarea></body></html>", 0);
+    for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+    KuiElement* ta = NULL;
+    kui_document_get_element_by_id(doc, "ta", 0, &ta);
+    CHECK(ta != NULL, "textarea scroll fixture found");
+    if (ta) {
+        char text[512];
+        size_t used = 0;
+        text[0] = '\0';
+        for (int i = 0; i < 30; ++i)
+            used += (size_t)snprintf(text + used, sizeof text - used, i ? "\nl%d" : "l%d", i);
+        CHECK_OK(kui_element_set_value(ta, text, used), "fill the textarea with 30 lines");
+        for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
+        kui_element_get_scroll_metrics(ta, &left, &top, &width, &height);
+        CHECK(top == 0.0f && height == 600.0f, "textarea scrollHeight is the total text height");
+        CHECK_OK(kui_element_set_scroll_position(ta, 0.0f, height), "scroll the textarea to the bottom (top = scrollHeight)");
+        kui_element_get_scroll_metrics(ta, &left, &top, &width, &height);
+        CHECK(top == 540.0f, "scrollTop = scrollHeight lands on the maximum scroll (scrollHeight - clientHeight)");
+        CHECK_OK(kui_element_scroll_by(ta, 0.0f, -100.0f), "scroll_by on the textarea");
+        kui_element_get_scroll_metrics(ta, &left, &top, &width, &height);
+        CHECK(top == 440.0f, "scroll_by moves the text scroll position");
+        kui_element_set_scroll_position(ta, 0.0f, 99999.0f);
+        kui_element_get_scroll_metrics(ta, &left, &top, &width, &height);
+        CHECK(top == 540.0f, "an out-of-range position is clamped to the maximum scroll");
+        kui_element_set_scroll_position(ta, 0.0f, -5.0f);
+        kui_element_get_scroll_metrics(ta, &left, &top, &width, &height);
+        CHECK(top == 0.0f, "a negative position is clamped to 0");
+        kui_element_release(ta);
+    }
 
     /* base path and render DPR */
     char path[256];
@@ -1196,6 +1831,7 @@ int main(void) {
         kui_document_load_html(doc, "<html><body><p>popups</p></body></html>", 0);
         for (int i = 0; i < 5; ++i) kui_platform_wait_events(0.01);
         test_popups(doc);
+        test_inspector(doc);
         test_picker(doc);
         test_audio(doc);
         test_drag_drop(doc);
@@ -1204,6 +1840,10 @@ int main(void) {
         test_components(doc);
         test_style_profile(doc);
         test_form_state(doc);
+        test_select_multiple(doc);
+        test_textarea_value_follows_text_content(doc);
+        test_set_value_moves_cursor_to_end(doc);
+        test_textarea_inner_html_is_rcdata(doc);
         test_host_integration(window, doc);
         test_capture_listeners(doc);
         kui_document_release(doc);

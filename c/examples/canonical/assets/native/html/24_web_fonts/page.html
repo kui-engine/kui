@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Web Fonts</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示：CSS 字体子系统——@font-face 的 src: local(...)（复用系统已装的字体，按写的先后顺序试，第一个装了的生效）与 CSS Font Loading API 的实用子集（document.fonts.check / load / ready，
+   以及 document 上的 loadingdone 事件）。三个写在样式表里的 @font-face（DemoMono / DemoUI / DemoSerif）页面一加载就注册；「Add LiveFace」运行中往文档里加一个 <style>，
+   里面是新的 @font-face（LiveFace），「Remove LiveFace」把它拿掉：字体集变了，引擎重新注册字体，document 上派发 loadingdone，check("LiveFace") 的结果、例句的宽度都跟着变。
+   页面底部的 Lua 脚本在最前面就挂好 loadingdone 监听（第一次注册在页面加载之后的第一帧里完成，监听必须先于它），读数全是脚本此刻调 document.fonts / getBoundingClientRect 读出来的。 */
+@font-face { font-family: "DemoMono"; src: local("Consolas"), local("Courier New"); }
+@font-face { font-family: "DemoUI"; src: local("Segoe UI"), local("Arial"); }
+@font-face { font-family: "DemoSerif"; src: local("Georgia"), local("Times New Roman"); }
+.side { width: 288px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.card-head .kx-card-title { margin: 0; }
+.spec { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-2) 0; border-bottom: 1px solid var(--kx-border); }
+.spec:last-of-type { border-bottom: none; }
+.spec-info { width: 120px; flex: none; }
+.spec-name { font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.spec-src { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.spec-text { flex: 1; min-width: 0; }
+.spec-sample { display: inline-block; font-size: 20px; line-height: 28px; color: var(--kx-text); white-space: nowrap; }
+.spec-w { font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.f-mono { font-family: "DemoMono", monospace; }
+.f-ui { font-family: "DemoUI", sans-serif; }
+.f-serif { font-family: "DemoSerif", serif; }
+.f-live { font-family: "LiveFace", monospace; }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.fonts-out { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 18px; color: var(--kx-muted); white-space: pre; }
+.fonts-log { height: 94px; margin-top: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Web Fonts</h1>
+    <p class="kx-subtitle">@font-face faces and the document.fonts API.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Faces</h2>
+      <span id="tag" class="kx-tag kx-tag-accent">3 faces</span>
+    </div>
+    <div class="spec"><div class="spec-info"><div class="spec-name">DemoMono</div><div class="spec-src">local(Consolas)</div></div><div class="spec-text"><span id="sMono" class="spec-sample f-mono">The quick brown fox</span><div id="wMono" class="spec-w">-</div></div></div>
+    <div class="spec"><div class="spec-info"><div class="spec-name">DemoUI</div><div class="spec-src">local(Segoe UI)</div></div><div class="spec-text"><span id="sUi" class="spec-sample f-ui">The quick brown fox</span><div id="wUi" class="spec-w">-</div></div></div>
+    <div class="spec"><div class="spec-info"><div class="spec-name">DemoSerif</div><div class="spec-src">local(Georgia)</div></div><div class="spec-text"><span id="sSerif" class="spec-sample f-serif">The quick brown fox</span><div id="wSerif" class="spec-w">-</div></div></div>
+    <div class="spec"><div class="spec-info"><div class="spec-name">LiveFace</div><div class="spec-src">added at run time</div></div><div class="spec-text"><span id="sLive" class="spec-sample f-live">The quick brown fox</span><div id="wLive" class="spec-w">-</div></div></div>
+    <div class="btns">
+      <button id="addBtn" class="kx-btn kx-btn-primary" type="button">Add LiveFace</button>
+      <button id="removeBtn" class="kx-btn" type="button" disabled>Remove LiveFace</button>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">document.fonts</h2>
+      <p class="kx-card-hint">Faces in the page's own style register while it loads, before any script can listen. Faces added later notify.</p>
+      <div id="out" class="fonts-out">-</div>
+      <div id="log" class="kx-log fonts-log"></div>
+    </section>
+  </aside>
+</main>
+<script>
+-- 先挂 loadingdone 监听：字体第一次注册发生在页面加载之后的第一帧里，监听要先于它。
+local events = 0
+local live = false
+local logLines = {}
+local function log(text)
+    table.insert(logLines, 1, text)
+    while #logLines > 5 do table.remove(logLines) end
+    document:getElementById("log").textContent = table.concat(logLines, "\n")
+end
+local function width(id)
+    return math.floor(document:getElementById(id):getBoundingClientRect().width + 0.5)
+end
+local function refresh()
+    local lines = {}
+    for _, family in ipairs({"DemoMono", "DemoUI", "DemoSerif", "LiveFace", "NotInstalledFont"}) do
+        lines[#lines + 1] = string.format("check(%-18s) = %s", '"' .. family .. '"', tostring(document.fonts.check(family)))
+    end
+    lines[#lines + 1] = "loadingdone events: " .. events
+    document:getElementById("out").textContent = table.concat(lines, "\n")
+    for _, pair in ipairs({{"sMono", "wMono"}, {"sUi", "wUi"}, {"sSerif", "wSerif"}, {"sLive", "wLive"}}) do
+        document:getElementById(pair[2]).textContent = "width " .. width(pair[1]) .. " px"
+    end
+    document:getElementById("tag").textContent = live and "4 faces" or "3 faces"
+    if live then document:getElementById("removeBtn"):removeAttribute("disabled"); document:getElementById("addBtn"):setAttribute("disabled", "")
+    else document:getElementById("addBtn"):removeAttribute("disabled"); document:getElementById("removeBtn"):setAttribute("disabled", "") end
+end
+document:addEventListener("loadingdone", function(e)
+    events = events + 1
+    log("loadingdone #" .. events)
+    refresh()
+end)
+document.fonts.load("DemoMono", function(ok) log('load("DemoMono"): ok = ' .. tostring(ok)) end)
+document.fonts.ready(function() log("ready(): all faces ready") end)
+refresh()
+
+document:getElementById("addBtn"):addEventListener("click", function()
+    if live then return end
+    local style = document:createElement("style")
+    style:setAttribute("id", "liveStyle")
+    style.textContent = '@font-face { font-family: "LiveFace"; src: local("Comic Sans MS"), local("Impact"), local("Courier New"); }'
+    document:querySelector("head"):appendChild(style)
+    live = true
+    log("added LiveFace")
+    refresh()
+end)
+document:getElementById("removeBtn"):addEventListener("click", function()
+    if not live then return end
+    local style = document:getElementById("liveStyle")
+    if style then style.parentNode:removeChild(style) end
+    live = false
+    log("removed LiveFace")
+    refresh()
+end)
+local light = false
+document:getElementById("themeBtn"):addEventListener("click", function()
+    light = not light
+    document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+    document:getElementById("themeBtn").textContent = light and "Dark theme" or "Light theme"
+end)
+</script>
+</body>
+</html>

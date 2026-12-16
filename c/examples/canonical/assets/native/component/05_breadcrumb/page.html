@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Breadcrumb</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个面包屑导航组件：同一条路径用三种样式（斜杠 / 箭头 / 药丸）画出来，除当前页外每一段都是可点的按钮（回到那一级），
+   当前页是带 aria-current="page" 的普通文字；下面的页面区列出当前这一级的子分类，点子分类就往下走一级。路径与当前页每次都由宿主从一棵站点树重新画。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.bc-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-4); padding: 6px 0; }
+.bc { display: flex; flex-direction: row; align-items: center; gap: 4px; font-size: var(--kx-text-md); }
+.crumb { padding: 2px 6px; background: none; border: none; border-radius: 4px; font-family: inherit; font-size: inherit; font-weight: 500; color: var(--kx-accent); cursor: pointer; }
+.crumb:hover { text-decoration: underline; }
+.crumb:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: 1px; }
+.sep { color: var(--kx-faint); }
+.cur { padding: 2px 6px; font-weight: 700; color: var(--kx-text); }
+.pill { gap: 2px; padding: 4px 10px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 999px; font-size: var(--kx-text-sm); }
+.pill .cur { padding: 3px 12px; background: var(--kx-surface); border-radius: 999px; box-shadow: var(--kx-shadow); }
+.page-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); }
+.page-title { margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.page-title:focus { outline: none; }
+.children { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); min-height: 34px; margin-top: var(--kx-space-3); }
+.empty { padding: 6px 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Breadcrumb</h1>
+    <p class="kx-subtitle">Breadcrumb navigation over a small site tree.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Path</h2>
+      <p class="kx-card-hint">The same path in three styles: slash, arrow and pill.</p>
+      <div class="bc-row"><nav id="bcStandard" class="bc" aria-label="Breadcrumb (slash)"></nav></div>
+      <div class="bc-row"><nav id="bcArrow" class="bc" aria-label="Breadcrumb (arrow)"></nav></div>
+      <div class="bc-row"><nav id="bcPill" class="bc pill" aria-label="Breadcrumb (pill)"></nav></div>
+    </section>
+    <section class="kx-card">
+      <div class="page-head">
+        <h2 id="pageTitle" class="page-title" tabindex="-1">Headphones</h2>
+        <button id="upBtn" class="kx-btn kx-btn-sm" type="button">Up one level</button>
+      </div>
+      <p id="pageText" class="kx-card-hint" style="margin: 4px 0 0 0;">3 sub-categories</p>
+      <div id="children" class="children"></div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Location</span><span id="location" class="row-val">Home / Products / Electronics / Headphones</span></div>
+      <div class="row-kv"><span class="row-key">Current</span><span id="current" class="row-val">Headphones</span></div>
+      <div class="row-kv"><span class="row-key">Depth</span><span id="depth" class="row-val">3</span></div>
+      <div class="row-kv"><span class="row-key">Last move</span><span id="last" class="row-val">none</span></div>
+      <p class="hint">Each crumb goes back to that level, a sub-category goes one level down, and focus moves to the page title after every move.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

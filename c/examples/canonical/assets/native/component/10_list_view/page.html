@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — List View</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个列表视图组件（ARIA listbox 模式）：一组成员，每行是 role="option"（头像、姓名、职位、状态标签），可以过滤（输入框）、按姓名 / 职位 / 状态排序（升 / 降）、
+   单选或多选，键盘上下移动、空格 / 回车选择，整个列表只有一行是 tab 停靠点（roving tabindex）。列表由宿主从成员数据每次重画；选中的行加 .sel 并带 aria-selected="true"。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.list { margin-top: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: hidden; }
+.li { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); height: 33px; padding: 0 var(--kx-space-3); border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); color: var(--kx-muted); cursor: pointer; }
+.li:last-child { border-bottom: none; }
+.li:hover { background: var(--kx-raised); }
+.li.sel { background: var(--kx-accent-soft); color: var(--kx-accent); }
+.li:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: -2px; }
+.av { width: 24px; height: 24px; flex: none; border-radius: 12px; font-size: 10px; font-weight: 700; line-height: 24px; text-align: center; color: var(--kx-accent-text); }
+.av.c0 { background: var(--kx-demo-1); }
+.av.c1 { background: var(--kx-demo-2); }
+.av.c2 { background: var(--kx-demo-3); }
+.av.c3 { background: var(--kx-demo-4); }
+.av.c4 { background: var(--kx-demo-5); }
+.who { width: 120px; flex: none; font-weight: 600; color: var(--kx-text); }
+.li.sel .who { color: var(--kx-accent); }
+.role { flex: 1 1 0; min-width: 0; }
+.li .kx-tag { width: 66px; flex: none; text-align: center; }
+.empty { padding: var(--kx-space-4); text-align: center; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.status { margin: var(--kx-space-2) 0 var(--kx-space-3) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.seg { display: flex; flex-direction: row; gap: 4px; margin-bottom: var(--kx-space-3); }
+.seg-btn { flex: 1 1 0; text-align: center; }
+.seg-btn[aria-pressed="true"] { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.opt-label { display: block; margin-bottom: var(--kx-space-2); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">List View</h1>
+    <p class="kx-subtitle">A filterable, sortable list with single and multi selection.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Members</h2>
+    <input id="filter" class="kx-input" type="text" placeholder="Filter by name or role" aria-label="Filter members" autocomplete="off">
+    <div id="list" class="list" role="listbox" aria-label="Members" aria-multiselectable="false"></div>
+    <p id="status" class="status" role="status">8 of 8 shown, 0 selected</p>
+    <div class="actions">
+      <button id="selAll" class="kx-btn kx-btn-sm" type="button" disabled>Select all</button>
+      <button id="clearSel" class="kx-btn kx-btn-sm" type="button">Clear selection</button>
+      <button id="removeSel" class="kx-btn kx-btn-sm kx-btn-danger" type="button" disabled>Remove selected</button>
+      <button id="restore" class="kx-btn kx-btn-sm" type="button" disabled>Restore</button>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Options</h2>
+      <span class="opt-label">Sort by</span>
+      <div class="seg" role="group" aria-label="Sort by">
+        <button id="sortName" class="kx-btn kx-btn-sm seg-btn" type="button" data-sort="name" aria-pressed="true">Name</button>
+        <button id="sortRole" class="kx-btn kx-btn-sm seg-btn" type="button" data-sort="role" aria-pressed="false">Role</button>
+        <button id="sortStatus" class="kx-btn kx-btn-sm seg-btn" type="button" data-sort="status" aria-pressed="false">Status</button>
+      </div>
+      <div class="actions" style="margin-bottom: var(--kx-space-3);">
+        <button id="dirBtn" class="kx-btn kx-btn-sm" type="button">Ascending</button>
+      </div>
+      <label class="kx-check"><input id="multi" type="checkbox"><span>Multi-select</span></label>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Selected</span><span id="selected" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Active</span><span id="active" class="row-val">-</span></div>
+      <div class="row-kv"><span class="row-key">Sort</span><span id="sortInfo" class="row-val">Name, ascending</span></div>
+      <div class="row-kv"><span class="row-key">Mode</span><span id="modeInfo" class="row-val">single</span></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

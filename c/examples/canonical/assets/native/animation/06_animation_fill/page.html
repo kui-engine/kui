@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Animation Fill Mode</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：animation-fill-mode，写在页面里（共享样式只管外壳）。
+   圆点平时（rest）停在轨道左端；关键帧从 35% 走到 100%。fill-mode 决定延迟期间圆点停在 rest 还是 from 帧，
+   以及播完以后停在 to 帧还是跳回 rest。 */
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.stage-head .kx-card-title { margin: 0; }
+.legend { margin-bottom: var(--kx-space-3); gap: var(--kx-space-2); }
+
+.stage-card { display: flex; flex-direction: column; }
+.stage-note { margin: auto 0 0 0; padding-top: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.lane { margin-bottom: var(--kx-space-3); }
+.lane:last-child { margin-bottom: 0; }
+.lane-label { display: flex; flex-direction: row; justify-content: space-between; margin-bottom: 6px; font-size: var(--kx-text-sm); }
+.lane-name { font-weight: 600; color: var(--kx-text); }
+.track { position: relative; height: 30px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 15px; }
+/* rail 比轨道内框窄一个圆点的宽度：圆点的 left 从 0% 走到 100%，终点正好贴着轨道右边。 */
+.rail { position: absolute; left: 0; right: 26px; top: 0; bottom: 0; }
+.mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--kx-border-strong); }
+.mark-rest { left: 0%; }
+.mark-from { left: 35%; }
+.mark-to { left: 100%; }
+.dot { position: absolute; top: 1px; left: 0%; width: 26px; height: 26px; border-radius: 13px; }
+.dot-1 { background: var(--kx-demo-1); }
+.dot-2 { background: var(--kx-demo-2); }
+.dot-3 { background: var(--kx-demo-3); }
+.dot-4 { background: var(--kx-demo-4); }
+
+@keyframes fill-a { from { left: 35%; } to { left: 100%; } }
+@keyframes fill-b { from { left: 35%; } to { left: 100%; } }
+
+#stage .dot {
+    animation-duration: 1200ms;
+    animation-timing-function: linear;
+    animation-iteration-count: 1;
+}
+.fm-none .dot { animation-fill-mode: none; }
+.fm-forwards .dot { animation-fill-mode: forwards; }
+.fm-backwards .dot { animation-fill-mode: backwards; }
+.fm-both .dot { animation-fill-mode: both; }
+/* 重播 = 在两个内容相同、名字不同的 @keyframes 之间来回换：换名字会让动画从头开始。 */
+#stage.run-a .dot { animation-name: fill-a; }
+#stage.run-b .dot { animation-name: fill-b; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Animation Fill Mode</h1>
+    <p class="kx-subtitle">animation-fill-mode decides where an element sits before its delay is over and after its last pass.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Stage</h2>
+      <span id="plays" class="kx-tag kx-tag-accent">Plays: 1</span>
+    </div>
+    <div class="kx-row legend">
+      <span class="kx-tag">rest: left 0%</span>
+      <span class="kx-tag kx-tag-warning">from: left 35%</span>
+      <span class="kx-tag kx-tag-success">to: left 100%</span>
+    </div>
+    <div id="stage" class="run-a">
+      <div id="laneNone" class="lane fm-none">
+        <div class="lane-label"><span class="lane-name">none</span><span class="kx-mono kx-muted">rest → rest</span></div>
+        <div id="track1" class="track"><div class="rail"><div class="mark mark-rest"></div><div class="mark mark-from"></div><div class="mark mark-to"></div><div id="dot1" class="dot dot-1" style="animation-delay: 1500ms"></div></div></div>
+      </div>
+      <div id="laneForwards" class="lane fm-forwards">
+        <div class="lane-label"><span class="lane-name">forwards</span><span class="kx-mono kx-muted">rest → to</span></div>
+        <div id="track2" class="track"><div class="rail"><div class="mark mark-rest"></div><div class="mark mark-from"></div><div class="mark mark-to"></div><div id="dot2" class="dot dot-2" style="animation-delay: 1500ms"></div></div></div>
+      </div>
+      <div id="laneBackwards" class="lane fm-backwards">
+        <div class="lane-label"><span class="lane-name">backwards</span><span class="kx-mono kx-muted">from → rest</span></div>
+        <div id="track3" class="track"><div class="rail"><div class="mark mark-rest"></div><div class="mark mark-from"></div><div class="mark mark-to"></div><div id="dot3" class="dot dot-3" style="animation-delay: 1500ms"></div></div></div>
+      </div>
+      <div id="laneBoth" class="lane fm-both">
+        <div class="lane-label"><span class="lane-name">both</span><span class="kx-mono kx-muted">from → to</span></div>
+        <div id="track4" class="track"><div class="rail"><div class="mark mark-rest"></div><div class="mark mark-from"></div><div class="mark mark-to"></div><div id="dot4" class="dot dot-4" style="animation-delay: 1500ms"></div></div></div>
+      </div>
+    </div>
+    <p class="stage-note">Each lane waits for the delay, makes one pass from the from frame to the to frame, then lands where its fill-mode says.</p>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="delay">animation-delay: <span id="delayValue" class="kx-mono">1500 ms</span></label>
+          <input id="delay" class="kx-range" type="range" min="0" max="2500" step="250" value="1500">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="duration">animation-duration</label>
+          <select id="duration" class="kx-select">
+            <option value="800">800 ms</option>
+            <option value="1200" selected>1200 ms</option>
+            <option value="2000">2000 ms</option>
+          </select>
+        </div>
+        <button id="replayBtn" class="kx-btn kx-btn-primary" type="button">Replay</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

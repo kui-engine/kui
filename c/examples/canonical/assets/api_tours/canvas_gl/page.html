@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — Native GL canvas</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（与其它巡览同一套）：页头 + #tour-result 判定条 + 面板 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; gap: var(--kx-space-3); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+
+/* ---- 本巡览：左边一块 320×240 的原生 GL 画布（没有内边距与边框，用例按元素内的相对位置取色，宿主往里画的像素与屏幕像素一一对应），
+   右边是 GL 信息与按钮。1100×780 的窗口里画布、按钮与读数都在第一屏。画布的 CSS 尺寸固定为 320×240：「Toggle backing size」改位图尺寸时位图被拉伸到这个盒子。 ---- */
+.tour-grid { grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
+.frame { width: 330px; max-width: 100%; margin-bottom: var(--kx-space-2); padding: 4px;
+         border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+canvas.pane { display: block; width: 320px; height: 240px; background: #000000; }
+.status-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.status-row #tour-result { flex: 1 1 260px; margin-bottom: 0; }
+.status-row .out { flex: 1 1 260px; }
+.kx-header { margin-bottom: var(--kx-space-3); }
+.pane-notes { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kx-space-1); font-size: var(--kx-text-sm); }
+.pane-notes dt { font-weight: 600; margin-top: var(--kx-space-2); }
+.pane-notes dt .api { display: inline; margin-left: var(--kx-space-2); font-weight: 400; }
+.pane-notes dd { margin: 0; color: var(--kx-muted); }
+.stack { display: grid; gap: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Native GL canvas</h1>
+    <p class="kx-subtitle">A &lt;canvas&gt; the host draws into with its own OpenGL calls (kui_glcanvas_*): a rotating triangle written in GLSL 1.30, drawn inside the frame callback, and a background colour drawn between begin and end. Where the platform has no native GL canvas the page says so and the checks are skipped.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="status-row">
+  <div id="tour-result" data-total="0" data-failed="0">running…</div>
+  <div class="out" id="gl-status">Native GL canvas: checking…</div>
+</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-gl">
+    <h2 class="kx-card-title">Triangle</h2>
+    <div class="frame"><canvas class="pane" id="cv-gl" width="320" height="240"></canvas></div>
+    <div class="out" id="gl-out">state=running | angle=0 | theme=rgb | bg=slate | size=320x240</div>
+  </section>
+
+  <section class="kx-card" id="p-controls">
+    <h2 class="kx-card-title">Controls</h2>
+    <div class="stack">
+      <div class="toolbar">
+        <button id="btn-run" class="kx-btn kx-btn-sm" type="button">Pause</button>
+        <button id="btn-step" class="kx-btn kx-btn-sm" type="button">Step 15°</button>
+        <button id="btn-reset" class="kx-btn kx-btn-sm" type="button">Reset angle</button>
+        <button id="btn-color" class="kx-btn kx-btn-sm" type="button">Next colours</button>
+        <button id="btn-bg" class="kx-btn kx-btn-sm" type="button">Next background (begin / end)</button>
+        <button id="btn-size" class="kx-btn kx-btn-sm" type="button">Toggle backing size</button>
+      </div>
+      <div class="out" id="gl-draws">draws=0</div>
+      <div class="out" id="gl-events">events: lost=0 restored=0 resized=0</div>
+      <div class="out" id="gl-info-out">GL info: —</div>
+    </div>
+    <dl class="pane-notes">
+      <dt>Frame callback <span class="api">set_draw_callback · request_frame · set_continuous</span></dt>
+      <dd>While running, the callback fires every frame and the triangle turns 2° per frame. Pause stops the callbacks; Step 15° and Reset angle ask for exactly one frame.</dd>
+      <dt>Begin / end <span class="api">begin · end</span></dt>
+      <dd>Next background clears the canvas to another colour outside the frame callback, between begin and end.</dd>
+      <dt>Context <span class="api">get · get_info · get_proc_address · set_event_callback</span></dt>
+      <dd>The GL functions are loaded through get_proc_address; the canvas has 4x multisampling when the driver allows it. Toggle backing size resizes the bitmap and the Resized event asks for a redraw.</dd>
+    </dl>
+  </section>
+</div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

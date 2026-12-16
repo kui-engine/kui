@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Nested Flex+Grid</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：flex 与 grid 互相嵌套——一个应用外壳。外层 #app 是 grid（两列：侧栏 + 1fr 的主区，两行：32px 的页头 + 1fr），页头跨两列、里面是 flex 行（头像靠 margin-left: auto 推到右边），
+   侧栏是 flex 列，主区里是 repeat(auto-fill, minmax(最小宽, 1fr)) 的卡片网格 #cg，每张卡片自己又是 flex 列（数值 / 标签 / 进度条，进度条的填充是轨道宽度的百分比）。
+   右边的控件改侧栏宽度、卡片最小宽度、卡片间距和卡片个数，左下角的读数是引擎排好版之后的真实结果：侧栏宽、主区宽 × 高、卡片排成几列几行、一张卡片的宽 × 高、
+   头像离页头右边的距离、进度条填充宽 / 轨道宽。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 252px; padding: 10px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.app { display: grid; grid-template-columns: 160px 1fr; grid-template-rows: 32px 1fr; gap: 1px; width: 100%; height: 232px; background: var(--kx-border); overflow: hidden; }
+.hdr { grid-column: 1 / -1; display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 0 10px; background: var(--kx-surface); }
+.logo { font-size: var(--kx-text-sm); font-weight: 700; color: var(--kx-demo-1); }
+.av { width: 20px; height: 20px; margin-left: auto; border-radius: 10px; background: var(--kx-demo-5); }
+.sb { display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--kx-surface); }
+.it { padding: 5px 8px; border-radius: 6px; font-size: var(--kx-text-xs); line-height: 16px; color: var(--kx-muted); }
+.it.a { background: var(--kx-inset); color: var(--kx-text); }
+.mn { padding: 8px; overflow: hidden; background: var(--kx-surface); }
+.cg { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); column-gap: 8px; row-gap: 8px; }
+.cd { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 8px; background: var(--kx-inset); }
+.cd .m { font-size: 16px; font-weight: 700; line-height: 20px; color: var(--kx-text); }
+.cd .l { margin-top: 0; font-size: 11px; line-height: 14px; color: var(--kx-muted); }
+.cd .br { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--kx-border); }
+.cd .f { height: 100%; border-radius: 2px; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Nested Flex + Grid</h1>
+    <p class="kx-subtitle">An app shell: a grid holding flex rows, flex columns and a grid of flex cards.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">App shell</h2>
+    <div id="stage" class="stage">
+      <div id="app" class="app">
+        <div id="hdr" class="hdr"><span class="logo">KUI</span><span id="av" class="av"></span></div>
+        <div id="sb" class="sb"><div id="it1" class="it a">Dashboard</div><div class="it">Analytics</div><div class="it">Reports</div><div class="it">Settings</div></div>
+        <div id="mn" class="mn"><div id="cg" class="cg">
+          <div id="c1" class="cd"><div class="m">1,234</div><div class="l">Users</div><div id="t1" class="br"><div id="f1" class="f" style="width: 72%; background: var(--kx-demo-1)"></div></div></div>
+          <div id="c2" class="cd"><div class="m">$48.2K</div><div class="l">Revenue</div><div class="br"><div class="f" style="width: 85%; background: var(--kx-demo-2)"></div></div></div>
+          <div id="c3" class="cd"><div class="m">326</div><div class="l">Orders</div><div class="br"><div class="f" style="width: 56%; background: var(--kx-demo-3)"></div></div></div>
+          <div id="c4" class="cd"><div class="m">98.5%</div><div class="l">Uptime</div><div class="br"><div class="f" style="width: 98%; background: var(--kx-demo-5)"></div></div></div>
+          <div id="c5" class="cd"><div class="m">4.2 s</div><div class="l">Latency</div><div class="br"><div class="f" style="width: 34%; background: var(--kx-demo-4)"></div></div></div>
+          <div id="c6" class="cd"><div class="m">87</div><div class="l">Alerts</div><div class="br"><div class="f" style="width: 12%; background: var(--kx-demo-1)"></div></div></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">sidebar width</span><span id="rSb" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">main area (w × h)</span><span id="rMain" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">cards: columns × rows</span><span id="rGrid" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">one card (w × h)</span><span id="rCard" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">avatar to the header's right edge</span><span id="rAvatar" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">first progress bar (fill of track)</span><span id="rBar" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Shell</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="sbw">Sidebar width</label>
+        <select id="sbw" class="kx-select sm">
+          <option value="120px">120px</option>
+          <option value="160px" selected>160px</option>
+          <option value="200px">200px</option>
+        </select>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Cards</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="minw">Minimum width: <span id="minwValue" class="kx-mono">100px</span></label>
+          <input id="minw" class="kx-range" type="range" min="80" max="160" step="20" value="100">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="gap">Gap: <span id="gapValue" class="kx-mono">8px</span></label>
+          <input id="gap" class="kx-range" type="range" min="0" max="16" step="8" value="8">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="n">Cards: <span id="nValue" class="kx-mono">6</span></label>
+          <input id="n" class="kx-range" type="range" min="2" max="6" step="1" value="6">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

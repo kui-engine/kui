@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — CSS Styling</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style id="live"></style>
+<style>
+/* 本例要演示的样式：选择器怎么选中元素、层叠怎么在几条规则之间选一个赢家。
+   左边「Sample document」自己就是用选择器上色的：:nth-child 的奇偶底色、:first-child / :last-child 的左边条、属性选择器 [data-status] 的文字样式、后代 / 子代选择器。
+   右边「Style rule」让你输入任意选择器，宿主把它写成 <style id="live"> 里的一条规则（#doc <选择器> { 琥珀色底 }），由引擎自己的样式解析去匹配；宿主再读文档里每个元素的计算背景色、数出有几个变成了琥珀色；
+   「Cascade」把 p / .hot / #spec 三条规则（源码里按「特异性从高到低」的反序写）与内联样式、!important 各开关一次，宿主读 #spec 的计算颜色、对着五个色板（每个复选框前面那一小块）找出赢家。 */
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+
+.doc { padding: var(--kx-space-3) var(--kx-space-4); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.doc-title { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); color: var(--kx-text); }
+.list { margin: 0; padding: 0; list-style: none; }
+.list .item { margin: 2px 0; padding: 5px 12px; border-radius: 4px; font-size: var(--kx-text-sm); line-height: 1.4; }
+.list .item:nth-child(odd) { background: var(--kx-raised); }
+.list .item:nth-child(even) { background: var(--kx-surface); }
+.list .item:first-child { border-left: 4px solid var(--kx-accent); }
+.list .item:last-child { border-left: 4px solid var(--kx-danger); }
+.list [data-status="done"] { color: var(--kx-success); text-decoration: line-through; }
+.list [data-status="active"] { color: var(--kx-accent); font-weight: 700; }
+.list [data-status="todo"] { color: var(--kx-faint); }
+.note { margin: var(--kx-space-3) 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note a { color: var(--kx-accent); text-decoration: underline; }
+.note > a.ext { color: var(--kx-warning); }
+.tags { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.tags .tag { display: block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--kx-border-strong); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.tags .tag.hot { background: var(--kx-accent-soft); color: var(--kx-accent); border-color: transparent; }
+.amber { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; background-color: #f59e0b; vertical-align: -1px; }
+
+.query { margin: var(--kx-space-3) 0 0 0; min-height: 38px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.query b { color: var(--kx-text); }
+.hint { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+
+.casc { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.spec-box { padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.spec-box p { margin: 0; font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.checks .kx-check { font-size: var(--kx-text-xs); }
+.winner { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.winner b { color: var(--kx-text); }
+.swatch { display: block; width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+#swTag { color: #3b82f6; } #swClass { color: #10b981; } #swId { color: #f59e0b; } #swInline { color: #ef4444; } #swImp { color: #8b5cf6; }
+/* 三条规则故意按「特异性从高到低」的反序写：id 规则在最前面、p 规则在最后面。谁赢看特异性，不看谁写在后面。
+   每条规则都带上 .casc.on-… 的开关类（宿主按复选框加减），三条各多一个类选择器，彼此的高低顺序不变。 */
+.casc.on-id #spec { color: #f59e0b; }
+.casc.on-class .hot { color: #10b981; }
+.casc.on-tag p { color: #3b82f6; }
+.casc.on-tag.imp p { color: #8b5cf6 !important; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">CSS Styling</h1>
+    <p class="kx-subtitle">Selectors pick the elements, the cascade picks the winner: try both on a live document.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Sample document</h2>
+      <span id="count" class="kx-tag kx-tag-accent"><span id="amber" class="amber"></span><span id="countText">No rule yet</span></span>
+    </div>
+    <div id="doc" class="doc">
+      <h3 class="doc-title">Release notes</h3>
+      <ul class="list">
+        <li class="item" data-status="done">Parser</li>
+        <li class="item" data-status="active">Layout</li>
+        <li class="item" data-status="active">Paint</li>
+        <li class="item" data-status="todo">Docs</li>
+        <li class="item" data-status="todo">Tests</li>
+      </ul>
+      <p class="note">Read the <a class="link">changelog</a> or the <a class="ext">roadmap</a>.</p>
+      <div class="tags"><span class="tag">css</span><span class="tag hot">selectors</span><span class="tag">cascade</span></div>
+    </div>
+    <p id="query" class="query">/* no rule written */</p>
+    <p class="hint">The document is already styled by selectors (odd / even rows, first / last bars, [data-status] text, links). Your rule goes on top.</p>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Style rule</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="sel">Selector (scoped to the document)</label>
+          <input id="sel" class="kx-input" type="text" value="" placeholder="e.g. li:nth-child(odd)" spellcheck="false">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="preset">Examples</label>
+          <select id="preset" class="kx-select">
+            <option value="" selected>Choose an example</option>
+            <option value="li">li</option>
+            <option value="ul > li">ul &gt; li</option>
+            <option value="li:nth-child(odd)">li:nth-child(odd)</option>
+            <option value="li:first-child, li:last-child">li:first-child, li:last-child</option>
+            <option value="[data-status=active]">[data-status=active]</option>
+            <option value="li:not([data-status=done])">li:not([data-status=done])</option>
+            <option value="p a">p a</option>
+            <option value="a.ext">a.ext</option>
+            <option value="h3 + ul">h3 + ul</option>
+            <option value=".tags .tag:last-child">.tags .tag:last-child</option>
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Cascade</h2>
+      <div id="casc" class="casc">
+        <div class="spec-box"><p id="spec" class="hot">Which colour wins?</p></div>
+        <div class="checks">
+          <label class="kx-check"><input id="tagOn" type="checkbox"><span id="swTag" class="swatch"></span>p rule</label>
+          <label class="kx-check"><input id="classOn" type="checkbox"><span id="swClass" class="swatch"></span>.hot rule</label>
+          <label class="kx-check"><input id="idOn" type="checkbox"><span id="swId" class="swatch"></span>#spec rule</label>
+          <label class="kx-check"><input id="inlineOn" type="checkbox"><span id="swInline" class="swatch"></span>style attr</label>
+          <label class="kx-check"><input id="impOn" type="checkbox"><span id="swImp" class="swatch"></span>p !important</label>
+        </div>
+        <div class="winner">Winner: <b id="winner">no rule applies</b></div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

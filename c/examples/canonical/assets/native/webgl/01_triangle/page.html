@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Triangle</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文。画布固定 416 x 320 像素，CSS 尺寸与绘图缓冲相同。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 416px; height: 320px; background: #0f0f26; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Triangle</h1>
+    <p class="kx-subtitle">One coloured triangle, two shaders. The rotation is a uniform; the colours are vertex attributes the GPU interpolates.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Triangle</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <canvas id="gl" width="416" height="320"></canvas>
+    <div class="stats">
+      <div class="kx-stat"><span id="angle" class="kx-stat-value">Angle 0°</span><span class="kx-stat-label">uAngle</span></div>
+      <div class="kx-stat"><span id="calls" class="kx-stat-value">Draw calls 0</span><span class="kx-stat-label">gl:perfCounters()</span></div>
+      <div class="kx-stat"><span id="tris" class="kx-stat-value">Triangles 0</span><span class="kx-stat-label">this frame</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="play" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+          <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+          <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="speed">Speed</label>
+          <select id="speed" class="kx-select">
+            <option value="1" selected>1° per frame</option>
+            <option value="2">2° per frame</option>
+            <option value="4">4° per frame</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="angleRange">Angle: <span id="angleValue" class="kx-mono">0°</span></label>
+          <input id="angleRange" class="kx-range" type="range" min="0" max="360" step="15" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="colors">Vertex colours</label>
+          <select id="colors" class="kx-select">
+            <option value="rgb" selected>Red, green, blue</option>
+            <option value="cmy">Cyan, magenta, yellow</option>
+            <option value="warm">Warm</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="mode">Primitive</label>
+          <select id="mode" class="kx-select">
+            <option value="fill" selected>TRIANGLES</option>
+            <option value="outline">LINE_LOOP</option>
+            <option value="points">POINTS</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 三角形的顶点：位置 (x, y) + 颜色 (r, g, b) 交错放在一个缓冲里（每个顶点 5 个浮点数、20 字节）。
+-- 旋转角由页面状态决定（度数，播放时每个 requestAnimationFrame 回调加上「速度」度），不看墙钟：暂停后可以单步、拨到任意角度并定格取值。
+-- 暂停就是不再请求下一帧（窗口真的空闲）；改任何选项都立刻重画一帧。
+local W, H = 416, 320
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+
+local PALETTES = {
+  rgb  = { {1, 0, 0}, {0, 1, 0}, {0, 0, 1} },
+  cmy  = { {0, 1, 1}, {1, 0, 1}, {1, 1, 0} },
+  warm = { {1, 0.85, 0.2}, {1, 0.35, 0.1}, {0.8, 0.1, 0.35} },
+}
+local CORNERS = { {0.0, 0.7}, {-0.7, -0.5}, {0.7, -0.5} }   -- 顶部、左下、右下（裁剪空间）
+
+local state = { angle = 0, playing = true, speed = 1, colors = "rgb", mode = "fill" }
+local rafId = nil
+local gl = canvas:getContext("webgl")
+if not gl then
+  local tag = byId("state")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-success"); tag.classList:add("kx-tag-danger")
+  byId("play"):setAttribute("disabled", "disabled")
+  return
+end
+
+local VS = [[
+  attribute vec2 aPosition;
+  attribute vec3 aColor;
+  uniform float uAngle;      // 旋转角（弧度）
+  uniform float uAspect;     // 画布高 / 宽：把裁剪空间的 x 压回去，三角形才不被拉宽
+  varying vec3 vColor;
+  void main() {
+    float c = cos(uAngle);
+    float s = sin(uAngle);
+    vec2 p = vec2(c * aPosition.x - s * aPosition.y, s * aPosition.x + c * aPosition.y);
+    gl_Position = vec4(p.x * uAspect, p.y, 0.0, 1.0);
+    gl_PointSize = 14.0;
+    vColor = aColor;
+  }
+]]
+local FS = [[
+  precision mediump float;
+  varying vec3 vColor;
+  void main() { gl_FragColor = vec4(vColor, 1.0); }
+]]
+
+local function compile(kind, source)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, source)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then
+    print("Shader compile error: " .. gl:getShaderInfoLog(shader))
+    return nil
+  end
+  return shader
+end
+local program = gl:createProgram()
+gl:attachShader(program, compile(gl.VERTEX_SHADER, VS))
+gl:attachShader(program, compile(gl.FRAGMENT_SHADER, FS))
+gl:linkProgram(program)
+if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+  print("Program link error: " .. gl:getProgramInfoLog(program))
+  return
+end
+gl:useProgram(program)
+
+local vbo = gl:createBuffer()
+local aPos = gl:getAttribLocation(program, "aPosition")
+local aCol = gl:getAttribLocation(program, "aColor")
+local uAngle = gl:getUniformLocation(program, "uAngle")
+local uAspect = gl:getUniformLocation(program, "uAspect")
+
+local function uploadVertices()
+  local colors = PALETTES[state.colors]
+  local data = {}
+  for i = 1, 3 do
+    data[#data + 1] = CORNERS[i][1]; data[#data + 1] = CORNERS[i][2]
+    data[#data + 1] = colors[i][1]; data[#data + 1] = colors[i][2]; data[#data + 1] = colors[i][3]
+  end
+  gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+  gl:bufferDataFloat(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+  gl:enableVertexAttribArray(aPos)
+  gl:vertexAttribPointer(aPos, 2, gl.FLOAT, false, 20, 0)
+  gl:enableVertexAttribArray(aCol)
+  gl:vertexAttribPointer(aCol, 3, gl.FLOAT, false, 20, 8)
+end
+
+local function draw()
+  gl:beginFrame()
+  gl:clearColor(0.06, 0.06, 0.15, 1.0)
+  gl:clear(gl.COLOR_BUFFER_BIT)
+  gl:uniform1f(uAngle, math.rad(state.angle))
+  gl:uniform1f(uAspect, H / W)
+  local primitive = state.mode == "fill" and gl.TRIANGLES or (state.mode == "outline" and gl.LINE_LOOP or gl.POINTS)
+  gl:drawArrays(primitive, 0, 3)
+  local perf = gl:perfCounters()
+  gl:endFrame()
+  byId("angle").textContent = string.format("Angle %.0f°", state.angle)
+  byId("angleValue").textContent = string.format("%.0f°", state.angle)
+  byId("calls").textContent = "Draw calls " .. perf.drawCalls
+  byId("tris").textContent = "Triangles " .. perf.triangles
+end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+  local tag = byId("state")
+  tag.textContent = state.playing and "Playing" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+  end
+end
+
+local function syncSlider()
+  byId("angleRange").value = tostring(math.floor(state.angle / 15 + 0.5) * 15)
+end
+
+local function advance()
+  state.angle = (state.angle + state.speed) % 360
+  syncSlider()
+  draw()
+end
+
+local function tick()
+  rafId = nil
+  if not state.playing then return end
+  advance()
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  advance()
+end)
+byId("reset"):addEventListener("click", function()
+  state.angle = 0
+  syncSlider()
+  draw()
+end)
+byId("speed"):addEventListener("change", function(e) state.speed = tonumber(e.target.value) end)
+byId("angleRange"):addEventListener("input", function(e)
+  state.angle = tonumber(e.target.value) % 360
+  draw()
+end)
+byId("colors"):addEventListener("change", function(e)
+  state.colors = e.target.value
+  uploadVertices()
+  draw()
+end)
+byId("mode"):addEventListener("change", function(e)
+  state.mode = e.target.value
+  draw()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+uploadVertices()
+draw()
+play()
+</script>
+</body>
+</html>

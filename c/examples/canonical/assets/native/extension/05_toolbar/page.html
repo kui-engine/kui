@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Extension Toolbar</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 扩展方法是带类型的：参数与结果是整数、浮点、字符串、布尔或 nil，宿主按插件登记的参数个数先检查（个数不对不会进到扩展里），方法不存在是另一个状态。
+   工具栏上的每个按钮调一个方法，参数取自下面三个输入框：文字、A、B（A / B 里只有整数就传整数，带小数点就传浮点）。结果区把这一次调用原样列出：调用、每个参数的类型、状态、每个结果的类型与值；
+   最后两个按钮故意调错（参数个数不对、方法不存在），看状态怎么报。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.toolbar { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.toolbar .sep { flex: none; width: 1px; align-self: stretch; background: var(--kx-border); margin: 2px var(--kx-space-1); }
+.toolbar .kx-btn { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); }
+.fields { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.fields .kx-field { margin: 0; }
+.fields .grow { flex: 1 1 0; min-width: 0; }
+.fields .narrow { flex: none; width: 96px; }
+.fields .kx-input { width: 100%; }
+.flag { align-self: flex-end; padding-bottom: 6px; }
+.result { display: grid; grid-template-columns: 76px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.result dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.result dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.result .ok { color: var(--kx-success); }
+.result .bad { color: var(--kx-danger); }
+.logcard { flex: 1 1 0; min-height: 0; margin-top: var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.logcard .kx-log { flex: 1 1 0; min-height: 0; height: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Extension Toolbar</h1>
+    <p class="kx-subtitle">Toolbar actions call the extension's typed methods.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="panel kx-card" aria-label="Toolbar">
+  <kui-hello id="target" name="Toolbar target" color="slate" size="12"></kui-hello>
+  <div class="toolbar" role="toolbar" aria-label="Extension methods">
+    <button id="bGreet" class="kx-btn kx-btn-sm" type="button">greet(text)</button>
+    <button id="bAdd" class="kx-btn kx-btn-sm" type="button">add(A, B)</button>
+    <button id="bDescribeText" class="kx-btn kx-btn-sm" type="button">describe(text)</button>
+    <button id="bDescribeA" class="kx-btn kx-btn-sm" type="button">describe(A)</button>
+    <button id="bUpper" class="kx-btn kx-btn-sm" type="button">upper(text)</button>
+    <button id="bReverse" class="kx-btn kx-btn-sm" type="button">reverse(text)</button>
+    <button id="bRepeat" class="kx-btn kx-btn-sm" type="button">repeat(text, B)</button>
+    <button id="bWords" class="kx-btn kx-btn-sm" type="button">wordCount(text)</button>
+    <button id="bToggle" class="kx-btn kx-btn-sm" type="button">toggle(flag)</button>
+    <span class="sep"></span>
+    <button id="bBadArgs" class="kx-btn kx-btn-sm kx-btn-danger" type="button">add(A)</button>
+    <button id="bMissing" class="kx-btn kx-btn-sm kx-btn-danger" type="button">noSuchMethod()</button>
+  </div>
+  <div class="fields">
+    <div class="kx-field grow"><label class="kx-label" for="text">text</label><input id="text" class="kx-input" type="text" value="kui extension toolbar" spellcheck="false"></div>
+    <div class="kx-field narrow"><label class="kx-label" for="a">A</label><input id="a" class="kx-input" type="text" value="20" spellcheck="false"></div>
+    <div class="kx-field narrow"><label class="kx-label" for="b">B</label><input id="b" class="kx-input" type="text" value="22" spellcheck="false"></div>
+    <label class="kx-check flag"><input id="flag" type="checkbox"> flag</label>
+  </div>
+  <dl class="result">
+    <dt>Call</dt><dd id="rCall">—</dd>
+    <dt>Arguments</dt><dd id="rArgs">—</dd>
+    <dt>Status</dt><dd id="rStatus">—</dd>
+    <dt>Results</dt><dd id="rResults">—</dd>
+  </dl>
+</section>
+<section class="logcard kx-card" aria-label="History">
+  <h2 class="card-title">History</h2>
+  <div id="history" class="kx-log" role="log" aria-live="polite"></div>
+</section>
+</body>
+</html>

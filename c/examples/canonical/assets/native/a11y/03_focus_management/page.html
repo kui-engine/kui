@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Focus Management</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示焦点管理：Tab 顺序（tabindex 0 在顺序里、-1 只能点或用脚本聚焦）、用代码调 focus()、模态对话框的焦点陷阱（Tab / Shift+Tab 在对话框内循环）、
+   Esc 关闭、关闭后把焦点还给打开它的按钮，以及打开期间背景 #app 带 aria-hidden。键盘移动焦点时用 :focus-visible 画焦点环，鼠标点进去不画。
+   右边的 Focus tracker 由 focusin 事件（冒泡）更新：当前焦点、最近的 Tab 路径、对话框与背景状态。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stops { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.stop { flex: 1 1 0; padding: 10px 8px; text-align: center; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); cursor: pointer; }
+.stop:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: 2px; }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 5px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 10, 20, 0.62); }
+.overlay[hidden] { display: none; }
+.dialog { width: 340px; padding: var(--kx-space-5); background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-lg); box-shadow: var(--kx-shadow); }
+.dialog .kx-row { margin-top: var(--kx-space-4); justify-content: flex-end; }
+</style>
+</head>
+<body class="kx-page">
+<div id="app">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Focus Management</h1>
+    <p class="kx-subtitle">Tab order, focus(), a focus trap in a dialog, and giving focus back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Form</h2>
+      <div class="kx-stack" style="gap: 12px;">
+        <label class="kx-field"><span class="kx-label">Name</span><input id="name" class="kx-input" type="text" aria-label="Name"></label>
+        <label class="kx-field"><span class="kx-label">Email</span><input id="email" class="kx-input" type="text" aria-label="Email"></label>
+        <div class="kx-row">
+          <button id="openBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Open dialog</button>
+          <button id="focusEmailBtn" class="kx-btn kx-btn-sm" type="button">Focus Email</button>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tab stops</h2>
+      <div class="stops">
+        <div id="stopA" class="stop" tabindex="0">tabindex 0</div>
+        <div id="stopB" class="stop" tabindex="-1">tabindex -1</div>
+        <div id="stopC" class="stop" tabindex="0">tabindex 0</div>
+      </div>
+      <p class="hint">Tab skips the middle one; clicking it or calling focus() still works. Keyboard focus gets a ring, a mouse click does not.</p>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Focus tracker</h2>
+      <div class="row-kv"><span class="row-key">Focused</span><span id="focusNow" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Dialog</span><span id="dialogState" class="row-val">closed</span></div>
+      <div class="row-kv"><span class="row-key">Background</span><span id="bgState" class="row-val">aria-hidden: no</span></div>
+      <div class="row-kv"><span class="row-key">Restore to</span><span id="restore" class="row-val">-</span></div>
+      <p class="hint" style="margin-top: 12px;">Recent focus path</p>
+      <p id="path" class="kx-mono" style="margin: 4px 0 0 0; font-size: 11px; color: var(--kx-text); line-height: 1.5; height: 50px;">(none yet)</p>
+    </section>
+  </aside>
+</main>
+</div>
+<div id="overlay" class="overlay" hidden>
+  <div id="dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h2 id="dlgTitle" class="kx-card-title">Rename item</h2>
+    <label class="kx-field"><span class="kx-label">New name</span><input id="dlgName" class="kx-input" type="text" aria-label="New name"></label>
+    <div class="kx-row">
+      <button id="dlgCancel" class="kx-btn kx-btn-sm" type="button">Cancel</button>
+      <button id="dlgSave" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Save</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Pagination</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个分页组件：87 条发票分页显示，页码带省略号（只画首页 / 末页 / 当前页附近），Prev / Next 在两端禁用，每页条数可选 5 / 10 / 25，
+   也可以在输入框里跳到某一页。页码按钮带 aria-label 与 aria-current="page"，整个分页器是 nav。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.list { height: 252px; overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); height: 36px; padding: 0 var(--kx-space-3); border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.num { width: 34px; flex: none; font-family: var(--kx-font-mono); color: var(--kx-faint); }
+.name { width: 84px; flex: none; font-weight: 600; color: var(--kx-text); }
+.who { flex: 1 1 0; color: var(--kx-muted); }
+.amt { width: 52px; flex: none; text-align: right; font-family: var(--kx-font-mono); color: var(--kx-text); }
+.row .kx-tag { width: 64px; flex: none; text-align: center; }
+.pager { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; margin-top: var(--kx-space-3); }
+.pg { min-width: 34px; padding: 5px 8px; text-align: center; }
+.pg[aria-current="page"] { background: var(--kx-accent); border-color: var(--kx-accent); color: var(--kx-accent-text); }
+.gap { width: 22px; text-align: center; color: var(--kx-faint); }
+.seg { display: flex; flex-direction: row; gap: 4px; }
+.seg-btn { flex: 1 1 0; text-align: center; }
+.seg-btn[aria-pressed="true"] { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.jump { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.jump .kx-input { flex: 1 1 0; width: auto; min-width: 0; }
+.jump-msg { margin: var(--kx-space-2) 0 0 0; min-height: 20px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Pagination</h1>
+    <p class="kx-subtitle">Pagination with ellipsis, page size and jump to page.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Invoices</h2>
+    <div id="rows" class="list"></div>
+    <nav id="pager" class="pager" aria-label="Pagination"></nav>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Page</span><span id="pageInfo" class="row-val">Page 1 of 9</span></div>
+      <div class="row-kv"><span class="row-key">Showing</span><span id="showing" class="row-val">1-10 of 87</span></div>
+      <div class="row-kv"><span class="row-key">Page size</span><span id="sizeInfo" class="row-val">10</span></div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Rows per page</h2>
+      <div class="seg" role="group" aria-label="Rows per page">
+        <button id="size5" class="kx-btn kx-btn-sm seg-btn" type="button" data-size="5" aria-pressed="false">5</button>
+        <button id="size10" class="kx-btn kx-btn-sm seg-btn" type="button" data-size="10" aria-pressed="true">10</button>
+        <button id="size25" class="kx-btn kx-btn-sm seg-btn" type="button" data-size="25" aria-pressed="false">25</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Jump to page</h2>
+      <div class="jump">
+        <input id="jump" class="kx-input" type="text" placeholder="Page number" aria-label="Go to page">
+        <button id="goBtn" class="kx-btn kx-btn-sm" type="button">Go</button>
+      </div>
+      <p id="jumpMsg" class="jump-msg"></p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

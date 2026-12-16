@@ -1,0 +1,2 @@
+/* Theme file: a green with almost square corners. Only applies to a card that has the theme-forest class. */
+.imp-card.theme-forest { --imp-accent: #22c55e; border-radius: 4px; }

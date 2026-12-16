@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html data-theme="dark" data-view="transitions">
+<head>
+<meta charset="utf-8">
+<title>KUI — Multi Window Animation</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 三个窗口、同一张页面：宿主在每个窗口里各载入一份，给根元素设 data-view（transitions / keyframes / composited），只显示对应的那一节。
+   三个窗口由同一个 Platform::run() 事件循环驱动，各自的动画互不影响；关掉任何一个窗口，另外两个一起关。 */
+body.kx-page { padding: var(--kx-space-4); }
+.kx-header { margin-bottom: var(--kx-space-3); align-items: center; }
+.kx-title { font-size: var(--kx-text-xl); }
+.view, .sub { display: none; }
+:root[data-view="transitions"] .view[data-for="transitions"],
+:root[data-view="keyframes"] .view[data-for="keyframes"],
+:root[data-view="composited"] .view[data-for="composited"] { display: block; }
+:root[data-view="transitions"] .sub[data-for="transitions"],
+:root[data-view="keyframes"] .sub[data-for="keyframes"],
+:root[data-view="composited"] .sub[data-for="composited"] { display: inline; }
+.kx-card { padding: var(--kx-space-3) var(--kx-space-4); margin-bottom: var(--kx-space-3); }
+.kx-card-title { margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); }
+.winbar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.facts { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.btns { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.hint { flex: 1 1 0; min-width: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.toolbar { margin-top: var(--kx-space-2); }
+.btns .kx-btn, #themeBtn { white-space: nowrap; }
+
+/* ---- 窗口 1：过渡（transition）---- */
+.tcard { padding: var(--kx-space-2) var(--kx-space-3); margin-bottom: var(--kx-space-2); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius);
+         transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.2s ease; }
+.tcard:hover, .tcard.selected { background: var(--kx-accent-soft); border-color: var(--kx-accent); transform: translateX(8px); }
+.tcard-title { font-size: var(--kx-text-sm); font-weight: 600; }
+.tcard-desc { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.progress { height: 8px; margin: var(--kx-space-3) 0 var(--kx-space-1) 0; overflow: hidden; background: var(--kx-inset); border-radius: 4px; }
+#progressFill { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #818cf8); border-radius: 4px; transition: width 2s ease-in-out; }
+#progressFill.full { width: 100%; }
+
+/* ---- 窗口 2：关键帧（@keyframes）---- */
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.7; } }
+@keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes colorShift { 0% { background-color: #ef4444; } 33% { background-color: #22c55e; } 66% { background-color: #3b82f6; } 100% { background-color: #ef4444; } }
+@keyframes slideIn { from { transform: translateX(-24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes fadeInOut { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kx-space-2); }
+.cell { display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-1); }
+.stage { width: 100%; height: 64px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.cell-label { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.shape { width: 28px; height: 28px; }
+#spinBox { background: #38bdf8; border-radius: 5px; animation: spin 2s linear infinite; }
+#pulseDot { background: #a78bfa; border-radius: 50%; animation: pulse 1.5s ease-in-out infinite; }
+#bounceBox { background: #34d399; border-radius: 6px; animation: bounce 1s ease-in-out infinite; }
+#colorBox { border-radius: 5px; animation: colorShift 3s linear infinite; }
+#slideBox { background: #fb923c; border-radius: 5px; animation: slideIn 1.5s ease-out infinite; }
+#fadeDot { background: #f472b6; border-radius: 50%; animation: fadeInOut 2s ease-in-out infinite; }
+#kfStage.paused .shape { animation-play-state: paused; }
+
+/* ---- 窗口 3：组合（多重 transform、box-shadow、宽度、颜色）---- */
+@keyframes orbit { from { transform: rotate(0deg) translateX(48px) rotate(0deg); } to { transform: rotate(360deg) translateX(48px) rotate(-360deg); } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 6px #38bdf8; } 50% { box-shadow: 0 0 20px #38bdf8; } }
+@keyframes expandWidth { 0% { width: 12%; } 50% { width: 100%; } 100% { width: 12%; } }
+@keyframes hueRotate { 0% { background-color: #ef4444; } 25% { background-color: #eab308; } 50% { background-color: #22c55e; } 75% { background-color: #3b82f6; } 100% { background-color: #ef4444; } }
+.orbit-wrap { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-4); }
+.orbit { position: relative; flex: none; width: 128px; height: 128px; }
+#orbitCenter { position: absolute; left: 48px; top: 48px; width: 32px; height: 32px; box-sizing: border-box; background: var(--kx-raised); border: 2px solid #38bdf8; border-radius: 50%; animation: glow 2s ease-in-out infinite; }
+#planet1 { position: absolute; left: 54px; top: 54px; width: 20px; height: 20px; background: #f472b6; border-radius: 50%; animation: orbit 4s linear infinite; }
+#planet2 { position: absolute; left: 57px; top: 57px; width: 14px; height: 14px; background: #34d399; border-radius: 50%; animation: orbit 2.5s linear infinite reverse; }
+.bars { flex: 1 1 0; min-width: 0; }
+.bar-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.bar-label { width: 56px; flex: none; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.bar-track { flex: 1 1 0; height: 14px; }
+.bar { height: 14px; border-radius: 3px; animation: expandWidth 3s ease-in-out infinite; }
+#bar1 { background: #ef4444; }
+#bar2 { background: #f59e0b; animation-delay: 0.4s; }
+#bar3 { background: #22c55e; animation-delay: 0.8s; }
+#bar4 { background: #3b82f6; animation-delay: 1.2s; }
+#strip { height: 8px; margin-top: var(--kx-space-2); border-radius: 4px; animation: hueRotate 4s linear infinite; }
+.paused #orbitCenter, .paused #planet1, .paused #planet2, .paused .bar, .paused #strip { animation-play-state: paused; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Multi Window Animation</h1>
+    <p class="kx-subtitle">
+      <span class="sub" data-for="transitions">Window 1 of 3: CSS transitions.</span>
+      <span class="sub" data-for="keyframes">Window 2 of 3: @keyframes animations.</span>
+      <span class="sub" data-for="composited">Window 3 of 3: composited animations.</span>
+    </p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+</header>
+
+<section class="kx-card">
+  <div id="facts" class="facts">–</div>
+  <div class="winbar toolbar">
+    <span id="hint" class="hint"></span>
+    <div class="btns">
+      <button id="focusNext" class="kx-btn kx-btn-sm" type="button">Focus next</button>
+      <button id="closeAll" class="kx-btn kx-btn-sm kx-btn-danger" type="button">Close all</button>
+    </div>
+  </div>
+</section>
+
+<section class="view kx-card" data-for="transitions">
+  <h2 class="kx-card-title">Transitions</h2>
+  <div class="tcard" id="card1"><div class="tcard-title">Background and border</div><div class="tcard-desc">background-color + border-color, 0.3 s ease</div></div>
+  <div class="tcard" id="card2"><div class="tcard-title">Slide</div><div class="tcard-desc">transform: translateX(8px), 0.2 s ease</div></div>
+  <div class="tcard" id="card3"><div class="tcard-title">All at once</div><div class="tcard-desc">each property with its own timing</div></div>
+  <div class="progress"><div id="progressFill"></div></div>
+  <div class="winbar">
+    <span id="transitionState" class="facts">Card 1 · progress 0%</span>
+    <div class="btns">
+      <button id="nextCard" class="kx-btn kx-btn-sm" type="button">Next card</button>
+      <button id="progressBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Fill</button>
+    </div>
+  </div>
+</section>
+
+<section class="view kx-card" data-for="keyframes">
+  <h2 class="kx-card-title">Keyframes</h2>
+  <div id="kfStage">
+  <div class="grid">
+    <div class="cell"><div class="stage"><div id="spinBox" class="shape"></div></div><span class="cell-label">spin 2s linear</span></div>
+    <div class="cell"><div class="stage"><div id="pulseDot" class="shape"></div></div><span class="cell-label">pulse 1.5s</span></div>
+    <div class="cell"><div class="stage"><div id="bounceBox" class="shape"></div></div><span class="cell-label">bounce 1s</span></div>
+    <div class="cell"><div class="stage"><div id="colorBox" class="shape"></div></div><span class="cell-label">colorShift 3s</span></div>
+    <div class="cell"><div class="stage"><div id="slideBox" class="shape"></div></div><span class="cell-label">slideIn 1.5s</span></div>
+    <div class="cell"><div class="stage"><div id="fadeDot" class="shape"></div></div><span class="cell-label">fadeInOut 2s</span></div>
+  </div>
+  </div>
+  <div class="winbar" style="margin-top: var(--kx-space-3)">
+    <span id="keyframeState" class="facts">6 running</span>
+    <div class="btns"><button id="kfPause" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button></div>
+  </div>
+</section>
+
+<section class="view kx-card" data-for="composited">
+  <h2 class="kx-card-title">Composited</h2>
+  <div id="compStage">
+    <div class="orbit-wrap">
+      <div class="orbit"><div id="orbitCenter"></div><div id="planet1"></div><div id="planet2"></div></div>
+      <div class="bars">
+        <div class="bar-row"><span class="bar-label">CPU</span><div class="bar-track"><div id="bar1" class="bar"></div></div></div>
+        <div class="bar-row"><span class="bar-label">Memory</span><div class="bar-track"><div id="bar2" class="bar"></div></div></div>
+        <div class="bar-row"><span class="bar-label">Network</span><div class="bar-track"><div id="bar3" class="bar"></div></div></div>
+        <div class="bar-row"><span class="bar-label">Disk I/O</span><div class="bar-track"><div id="bar4" class="bar"></div></div></div>
+      </div>
+    </div>
+    <div id="strip"></div>
+  </div>
+  <div class="winbar" style="margin-top: var(--kx-space-3)">
+    <span id="compositeState" class="facts">8 running</span>
+    <div class="btns"><button id="compPause" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button></div>
+  </div>
+</section>
+</body>
+</html>

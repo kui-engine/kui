@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Font Stacks</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：font-family 字体栈——按顺序找第一个装得上的字体，前面的字体缺了就落到后面的，最后用通用族（serif / sans-serif / monospace）兜底。
+   #fs 是样例文字，它的 font-family 由下拉写成内联样式；#ref1 ～ #ref6 是同一句话、同样的字号字重、各自只写一个固定字体的参照（看不见，只用来量宽度，量出来的宽度列在下面六格里）。
+   引擎量出样例的宽度，再和六个参照的宽度比：宽度相同的参照就是样例实际用到的字体。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 10px; height: 150px; padding: 0 var(--kx-space-4); overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.fs { display: inline-block; align-self: flex-start; white-space: nowrap; font-size: 20px; line-height: 28px; color: var(--kx-text); font-family: "Segoe UI", sans-serif; }
+.stack { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); white-space: nowrap; overflow: hidden; }
+.refs { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: flex-start; visibility: hidden; pointer-events: none; }
+.ref { display: inline-block; white-space: nowrap; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 130px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.refgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.refcell { padding: 6px 8px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.refcell b { display: block; color: var(--kx-text); font-size: var(--kx-text-xs); font-weight: 600; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Font Stacks</h1>
+    <p class="kx-subtitle">The first installed font in the list wins; the rest are fallbacks.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Which font did the stack pick?</h2>
+    <div id="stage" class="stage">
+      <span id="fs" class="fs">The quick brown fox 0123456789</span>
+      <span id="stackText" class="stack">-</span>
+      <div class="refs">
+        <span id="ref1" class="ref" style="font-family: 'Segoe UI'">The quick brown fox 0123456789</span>
+        <span id="ref2" class="ref" style="font-family: 'Times New Roman'">The quick brown fox 0123456789</span>
+        <span id="ref3" class="ref" style="font-family: Consolas">The quick brown fox 0123456789</span>
+        <span id="ref4" class="ref" style="font-family: serif">The quick brown fox 0123456789</span>
+        <span id="ref5" class="ref" style="font-family: sans-serif">The quick brown fox 0123456789</span>
+        <span id="ref6" class="ref" style="font-family: monospace">The quick brown fox 0123456789</span>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">sample width</span><span id="rWidth" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">same width as</span><span id="rLike" class="c-val kx-mono">-</span></div>
+    </div>
+    <div class="refgrid">
+      <div class="refcell"><b>Segoe UI</b><span id="w1" class="kx-mono">-</span></div>
+      <div class="refcell"><b>Times New Roman</b><span id="w2" class="kx-mono">-</span></div>
+      <div class="refcell"><b>Consolas</b><span id="w3" class="kx-mono">-</span></div>
+      <div class="refcell"><b>serif</b><span id="w4" class="kx-mono">-</span></div>
+      <div class="refcell"><b>sans-serif</b><span id="w5" class="kx-mono">-</span></div>
+      <div class="refcell"><b>monospace</b><span id="w6" class="kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Stack</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="stack">font-family</label>
+          <select id="stack" class="kx-select sm">
+            <option value="'Segoe UI', sans-serif" selected>Segoe UI, sans-serif</option>
+            <option value="'No Such Font', 'Segoe UI', sans-serif">Missing first, then Segoe UI</option>
+            <option value="'No Such Font', serif">Missing first, then serif</option>
+            <option value="'No Such Font', 'No Such Font 2', sans-serif">Two missing, then sans-serif</option>
+            <option value="Consolas, monospace">Consolas, monospace</option>
+            <option value="'Times New Roman', Georgia, serif">Times New Roman, Georgia, serif</option>
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Text</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="size">font-size: <span id="sizeValue" class="kx-mono">20px</span></label>
+          <input id="size" class="kx-range" type="range" min="12" max="24" step="4" value="20">
+        </div>
+        <label class="kx-check"><input id="bold" type="checkbox"> Bold</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

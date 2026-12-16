@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — z-index</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：z-index 与层叠上下文——三个定位的方块 A、B、C 互相压着，谁在上面由各自的 z-index 决定（auto 按文档顺序，后面的压前面的）。
+   A、B 放在外层 #wrap 里，C 在 #wrap 外面、文档顺序在后。#wrap 默认不形成层叠上下文，三个方块在同一层比 z-index；
+   把 #wrap 设成 z-index: 0 或 opacity: .99 之后，它自己成了一个层叠上下文，A、B 的 z-index 只在里面比，作为整体和 C 比——里面的 z-index 再大也越不过 C。
+   负的 z-index 会掉到层叠上下文自己的背景后面（根层叠上下文里就是舞台背景后面），看不见了。
+   宿主读引擎里的命中测试：A 与 B 重叠处、B 与 C 重叠处、三者重叠处，最上面的是哪一个。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.arena { position: relative; height: 200px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.wrap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.sq { position: absolute; width: 150px; height: 100px; box-sizing: border-box; border-radius: 8px; display: flex; align-items: flex-start; justify-content: flex-start; padding: 6px 8px; color: #ffffff; font-size: var(--kx-text-sm); font-weight: 700; }
+.sa { left: 20px; top: 16px; background: var(--kx-demo-1); }
+.sb { left: 80px; top: 52px; background: var(--kx-demo-2); }
+.sc { left: 140px; top: 88px; background: var(--kx-demo-4); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">z-index</h1>
+    <p class="kx-subtitle">Who paints on top: z-index values and stacking contexts.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Three overlapping boxes</h2>
+    <div id="arena" class="arena">
+      <div id="wrap" class="wrap">
+        <div id="sA" class="sq sa">A</div>
+        <div id="sB" class="sq sb">B</div>
+      </div>
+      <div id="sC" class="sq sc">C</div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">on top where A and B overlap</span><span id="rAB" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">on top where B and C overlap</span><span id="rBC" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">on top where all three overlap</span><span id="rABC" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">z-index</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="za">Box A</label>
+          <select id="za" class="kx-select sm">
+            <option value="auto" selected>auto</option>
+            <option value="-1">-1</option>
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="zb">Box B</label>
+          <select id="zb" class="kx-select sm">
+            <option value="auto" selected>auto</option>
+            <option value="-1">-1</option>
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="zc">Box C</label>
+          <select id="zc" class="kx-select sm">
+            <option value="auto" selected>auto</option>
+            <option value="-1">-1</option>
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Group of A and B</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="ctx">Wrapper makes</label>
+        <select id="ctx" class="kx-select sm">
+          <option value="none" selected>no stacking context</option>
+          <option value="z0">z-index: 0</option>
+          <option value="op">opacity: 0.99</option>
+        </select>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

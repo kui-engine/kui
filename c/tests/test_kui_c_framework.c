@@ -3,6 +3,7 @@
  * (the router view and the resize / intersection checks need rendered frames). */
 #include <kui_c.h>
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -426,6 +427,171 @@ static void test_observers(KuiDocument* doc) {
     kui_element_release(body);
 }
 
+/* -- Observer geometry (T-BUG-OBSERVER-SPEC-DEVIATIONS) -------------------- */
+static int geometry_resize_calls = 0;
+static KuiCResizeEntry geometry_resize;
+static void on_geometry_resize(const KuiCResizeEntry* entries, size_t count, void* user_data) {
+    (void)user_data;
+    ++geometry_resize_calls;
+    if (count) geometry_resize = entries[count - 1];
+}
+
+static int geometry_intersection_calls = 0;
+static KuiCIntersectionEntry geometry_intersection;
+static void on_geometry_intersection(const KuiCIntersectionEntry* entries, size_t count, void* user_data) {
+    (void)user_data;
+    ++geometry_intersection_calls;
+    if (count) geometry_intersection = entries[count - 1];
+}
+
+static int near_f(float a, float b) { return fabsf(a - b) < 0.01f; }
+
+static void test_observer_geometry(KuiDocument* doc) {
+    /* #boxed: content 160x40, padding 8/6/4/10 (top/right/bottom/left), border 2/3/5/4 -> the content box
+     * sits at (border-left + padding-left, border-top + padding-top) = (14, 10) inside the border box.
+     * #root clips (overflow:hidden): padding 6, border 3 -> border box 218x118, padding area 212x112. */
+    kui_document_load_html(doc,
+        "<html><body style='margin:0'>"
+        "<div id='boxed' style='width:160px;height:40px;padding:8px 6px 4px 10px;"
+        "border-style:solid;border-width:2px 3px 5px 4px;box-sizing:content-box'></div>"
+        "<div id='root' style='position:relative;width:200px;height:100px;padding:6px;border:3px solid #000;"
+        "overflow:hidden;box-sizing:content-box'>"
+        "<div id='inner' style='height:50px'></div></div>"
+        "<div id='scroller' style='position:relative;width:200px;height:100px;padding:6px;border:3px solid #000;"
+        "overflow:auto;box-sizing:content-box'>"
+        "<div id='tall' style='height:400px'></div></div>"
+        "</body></html>", 0);
+    pump(5);
+    KuiElement* boxed = NULL;
+    KuiElement* root = NULL;
+    KuiElement* inner = NULL;
+    KuiElement* scroller = NULL;
+    KuiElement* tall = NULL;
+    kui_document_get_element_by_id(doc, "boxed", 0, &boxed);
+    kui_document_get_element_by_id(doc, "root", 0, &root);
+    kui_document_get_element_by_id(doc, "inner", 0, &inner);
+    kui_document_get_element_by_id(doc, "scroller", 0, &scroller);
+    kui_document_get_element_by_id(doc, "tall", 0, &tall);
+    CHECK(boxed && root && inner && scroller && tall, "geometry fixtures found");
+    if (!(boxed && root && inner && scroller && tall)) return;
+
+    KuiObserver* resize = NULL;
+    CHECK_OK(kui_resize_observer_create(on_geometry_resize, NULL, NULL, &resize), "geometry resize create");
+    CHECK_OK(kui_observer_observe(resize, boxed), "geometry resize observe");
+    for (int i = 0; i < 100 && geometry_resize_calls == 0; ++i) kui_platform_wait_events(0.01);
+    CHECK(geometry_resize_calls >= 1, "resize entry delivered");
+    CHECK(near_f(geometry_resize.content_width, 160.0f) && near_f(geometry_resize.content_height, 40.0f),
+          "content size");
+    CHECK(near_f(geometry_resize.border_width, 183.0f) && near_f(geometry_resize.border_height, 59.0f),
+          "border box size");
+    /* kui_c.h: the content box offset inside the border box = border + padding. */
+    CHECK(near_f(geometry_resize.content_x, 14.0f), "content_x is border-left + padding-left");
+    CHECK(near_f(geometry_resize.content_y, 10.0f), "content_y is border-top + padding-top");
+    CHECK_OK(kui_observer_release(resize), "geometry resize release");
+
+    KuiRect root_border = {0};
+    KuiRect scroller_border = {0};
+    CHECK_OK(kui_element_get_bounding_rect(root, &root_border), "root bounding rect");
+    CHECK_OK(kui_element_get_bounding_rect(scroller, &scroller_border), "scroller bounding rect");
+
+    /* A clipping element root intersects through its padding area (the client rect). */
+    KuiCIntersectionOptions io;
+    memset(&io, 0, sizeof io);
+    io.root = root;
+    KuiObserver* intersection = NULL;
+    CHECK_OK(kui_intersection_observer_create(&io, on_geometry_intersection, NULL, NULL, &intersection),
+             "geometry intersection create");
+    CHECK_OK(kui_observer_observe(intersection, inner), "geometry intersection observe");
+    for (int i = 0; i < 100 && geometry_intersection_calls == 0; ++i) kui_platform_wait_events(0.01);
+    CHECK(geometry_intersection_calls >= 1 && geometry_intersection.is_intersecting, "inner intersects root");
+    CHECK(near_f(geometry_intersection.root_bounds.x, root_border.x + 3.0f) &&
+              near_f(geometry_intersection.root_bounds.y, root_border.y + 3.0f),
+          "root_bounds starts inside the border");
+    CHECK(near_f(geometry_intersection.root_bounds.width, 212.0f) &&
+              near_f(geometry_intersection.root_bounds.height, 112.0f),
+          "root_bounds is the padding area, not the border box");
+    CHECK_OK(kui_observer_release(intersection), "geometry intersection release");
+
+    /* ...and a rendered classic scrollbar is not part of it. */
+    geometry_intersection_calls = 0;
+    memset(&geometry_intersection, 0, sizeof geometry_intersection);
+    io.root = scroller;
+    CHECK_OK(kui_intersection_observer_create(&io, on_geometry_intersection, NULL, NULL, &intersection),
+             "scroller intersection create");
+    CHECK_OK(kui_observer_observe(intersection, tall), "scroller intersection observe");
+    for (int i = 0; i < 100 && geometry_intersection_calls == 0; ++i) kui_platform_wait_events(0.01);
+    CHECK(geometry_intersection_calls >= 1 && geometry_intersection.is_intersecting, "tall intersects scroller");
+    CHECK(near_f(geometry_intersection.root_bounds.x, scroller_border.x + 3.0f) &&
+              near_f(geometry_intersection.root_bounds.y, scroller_border.y + 3.0f),
+          "scroller root_bounds starts inside the border");
+    CHECK(near_f(geometry_intersection.root_bounds.width, 204.0f) &&
+              near_f(geometry_intersection.root_bounds.height, 112.0f),
+          "scroller root_bounds excludes the scrollbar");
+    CHECK_OK(kui_observer_release(intersection), "scroller intersection release");
+
+    kui_element_release(tall);
+    kui_element_release(scroller);
+    kui_element_release(inner);
+    kui_element_release(root);
+    kui_element_release(boxed);
+}
+
+/* -- Extension perf stats (T-BUG-EXTENSION-PERF-STATS-NEVER-RECORDED) ------- */
+#if defined(_WIN32)
+#define HELLO_EXTENSION "./kui_ext_hello.dll"
+#elif defined(__APPLE__)
+#define HELLO_EXTENSION "./libkui_ext_hello.dylib"
+#else
+#define HELLO_EXTENSION "./libkui_ext_hello.so"
+#endif
+
+/* The hello extension (tag "kui-hello") has onTick and onPaint; sits next to the test in the SDK build. */
+static void test_extension_perf_stats(KuiDocument* doc) {
+    size_t count = 0;
+    int loaded = -1;
+    int value = -1;
+    CHECK_OK(kui_document_init_extensions(doc, "./no-such-extension-dir", 0, &count), "extension manager");
+    CHECK_OK(kui_document_load_extension(doc, HELLO_EXTENSION, 0, &value), "load hello");
+    kui_document_extension_is_loaded(doc, "kui-hello", 0, &loaded);
+    if (!loaded) {
+        printf("note: " HELLO_EXTENSION " is not next to the test; perf stats checks skipped\n");
+        return;
+    }
+
+    KuiCExtensionPerfStats stats;
+    memset(&stats, 0xff, sizeof stats);
+    CHECK_OK(kui_document_extension_get_perf_stats(doc, "kui-hello", 0, &stats), "perf stats before any frame");
+    CHECK(stats.tick_count == 0 && stats.paint_count == 0 && stats.total_tick_ms == 0.0 &&
+              stats.total_paint_ms == 0.0,
+          "nothing recorded before the extension element ticks or paints");
+
+    kui_document_load_html(doc,
+        "<html><body style='margin:0'>"
+        "<kui-hello id='hello' style='display:block;width:200px;height:60px'></kui-hello>"
+        "</body></html>", 0);
+    for (int i = 0; i < 100 && (stats.tick_count == 0 || stats.paint_count == 0); ++i) {
+        kui_platform_wait_events(0.01);
+        kui_document_extension_get_perf_stats(doc, "kui-hello", 0, &stats);
+    }
+    CHECK_OK(kui_document_extension_get_perf_stats(doc, "kui-hello", 0, &stats), "perf stats after rendering");
+    CHECK(stats.tick_count > 0, "ticks are recorded");
+    CHECK(stats.paint_count > 0, "paints are recorded");
+    CHECK(stats.last_tick_ms >= 0.0 && stats.max_tick_ms >= stats.last_tick_ms &&
+              stats.total_tick_ms >= stats.max_tick_ms,
+          "tick timings are consistent (last <= max <= total)");
+    CHECK(stats.last_paint_ms >= 0.0 && stats.max_paint_ms >= stats.last_paint_ms &&
+              stats.total_paint_ms >= stats.max_paint_ms,
+          "paint timings are consistent (last <= max <= total)");
+
+    CHECK_OK(kui_document_extension_reset_perf_stats(doc), "reset perf stats");
+    memset(&stats, 0xff, sizeof stats);
+    CHECK_OK(kui_document_extension_get_perf_stats(doc, "kui-hello", 0, &stats), "perf stats after reset");
+    CHECK(stats.tick_count == 0 && stats.paint_count == 0 && stats.total_tick_ms == 0.0 &&
+              stats.total_paint_ms == 0.0 && stats.max_tick_ms == 0.0 && stats.max_paint_ms == 0.0,
+          "reset clears the counters");
+    CHECK_OK(kui_document_unload_all_extensions(doc), "unload all");
+}
+
 int main(void) {
     CHECK_OK(kui_platform_init(), "platform init");
     KuiWindowProps props;
@@ -442,6 +608,8 @@ int main(void) {
         test_binding(doc);
         test_animation(doc);
         test_observers(doc);
+        test_observer_geometry(doc);
+        test_extension_perf_stats(doc);
         releases = 0;
         kui_document_release(doc);
         CHECK_OK(kui_window_release(window), "release window");

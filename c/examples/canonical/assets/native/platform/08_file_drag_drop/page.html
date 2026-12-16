@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — External File Drag &amp; Drop</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示从操作系统（资源管理器 / Finder / 文件管理器）把文件或文件夹拖进窗口：整个窗口是投放目标，拖进来时投放区高亮，松手后收到 UTF-8 路径列表，
+   页面按路径拆出名字、类型（按扩展名分类）与所在文件夹。DOM 事件和标准 HTML 拖放一致：dragover 里 preventDefault 才允许投放，松手后不再有 dragleave。
+   路径一律当文本写进页面（逐元素创建行）。没有文件管理器在手（远程桌面、无界面环境）时，可以在输入框里键入路径再按 Add——走同一个加入函数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.left { width: 300px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.right { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.zone { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kx-space-2); padding: var(--kx-space-4); text-align: center; background: var(--kx-surface); border: 2px dashed var(--kx-border-strong); border-radius: var(--kx-radius-lg); color: var(--kx-muted); transition: background 0.15s ease, border-color 0.15s ease; }
+.zone.over { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.zone-title { font-size: var(--kx-text-lg); font-weight: 600; }
+.zone-hint { font-size: var(--kx-text-sm); }
+.chip { align-self: flex-start; padding: var(--kx-space-1) var(--kx-space-3); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); color: var(--kx-muted); cursor: grab; }
+.counters { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--kx-space-2); }
+.counters .kx-stat-value { font-size: var(--kx-text-lg); }
+.add-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.add-row .kx-input { flex: 1 1 0; min-width: 0; }
+.status { font-size: var(--kx-text-sm); color: var(--kx-muted); min-height: 20px; }
+.list-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.list-head .kx-card-title { margin: 0; }
+.items { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.empty { padding: var(--kx-space-4); text-align: center; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--kx-text-sm); }
+.tbl th { padding: 5px var(--kx-space-3); text-align: left; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); border-bottom: 1px solid var(--kx-border-strong); }
+.tbl td { padding: 5px var(--kx-space-3); color: var(--kx-text); border-bottom: 1px solid var(--kx-border); word-break: break-all; }
+.tbl td.dir { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.right.kx-card { padding-bottom: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">External File Drag &amp; Drop</h1>
+    <p class="kx-subtitle">Drag files or folders from your file manager onto the window.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="left">
+    <div id="zone" class="zone">
+      <div class="zone-title">Drop files here</div>
+      <div class="zone-hint">The whole window accepts the drop</div>
+    </div>
+    <div id="textChip" class="chip" draggable="true">Drag me: a text snippet, not a file</div>
+    <div class="counters">
+      <div class="kx-stat"><span id="evEnter" class="kx-stat-value">0</span><span class="kx-stat-label">dragenter</span></div>
+      <div class="kx-stat"><span id="evOver" class="kx-stat-value">0</span><span class="kx-stat-label">dragover</span></div>
+      <div class="kx-stat"><span id="evLeave" class="kx-stat-value">0</span><span class="kx-stat-label">dragleave</span></div>
+      <div class="kx-stat"><span id="evDrop" class="kx-stat-value">0</span><span class="kx-stat-label">drop</span></div>
+    </div>
+    <div class="add-row">
+      <input id="pathInput" class="kx-input" type="text" placeholder="or type a path and press Add" aria-label="Path to add">
+      <button id="addBtn" class="kx-btn kx-btn-sm" type="button">Add</button>
+    </div>
+    <div id="status" class="status">Nothing dropped yet.</div>
+  </div>
+  <section class="right kx-card" aria-label="Dropped items">
+    <div class="list-head">
+      <h2 class="kx-card-title">Dropped items <span id="summary" class="kx-muted"></span></h2>
+      <button id="clearBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Clear</button>
+    </div>
+    <div id="items" class="items"></div>
+  </section>
+</div>
+</body>
+</html>

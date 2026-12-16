@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Kanban Board</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一块能用的看板：宿主持有全部卡片（标题、说明、标签、优先级、所在列），四列与每张卡片都由这份数据现算——
+   卡片是 draggable="true" 的 HTML 拖放（dragstart 在 DataTransfer 里放卡片编号，列接受 drop，落在某张卡片上就插到它前面、落在列标题 / 空白处就排到列尾），
+   也可以用键盘：聚焦一张卡片，← / → 换列、↑ / ↓ 在列内换位。「In Progress」最多 3 张（WIP 限制），满了再放进去会被拒绝并在状态行说明。
+   「In Progress」的计数写成 n/3；顶部可以新增卡片（进 Todo）、卡片右上角的 × 删除；每列的计数、总数与完成百分比、进度条随之更新。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.top { display: flex; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: var(--kx-space-4); margin-bottom: var(--kx-space-3); }
+.top .kx-header { margin-bottom: 0; }
+.stats { display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-1); min-width: 200px; }
+.summary { font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.bar { width: 200px; height: 6px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; width: 0; background: var(--kx-success); border-radius: 3px; }
+.tools { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.tools .kx-input { flex: 1 1 0; min-width: 0; width: auto; }
+.tools .kx-select { width: 120px; flex: none; }
+.status { margin-bottom: var(--kx-space-2); min-height: 20px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.board { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.column { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.column.over { border-color: var(--kx-accent); background: var(--kx-accent-soft); }
+.column.over.full { border-color: var(--kx-danger); background: var(--kx-danger-soft); }
+.col-head { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); padding: 0 var(--kx-space-1); }
+.col-head h3 { margin: 0; white-space: nowrap; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-text); }
+.dot { width: 8px; height: 8px; border-radius: 4px; flex: none; }
+.dot-todo { background: var(--kx-faint); }
+.dot-doing { background: var(--kx-demo-1); }
+.dot-review { background: var(--kx-demo-3); }
+.dot-done { background: var(--kx-demo-2); }
+.cnt { padding: 0 var(--kx-space-2); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: 10px; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.column.at-limit .cnt { background: var(--kx-warning-soft); border-color: var(--kx-warning); color: var(--kx-warning); }
+.cards { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); overflow-y: auto; }
+.task { padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); cursor: grab; }
+.task:hover { border-color: var(--kx-border-strong); }
+.task:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.task.dragging { opacity: 0.4; }
+.task-top { display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-2); }
+.task h4 { margin: 0; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.task p { margin: 2px 0 var(--kx-space-2) 0; font-size: var(--kx-text-xs); line-height: 1.4; color: var(--kx-muted); }
+.task-del { flex: none; width: 20px; height: 20px; padding: 0; background: transparent; border: none; border-radius: 4px; font-size: var(--kx-text-md); line-height: 20px; color: var(--kx-faint); cursor: pointer; }
+.task-del:hover { background: var(--kx-danger-soft); color: var(--kx-danger); }
+.task-meta { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.t-feat { background: var(--kx-accent-soft); color: var(--kx-accent); border-color: transparent; }
+.t-bug { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.t-docs { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+.priority { margin-left: auto; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.empty { padding: var(--kx-space-4) var(--kx-space-2); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); text-align: center; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<div class="top">
+  <header class="kx-header">
+    <div>
+      <h1 class="kx-title">Kanban Board</h1>
+      <p class="kx-subtitle">Drag cards between columns, or focus one and use the arrow keys.</p>
+    </div>
+  </header>
+  <div class="stats">
+    <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+    <div id="summary" class="summary"></div>
+    <div class="bar" role="progressbar" aria-label="Done"><div id="barFill" class="bar-fill"></div></div>
+  </div>
+</div>
+<div class="tools">
+  <input id="newTitle" class="kx-input" type="text" placeholder="New card title" aria-label="New card title">
+  <select id="newTag" class="kx-select" aria-label="Tag"><option value="feature" selected>Feature</option><option value="bug">Bug</option><option value="docs">Docs</option></select>
+  <button id="addBtn" class="kx-btn kx-btn-primary" type="button">Add card</button>
+</div>
+<div id="status" class="status" role="status"></div>
+<div id="board" class="board">
+  <section id="col-todo" class="column" data-col="todo" aria-label="Todo">
+    <div id="head-todo" class="col-head"><span class="dot dot-todo"></span><h3>Todo</h3><span id="count-todo" class="cnt">0</span></div>
+    <div id="cards-todo" class="cards" role="list"></div>
+  </section>
+  <section id="col-doing" class="column" data-col="doing" aria-label="In Progress">
+    <div id="head-doing" class="col-head"><span class="dot dot-doing"></span><h3>In Progress</h3><span id="count-doing" class="cnt" title="In Progress holds at most 3 cards">0/3</span></div>
+    <div id="cards-doing" class="cards" role="list"></div>
+  </section>
+  <section id="col-review" class="column" data-col="review" aria-label="Review">
+    <div id="head-review" class="col-head"><span class="dot dot-review"></span><h3>Review</h3><span id="count-review" class="cnt">0</span></div>
+    <div id="cards-review" class="cards" role="list"></div>
+  </section>
+  <section id="col-done" class="column" data-col="done" aria-label="Done">
+    <div id="head-done" class="col-head"><span class="dot dot-done"></span><h3>Done</h3><span id="count-done" class="cnt">0</span></div>
+    <div id="cards-done" class="cards" role="list"></div>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Keyboard Navigation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示键盘导航：role=menu 的菜单用 roving tabindex（整组只有一个 Tab 停靠点，方向键 / Home / End 在项之间移动，字母键跳到下一个以它开头的项，
+   Enter / 空格打开当前项并给它 aria-current，Esc 关闭）；任何地方按 / 或 Ctrl+K 聚焦过滤框，过滤框里 Esc 回到菜单。右边的 Key monitor 用挂在根元素上的
+   keydown 监听显示最近一次按键（key / code / 修饰键），快捷键表里对应的一行跟着亮。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.menu { list-style: none; margin: var(--kx-space-2) 0 0 0; padding: 4px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.mi { padding: 5px 14px; border-left: 3px solid transparent; border-radius: 6px; font-size: var(--kx-text-md); color: var(--kx-text); cursor: pointer; }
+.mi:hover { background: var(--kx-raised); }
+.mi:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: -2px; background: var(--kx-accent-soft); }
+.mi[aria-current="true"] { border-left-color: var(--kx-success); font-weight: 700; }
+.status { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); margin-top: var(--kx-space-2); }
+.line { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.mods { display: flex; flex-direction: row; gap: 6px; margin-top: var(--kx-space-2); }
+.mod { padding: 1px 8px; border: 1px solid var(--kx-border); border-radius: 10px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.mod.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); font-weight: 700; }
+.srow { display: flex; flex-direction: row; gap: var(--kx-space-3); align-items: baseline; padding: 4px 6px; border-radius: 6px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.srow.hit { background: var(--kx-accent-soft); color: var(--kx-text); }
+.key { min-width: 86px; padding: 1px 6px; background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: 4px; font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-text); }
+#log { height: 74px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Keyboard Navigation</h1>
+    <p class="kx-subtitle">A roving-tabindex menu, type-ahead, global shortcuts and a live key monitor.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Project menu</h2>
+      <input id="filter" class="kx-input" type="text" placeholder="Press / or Ctrl+K to focus here" aria-label="Filter">
+      <ul id="menu" class="menu" role="menu" aria-label="Project menu">
+        <li class="mi" role="menuitem" tabindex="0" data-key="dashboard">Dashboard</li>
+        <li class="mi" role="menuitem" tabindex="-1" data-key="projects">Projects</li>
+        <li class="mi" role="menuitem" tabindex="-1" data-key="team">Team Members</li>
+        <li class="mi" role="menuitem" tabindex="-1" data-key="settings">Settings</li>
+        <li class="mi" role="menuitem" tabindex="-1" data-key="help">Help</li>
+      </ul>
+      <div class="status"><span id="tabstop" class="line">Tab stop: Dashboard</span><span id="opened" class="line">Opened: none</span></div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Key monitor</h2>
+      <p id="lastKey" class="line" style="margin-top: 0;">key: -</p>
+      <div class="mods">
+        <span id="modCtrl" class="mod">Ctrl</span><span id="modShift" class="mod">Shift</span><span id="modAlt" class="mod">Alt</span><span id="modMeta" class="mod">Meta</span>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Shortcuts</h2>
+      <div id="rowTab" class="srow"><span class="key">Tab</span><span>into / out of the menu</span></div>
+      <div id="rowArrows" class="srow"><span class="key">Up / Down</span><span>move, wrapping around</span></div>
+      <div id="rowHome" class="srow"><span class="key">Home / End</span><span>first / last item</span></div>
+      <div id="rowType" class="srow"><span class="key">A - Z</span><span>jump to the next match</span></div>
+      <div id="rowEnter" class="srow"><span class="key">Enter / Space</span><span>open the item</span></div>
+      <div id="rowEsc" class="srow"><span class="key">Esc</span><span>close, or back to menu</span></div>
+      <div id="rowSlash" class="srow"><span class="key">/ or Ctrl+K</span><span>focus the filter</span></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

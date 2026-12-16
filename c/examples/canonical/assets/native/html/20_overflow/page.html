@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Overflow</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：overflow（visible / hidden / scroll / auto / clip，横纵两个方向各自设）、overflow 加 border-radius 的圆角裁剪。
+   #oBox 是一个 200 × 120 的盒子，里面是一块可以调大小的网格内容 #oContent（右边的滑块改它的宽高，内容比盒子大才会溢出）；下拉把 overflow-x / overflow-y 写成 #oBox 的内联样式，
+   「Round clip」给它加 50% 的圆角（overflow 不是 visible 时内容被圆角裁掉）。
+   左下角的读数是引擎排好版之后的真实结果：有没有出滚动条、内容的滚动尺寸、滚到头了没有。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 184px; padding: 12px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.obox { width: 200px; height: 120px; box-shadow: 0 0 0 2px var(--kx-accent); background: var(--kx-surface); overflow-x: auto; overflow-y: auto; }
+.ocontent { width: 280px; height: 150px; background-color: var(--kx-demo-2); background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0, rgba(255, 255, 255, 0.35) 2px, transparent 2px), linear-gradient(0deg, rgba(255, 255, 255, 0.35) 0, rgba(255, 255, 255, 0.35) 2px, transparent 2px); background-size: 30px 30px; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Overflow</h1>
+    <p class="kx-subtitle">Visible, hidden, scroll, auto, clip and round clipping.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Overflowing content</h2>
+    <div id="stage" class="stage">
+      <div id="oBox" class="obox"><div id="oContent" class="ocontent"></div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">scrollbars (vertical · horizontal)</span><span id="rBars" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">scroll size (w × h)</span><span id="rScroll" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">scrolled to the end (x · y)</span><span id="rEnd" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Overflow</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="ox">overflow-x</label>
+          <select id="ox" class="kx-select sm">
+            <option value="visible">visible</option>
+            <option value="hidden">hidden</option>
+            <option value="scroll">scroll</option>
+            <option value="auto" selected>auto</option>
+            <option value="clip">clip</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="oy">overflow-y</label>
+          <select id="oy" class="kx-select sm">
+            <option value="visible">visible</option>
+            <option value="hidden">hidden</option>
+            <option value="scroll">scroll</option>
+            <option value="auto" selected>auto</option>
+            <option value="clip">clip</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="cw">content width: <span id="cwValue" class="kx-mono">280px</span></label>
+          <input id="cw" class="kx-range" type="range" min="120" max="320" step="40" value="280">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ch">content height: <span id="chValue" class="kx-mono">150px</span></label>
+          <input id="ch" class="kx-range" type="range" min="60" max="150" step="30" value="150">
+        </div>
+        <label class="kx-check"><input id="round" type="checkbox"> Round clip (50%)</label>
+        <div class="btns">
+          <button id="toEnd" class="kx-btn kx-btn-sm" type="button">To end</button>
+          <button id="toStart" class="kx-btn kx-btn-sm" type="button">To start</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

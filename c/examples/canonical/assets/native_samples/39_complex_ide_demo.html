@@ -1486,7 +1486,7 @@ openMenu = function(mid)
         end
     end
     local left = rect.left
-    local viewport = doc:documentElement().clientWidth or 1500
+    local viewport = doc.documentElement.clientWidth or 1500
     if left + 220 > viewport - 8 then left = viewport - 220 - 8 end
     dd:setAttribute("style", "left:" .. math.floor(left) .. "px;top:" .. math.floor(rect.bottom + 2) .. "px")
     dd:addClass("open")
@@ -1524,7 +1524,7 @@ end)
 doc:getElementById("theme-select"):addEventListener("change", function(e)
     local v = doc:getElementById("theme-select").value
     -- Toggle <html data-theme="..."> -> 4 CSS palette slices in :root.
-    doc:documentElement():setAttribute("data-theme", v)
+    doc.documentElement:setAttribute("data-theme", v)
     state.theme = v
     local prettyName = ({mocha="Catppuccin Mocha", macchiato="Catppuccin Macchiato",
                         frappe="Catppuccin Frappe", latte="Catppuccin Latte"})[v] or v
@@ -1539,7 +1539,7 @@ function setFontSize(px)
     doc:getElementById("font-fill").style:setProperty("width", pct .. "%")
     doc:getElementById("font-thumb").style:setProperty("left", pct .. "%")
     doc:getElementById("font-val").textContent = px .. "px"
-    doc:documentElement().style:setProperty("--editor-font-size", px .. "px")
+    doc.documentElement.style:setProperty("--editor-font-size", px .. "px")
 end
 doc:getElementById("font-track"):addEventListener("click", function(e)
     local track = doc:getElementById("font-track")
@@ -1577,7 +1577,7 @@ swatches:forEach(function(sw, idx)
     sw:addEventListener("click", function()
         local color = sw:getAttribute("data-color")
         state.accent = color
-        doc:documentElement().style:setProperty("--accent", color)
+        doc.documentElement.style:setProperty("--accent", color)
         swatches:forEach(function(s2) s2:removeClass("active") end)
         sw:addClass("active")
     end)

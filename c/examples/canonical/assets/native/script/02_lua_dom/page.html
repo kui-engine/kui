@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lua DOM</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的是 Lua 对 DOM 的增删改：createElement / appendChild / insertBefore / cloneNode / removeChild / classList / style。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.list-card { display: flex; flex-direction: column; }
+.list-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.list-head .kx-card-title { margin: 0; }
+#list { height: 292px; padding: var(--kx-space-2); overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.row { padding: 6px var(--kx-space-3); margin: var(--kx-space-1) 0; background: var(--kx-raised); border: 1px solid var(--kx-border); border-left: 4px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); }
+.row.hot { border-left-color: var(--kx-warning); background: var(--kx-warning-soft); }
+.readout { display: flex; flex-direction: column; gap: var(--kx-space-1); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.actions .kx-btn { width: 100%; padding-left: var(--kx-space-1); padding-right: var(--kx-space-1); font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lua DOM</h1>
+    <p class="kx-subtitle">Lua creates, clones, moves, restyles and removes DOM nodes.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow list-card">
+    <div class="kx-row list-head">
+      <h2 class="kx-card-title">List</h2>
+      <span id="count" class="kx-tag kx-tag-accent">0 nodes</span>
+    </div>
+    <div id="list"></div>
+    <div class="readout kx-mono">
+      <span id="first" class="kx-muted">First: –</span>
+      <span id="call">Last call: –</span>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Actions</h2>
+      <div class="actions">
+        <button id="append" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Append</button>
+        <button id="prepend" class="kx-btn kx-btn-sm" type="button">Prepend</button>
+        <button id="clone" class="kx-btn kx-btn-sm" type="button">Clone first</button>
+        <button id="move" class="kx-btn kx-btn-sm" type="button">Move down</button>
+        <button id="highlight" class="kx-btn kx-btn-sm" type="button">Highlight</button>
+        <button id="restyle" class="kx-btn kx-btn-sm" type="button">Fade first</button>
+        <button id="removeLast" class="kx-btn kx-btn-sm" type="button">Remove last</button>
+        <button id="removeFirst" class="kx-btn kx-btn-sm" type="button">Remove first</button>
+      </div>
+    </section>
+    <button id="clear" class="kx-btn kx-btn-danger" type="button">Clear</button>
+  </aside>
+</main>
+<script type="text/lua">
+-- 页面里的列表完全由 Lua 建出来：开头用 createElement + appendChild 建 6 个节点（透明度 0.45 + 0.09 N），
+-- 每个按钮对应一个 DOM 调用，读数现查 DOM（节点个数、第一个节点的文字）。
+local list = document:getElementById("list")
+local nextNumber = 1
+
+local function byId(id) return document:getElementById(id) end
+local function rows() return list:querySelectorAll(".row") end
+
+local function newRow()
+  local row = document:createElement("div")
+  row.className = "row"
+  row.textContent = "Lua-created DOM node #" .. nextNumber
+  row.style:setProperty("opacity", tostring(0.45 + nextNumber * 0.09))
+  nextNumber = nextNumber + 1
+  return row
+end
+
+local function refresh(call)
+  local all = rows()
+  byId("count").textContent = all.length .. (all.length == 1 and " node" or " nodes")
+  byId("first").textContent = "First: " .. (all.length > 0 and all[0].textContent or "–")
+  byId("call").textContent = "Last call: " .. call
+end
+
+byId("append"):addEventListener("click", function() list:appendChild(newRow()); refresh("appendChild") end)
+byId("prepend"):addEventListener("click", function()
+  local first = list.firstElementChild
+  if first then list:insertBefore(newRow(), first) else list:appendChild(newRow()) end
+  refresh("insertBefore")
+end)
+byId("clone"):addEventListener("click", function()
+  local first = list.firstElementChild
+  if not first then return end
+  local copy = first:cloneNode(true)
+  copy.textContent = first.textContent .. " (copy)"
+  list:appendChild(copy)
+  refresh("cloneNode(true)")
+end)
+byId("move"):addEventListener("click", function()
+  local first = list.firstElementChild
+  if not first or rows().length < 2 then return end
+  list:appendChild(first)           -- appendChild 一个已经在文档里的节点就是移动
+  refresh("appendChild (move)")
+end)
+byId("highlight"):addEventListener("click", function()
+  local first = list.firstElementChild
+  if not first then return end
+  if first.classList:contains("hot") then first.classList:remove("hot") else first.classList:add("hot") end
+  refresh("classList")
+end)
+byId("restyle"):addEventListener("click", function()
+  local first = list.firstElementChild
+  if not first then return end
+  local now = tonumber(first.style:getPropertyValue("opacity")) or 1
+  first.style:setProperty("opacity", tostring(now > 0.5 and 0.3 or 1))
+  refresh("style:setProperty")
+end)
+byId("removeLast"):addEventListener("click", function()
+  local last = list.lastElementChild
+  if last then list:removeChild(last) end
+  refresh("removeChild")
+end)
+byId("removeFirst"):addEventListener("click", function()
+  local first = list.firstElementChild
+  if first then list:removeChild(first) end
+  refresh("removeChild")
+end)
+byId("clear"):addEventListener("click", function()
+  list.textContent = ""
+  refresh("textContent = \"\"")
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+for _ = 1, 6 do list:appendChild(newRow()) end
+refresh("createElement + appendChild")
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 #ifndef KUI_C_EXAMPLE_DOM_H
 #define KUI_C_EXAMPLE_DOM_H
 
-/* Small helpers the hand-written example ports (examples/c/ports/<target>.c) share, so a port
+/* Small helpers the hand-written example entries (examples/c/<entry id>/main.c) share, so an entry
  * reads like the C++ original: look an element up by id, set text, set a style property, listen
  * for an event. Everything is a thin wrapper over the public kui_c.h functions; a length of 0
  * means "NUL-terminated" in that API.
@@ -13,6 +13,7 @@
 #include "kui_c_example_runtime.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Retained element or NULL. Release with kui_element_release. */
@@ -26,6 +27,13 @@ static inline void kuex_set_text(KuiDocument* doc, const char* id, const char* t
     KuiElement* element = kuex_by_id(doc, id);
     if (!element) return;
     kui_element_set_text_content(element, text, 0);
+    kui_element_release(element);
+}
+
+static inline void kuex_set_inner_html(KuiDocument* doc, const char* id, const char* html) {
+    KuiElement* element = kuex_by_id(doc, id);
+    if (!element) return;
+    kui_element_set_inner_html(element, html, 0);
     kui_element_release(element);
 }
 
@@ -87,6 +95,22 @@ static inline void kuex_get_value(KuiDocument* doc, const char* id, char* buf, s
     if (!element) return;
     (void)kui_element_get_value(element, buf, capacity, NULL);
     kui_element_release(element);
+}
+
+/* Current value of a form control as a malloc'd string of any length (the two-call convention of
+ * kui_element_get_value: ask for the length, then read). NULL when the element has no value state
+ * or memory runs out; free() the result. */
+static inline char* kuex_value_dup(KuiElement* element) {
+    size_t length = 0;
+    char* text;
+    if (!element || kui_element_get_value(element, NULL, 0, &length) != KUI_OK) return NULL;
+    text = (char*)malloc(length + 1);
+    if (!text) return NULL;
+    if (kui_element_get_value(element, text, length + 1, NULL) != KUI_OK) {
+        free(text);
+        return NULL;
+    }
+    return text;
 }
 
 /* Sets a form control's current value (no input / change event). */

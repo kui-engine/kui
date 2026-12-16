@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Multi-Target Discovery</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 多 target 统一发现：本进程开三个窗口，各自的 DevTools 监听一个独立端口；连任意一个端口的 /json，都能列出本机全部活跃的 KUI 窗口（跨进程发现表），
+   所以浏览器的 chrome://inspect、Playwright、MCP 只要知道一个地址。这张页面在三个窗口里各载入一份，每个窗口向自己的端口要一遍 /json，把找到的本应用窗口列在表里。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 520px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.card-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin: 0; font-size: var(--kx-text-md); }
+.addr { margin: 0; padding: 8px 12px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-md); color: var(--kx-accent); }
+.note { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); }
+.summary { margin: 0; font-size: var(--kx-text-md); color: var(--kx-text); font-weight: 600; }
+.table { min-height: 60px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.head, .res { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 6px var(--kx-space-3); font-size: var(--kx-text-sm); }
+.head { color: var(--kx-muted); font-weight: 600; border-bottom: 1px solid var(--kx-border-strong); }
+.res { border-bottom: 1px solid var(--kx-border); }
+.res.here { background: var(--kx-accent-soft); }
+.c-port { flex: none; width: 70px; font-family: var(--kx-font-mono); }
+.c-id { flex: none; width: 130px; font-family: var(--kx-font-mono); }
+.c-who { flex: 1 1 0; min-width: 0; }
+.none { padding: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.status { margin: 0; min-height: 16px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">Multi-Target Discovery</h1>
+    <p class="lead">Every window of this app runs its own DevTools server on its own port, yet one address lists them all.</p>
+  </div>
+  <div class="top-actions">
+    <span id="who" class="kx-tag kx-tag-info">App 1 of 3</span>
+    <span id="devState" class="kx-tag kx-tag-warning">DevTools starting…</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="card-body kx-card">
+  <h2 class="kx-card-title">This window's discovery address</h2>
+  <p id="address" class="addr">—</p>
+  <p id="range" class="note">—</p>
+  <div class="bar">
+    <p id="found" class="summary">Not asked yet</p>
+    <button id="refreshBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Refresh</button>
+  </div>
+  <div class="table" role="table" aria-label="Targets found">
+    <div class="head"><span class="c-port">Port</span><span class="c-id">Target id</span><span class="c-who">Window</span></div>
+    <div id="rows"></div>
+  </div>
+  <p id="others" class="note">Other KUI targets on this machine: —</p>
+  <p id="status" class="status"></p>
+  <p class="note">The list also carries each target's debugger URL with its access token, so this page shows ids only. Treat the address like a key: it answers this machine only.</p>
+</main>
+</body>
+</html>

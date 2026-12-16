@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Collisions</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 失重环境里两个球迎面相撞（Bullet）：A 质量 1、以 +Speed 向右，B 质量 1 或 3、以 -Speed 向左。碰撞后的速度由动量守恒与恢复系数决定：
+   v1' = ((m1 - e m2) v1 + (1 + e) m2 v2) / (m1 + m2)，v2' = ((m2 - e m1) v2 + (1 + e) m1 v1) / (m1 + m2)。
+   页面上的 Collisions / Contacts 是向扩展读回的碰撞统计（getPhysicsStats：累计碰撞次数、接触流形数），Ball A / Ball B 是两个刚体的位置与速度（getRigidbodyPosition / getLinearVelocity），
+   Momentum 与 Energy 由读回的速度算出：动量总守恒，动能只在完全弹性碰撞里守恒。物理按固定步长 1/60 秒推进，暂停后 Step / Step x10（stepPhysics）精确走 1 / 10 步。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 70px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Collisions</h1>
+    <p class="kx-subtitle">Two balls meeting head-on in zero gravity (Bullet).</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Running</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="collisions" class="kx-stat-value">—</span><span class="kx-stat-label">Collisions</span></div>
+      <div class="kx-stat"><span id="momentum" class="kx-stat-value">—</span><span class="kx-stat-label">Momentum</span></div>
+      <div class="kx-stat"><span id="energy" class="kx-stat-value">—</span><span class="kx-stat-label">Energy</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Ball A</dt><dd id="aInfo">—</dd>
+      <dt>Ball B</dt><dd id="bInfo">—</dd>
+      <dt>Contacts</dt><dd id="contactInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation</h2>
+      <div class="btn-row">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button" disabled>Step x10</button>
+      </div>
+      <div class="btn-row">
+        <button id="reset" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Reset balls</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Collision">
+      <h2 class="card-title">Collision</h2>
+      <div class="line"><span class="lab">Bounce</span>
+        <select id="bounce" class="kx-select" aria-label="Restitution">
+          <option value="0">Inelastic (e = 0)</option>
+          <option value="0.5">Bouncy (e = 0.5)</option>
+          <option value="1" selected>Elastic (e = 1)</option>
+        </select></div>
+      <div class="line"><span class="lab">Ball B</span>
+        <select id="mass" class="kx-select" aria-label="Mass of ball B">
+          <option value="1" selected>Same mass (1 kg)</option>
+          <option value="3">Heavy (3 kg)</option>
+        </select></div>
+      <div class="line"><span class="lab">Speed</span><input id="speed" class="kx-range" type="range" min="1" max="5" step="1" value="3"><span id="speedVal" class="val">3 m/s</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

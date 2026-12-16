@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — DOM Lifecycle</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 扩展元素的生命周期由 DOM 的位置决定：挂进文档树就是 connected，摘下来就是 disconnected——挪动一个节点是先摘后挂，整棵子树一起摘也是每个元素各一次；
+   display: none 不摘（元素还在树里，扩展什么也没看到）。左边两个盒子里放着 <kui-hello> 探针，每个按钮做一种 DOM 操作；记录区写这一步扩展看到了什么（宿主在操作前后各读一次扩展的事件环，
+   按种类数个数），右边是扩展事件环里最新的 8 条与累计数：Connected / Disconnected 是扩展数到的次数，In the DOM 是文档里现在有几个 <kui-hello>，Live 是扩展自己数到在场几个。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.left { flex: 1 1 0; min-width: 0; }
+.right { flex: none; width: 300px; }
+.boxes { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.box { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: var(--kx-space-2); min-height: 40px; padding: var(--kx-space-2); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.box.hidden { display: none; }
+.row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); }
+.box-label { flex: none; width: 44px; padding-top: 12px; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-2); }
+.btns .kx-btn { padding-left: var(--kx-space-2); padding-right: var(--kx-space-2); }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2) var(--kx-space-3); margin: 0; }
+.facts .kx-stat { gap: 0; }
+.events { height: 118px; }
+.logcard { flex: 1 1 0; min-height: 0; margin-top: var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.logcard .kx-log { flex: 1 1 0; min-height: 0; height: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">DOM Lifecycle</h1>
+    <p class="kx-subtitle">Connects, disconnects and reconnects a native custom element.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="left panel kx-card" aria-label="DOM">
+    <h2 class="card-title">Probes</h2>
+    <div id="boxes" class="boxes">
+      <div id="rowA" class="row"><span class="box-label">Box A</span><div id="boxA" class="box"><kui-hello id="p1" name="P1" color="blue"></kui-hello><kui-hello id="p2" name="P2" color="green"></kui-hello></div></div>
+      <div id="rowB" class="row"><span class="box-label">Box B</span><div id="boxB" class="box"><kui-hello id="p3" name="P3" color="orange"></kui-hello></div></div>
+    </div>
+    <div class="btns">
+      <button id="append" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Append to A</button>
+      <button id="removeLast" class="kx-btn kx-btn-sm" type="button">Remove from A</button>
+      <button id="move" class="kx-btn kx-btn-sm" type="button">Move A &rarr; B</button>
+      <button id="replace" class="kx-btn kx-btn-sm" type="button">Replace in B</button>
+      <button id="clone" class="kx-btn kx-btn-sm" type="button">Clone into B</button>
+      <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset A (HTML)</button>
+      <button id="rename" class="kx-btn kx-btn-sm" type="button">Rename first</button>
+      <button id="hide" class="kx-btn kx-btn-sm" type="button">Hide A</button>
+      <button id="detach" class="kx-btn kx-btn-sm" type="button">Detach A</button>
+    </div>
+  </section>
+  <section class="right panel kx-card" aria-label="Extension">
+    <h2 class="card-title">What the extension saw</h2>
+    <kui-hello id="handle" mode="data" style="display: none;"></kui-hello>
+    <div class="facts">
+      <div class="kx-stat"><span id="connected" class="kx-stat-value">—</span><span class="kx-stat-label">Connected</span></div>
+      <div class="kx-stat"><span id="disconnected" class="kx-stat-value">—</span><span class="kx-stat-label">Disconnected</span></div>
+      <div class="kx-stat"><span id="inDom" class="kx-stat-value">—</span><span class="kx-stat-label">In the DOM</span></div>
+      <div class="kx-stat"><span id="live" class="kx-stat-value">—</span><span class="kx-stat-label">Live</span></div>
+    </div>
+    <div id="events" class="kx-log events" role="log"></div>
+  </section>
+</div>
+<section class="logcard kx-card" aria-label="Operations">
+  <h2 class="card-title">Operations</h2>
+  <div id="log" class="kx-log" role="log" aria-live="polite"></div>
+</section>
+</body>
+</html>

@@ -171,7 +171,7 @@ consumer 侧能给出的性能结论，只有**同机器、同构建对比的相
 |---|---|---|
 | WPT 一致性 | `docs/wpt_conformance_snapshot.md` | 由发布门逐项比对的精确基线折算，随包交付 |
 | CSS 特性矩阵 | `docs/css_feature_matrix.md` | 「KUI 自认为支持什么」的权威表，随包交付 |
-| 浏览器对照用例 | `adv_examples/` + 其 `golden/geometry.json` | golden 用 §2 的标杆浏览器采集 |
+| 浏览器对照用例 | `tests/advex/`（原 `adv_examples/`）+ 其 `golden/geometry.json` | golden 用 §2 的标杆浏览器采集 |
 | golden 采集环境 | 各 `golden/provenance.json` | 3.57.0 起随采集写入：浏览器版本、viewport、DPR、系统缩放、字体指纹、采集时间与提交 |
 
 **3.57.0 之前采集的 golden 没有 provenance**，因此无法事后证明它们用的是哪个 Chrome

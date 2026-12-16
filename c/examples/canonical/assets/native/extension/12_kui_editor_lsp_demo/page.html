@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Language Server</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器的语言服务器（LSP）客户端：服务器通过 textDocument/publishDiagnostics 把诊断推给编辑器，编辑器按严重程度在代码下画波浪线、在行号旁画标记，并提供查询接口
+   （lspDiagnosticsJson / lspDiagnosticCountsJson）。这个页面不需要任何外部语言服务器进程：页面自己的小检查器充当「服务器」，把它发现的问题组成与真服务器同一格式的通知
+   交给编辑器（lspInjectPublishDiagnosticsJson），右边的 Problems 列表读的是编辑器里存着的诊断，点一行光标跳到那里。要接真服务器（clangd 之类）在下面填可执行文件路径。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.bar .grp { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.side { flex: 0 0 300px; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.problems { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); gap: var(--kx-space-2); }
+.problems-head { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.problems-head .kx-card-title { margin: 0; }
+.counts { display: flex; flex-direction: row; gap: var(--kx-space-1); }
+#problemList { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.problem { display: flex; flex-direction: row; align-items: baseline; gap: var(--kx-space-2); padding: 4px var(--kx-space-2); border-radius: var(--kx-radius-sm); cursor: pointer; font-size: var(--kx-text-sm); color: var(--kx-text); }
+.problem:hover { background: var(--kx-accent-soft); }
+.problem .sev { flex: none; width: 8px; height: 8px; border-radius: 4px; }
+.problem .sev1 { background: var(--kx-danger); }
+.problem .sev2 { background: var(--kx-warning); }
+.problem .sev3 { background: var(--kx-info); }
+.problem .sev4 { background: var(--kx-faint); }
+.problem .msg { flex: 1 1 0; min-width: 0; }
+.problem .pos { flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.empty { padding: var(--kx-space-3) var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.server { flex: none; padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.server .kx-card-title { margin: 0; }
+.rows { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--kx-space-3); font-size: var(--kx-text-sm); }
+.rows .k { color: var(--kx-muted); }
+.rows .v { font-family: var(--kx-font-mono); color: var(--kx-text); overflow-wrap: anywhere; }
+.start { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.start .kx-input { flex: 1 1 0; min-width: 0; }
+#serverNote { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+@media (max-height: 700px) { #serverNote { display: none; } }
+#serverError { margin: 0; min-height: 16px; font-size: var(--kx-text-xs); color: var(--kx-danger); }
+#hoverOut { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); overflow-wrap: anywhere; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Language Server</h1>
+    <p class="kx-subtitle">The editor's LSP client: diagnostics arrive as notifications and become squiggles, gutter marks and a Problems list.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Checks">
+  <div class="grp">
+    <button id="check" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Publish diagnostics</button>
+    <button id="clear" class="kx-btn kx-btn-sm" type="button">Clear</button>
+    <label class="kx-check"><input id="auto" type="checkbox" checked> Re-check on edit</label>
+  </div>
+  <span id="source" class="kx-tag kx-tag-info">Stand-in server: FIXME error · TODO warning · trailing space info · long line hint</span>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="side">
+    <section class="problems kx-card" aria-label="Problems">
+      <div class="problems-head"><h2 class="kx-card-title">Problems</h2>
+        <div class="counts">
+          <span id="cError" class="kx-tag kx-tag-danger">0 errors</span>
+          <span id="cWarning" class="kx-tag kx-tag-warning">0 warnings</span>
+          <span id="cOther" class="kx-tag">0 other</span>
+        </div></div>
+      <div id="problemList"></div>
+    </section>
+    <section class="server kx-card" aria-label="Language server process">
+      <h2 class="kx-card-title">Server process</h2>
+      <div class="rows">
+        <span class="k">State</span><span id="lspState" class="v">—</span>
+        <span class="k">Process</span><span id="lspProc" class="v">—</span>
+        <span class="k">Document</span><span id="lspDoc" class="v">—</span>
+      </div>
+      <div class="start">
+        <input id="serverPath" class="kx-input" type="text" placeholder="Server path">
+        <button id="start" class="kx-btn kx-btn-sm" type="button">Start</button>
+        <button id="stop" class="kx-btn kx-btn-sm" type="button">Stop</button>
+      </div>
+      <p id="serverError"></p>
+      <button id="hover" class="kx-btn kx-btn-sm" type="button" disabled>Hover at caret</button>
+      <p id="hoverOut"></p>
+      <p id="serverNote">Optional. Diagnostics, the Problems list and jumping all work without a server process; hover needs a running one.</p>
+    </section>
+  </aside>
+</main>
+
+<script type="text/lua">
+local sample = [[#include <iostream>
+#include <vector>
+
+// FIXME: an empty report list divides by zero below
+struct Report { int id; double value; };
+
+double summarize(const std::vector<Report>& reports) {
+    double total = 0;
+    // TODO: skip reports with a negative value
+    for (const auto& r : reports) {
+        total += r.value;
+    }
+    return total / reports.size();
+}
+
+int main() {
+    std::vector<Report> rs = { {1, 1.5}, {2, 2.5}, {3, 3.0} };
+    std::cout << "average = " << summarize(rs) << " from " << rs.size() << " reports" << "\n";
+    return 0;
+}
+]]
+-- 第 11 行（total += r.value;）行尾的三个空格用代码补上：源文件里的行尾空格很容易被编辑器自动删掉。
+sample = (sample:gsub("total %+= r%.value;\n", "total += r.value;   \n", 1))
+
+local URI = "file:///demo/report.cpp"
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+-- 页面自己的检查器：逐行找问题，组成 LSP 的 PublishDiagnosticsParams（severity：1 错误 2 警告 3 信息 4 提示）。
+local function lint(text)
+  local list = {}
+  local line = 0
+  for content in (text .. "\n"):gmatch("([^\n]*)\n") do
+    local s, e = content:find("FIXME", 1, true)
+    if s then list[#list + 1] = { range = { start = { line = line, character = s - 1 }, ["end"] = { line = line, character = e } }, severity = 1, source = "stand-in", message = "FIXME has to be resolved" } end
+    s, e = content:find("TODO", 1, true)
+    if s then list[#list + 1] = { range = { start = { line = line, character = s - 1 }, ["end"] = { line = line, character = e } }, severity = 2, source = "stand-in", message = "Unfinished TODO" } end
+    s, e = content:find("%s+$")
+    if s and not content:find("^%s*$") then list[#list + 1] = { range = { start = { line = line, character = s - 1 }, ["end"] = { line = line, character = e } }, severity = 3, source = "stand-in", message = "Trailing whitespace" } end
+    if #content > 72 then list[#list + 1] = { range = { start = { line = line, character = 72 }, ["end"] = { line = line, character = #content } }, severity = 4, source = "stand-in", message = "Line is " .. #content .. " columns long" } end
+    line = line + 1
+  end
+  return { uri = URI, version = ed:getVersion(), diagnostics = list }
+end
+
+local function publish(params)
+  -- 空的 Lua 表序列化成 {}，而 LSP 要的是 []：没有问题时把它改成空数组。
+  local json = JSON.stringify(params):gsub('"diagnostics":{}', '"diagnostics":[]')
+  ed:lspInjectPublishDiagnosticsJson(json)
+end
+
+-- Problems 列表读编辑器里存着的诊断（不是页面自己的缓存）。
+local listBox = byId("problemList")
+local shownKey = nil
+local function renderProblems()
+  local diags = JSON.parse(ed:lspDiagnosticsJson(URI)) or {}
+  local counts = JSON.parse(ed:lspDiagnosticCountsJson(URI))
+  local errors, warnings = counts.error or 0, counts.warning or 0
+  local other = (counts.information or 0) + (counts.hint or 0)
+  byId("cError").textContent = errors .. (errors == 1 and " error" or " errors")
+  byId("cWarning").textContent = warnings .. (warnings == 1 and " warning" or " warnings")
+  byId("cOther").textContent = other .. " other"
+  table.sort(diags, function(a, b)
+    if a.range.start.line ~= b.range.start.line then return a.range.start.line < b.range.start.line end
+    return a.range.start.character < b.range.start.character
+  end)
+  local key = JSON.stringify(diags)
+  if key == shownKey then return end
+  shownKey = key
+  listBox.textContent = ""
+  if #diags == 0 then
+    local empty = document:createElement("div")
+    empty.className = "empty"
+    empty.textContent = "No problems reported."
+    listBox:appendChild(empty)
+    return
+  end
+  for _, d in ipairs(diags) do
+    local row = document:createElement("div")
+    row.className = "problem"
+    row:setAttribute("data-line", tostring(d.range.start.line))
+    row:setAttribute("data-col", tostring(d.range.start.character))
+    local dot = document:createElement("span"); dot.className = "sev sev" .. d.severity
+    local msg = document:createElement("span"); msg.className = "msg"; msg.textContent = d.message
+    local pos = document:createElement("span"); pos.className = "pos"
+    pos.textContent = "Ln " .. (d.range.start.line + 1) .. ", Col " .. (d.range.start.character + 1)
+    row:appendChild(dot); row:appendChild(msg); row:appendChild(pos)
+    row:addEventListener("click", function()
+      ed:setCaret(d.range.start.line, d.range.start.character)
+      ed:focus()
+    end)
+    listBox:appendChild(row)
+  end
+end
+
+byId("check"):addEventListener("click", function() publish(lint(ed:getValue())); ed:focus() end)
+byId("clear"):addEventListener("click", function()
+  publish({ uri = URI, version = ed:getVersion(), diagnostics = {} })
+  ed:focus()
+end)
+
+-- 服务器进程：没有真服务器时一切显示「未启动」；路径不对时报错，不会假装成功。
+local function showServer()
+  byId("lspState").textContent = ed:lspState()
+  byId("lspProc").textContent = ed:lspIsRunning() and ("running, pid " .. ed:lspServerPid()) or "not running"
+  byId("lspDoc").textContent = ed:lspGetAttachedUri()
+  byId("hover").disabled = not ed:lspIsInitialized()
+end
+byId("start"):addEventListener("click", function()
+  local path = byId("serverPath").value
+  if path == "" then
+    byId("serverError").textContent = "Enter the path of a language server executable first."
+    return
+  end
+  if ed:lspStart(path, "--log=error") then
+    byId("serverError").textContent = ""
+  else
+    local code = (ed:lspLastError() or ""):match("%(0x%x+%)")
+    byId("serverError").textContent = "Could not start the server" .. (code and (" " .. code) or "") .. ". Check the path."
+  end
+  showServer()
+end)
+byId("stop"):addEventListener("click", function()
+  ed:lspStop()
+  byId("serverError").textContent = ""
+  showServer()
+end)
+
+local pendingHover = 0
+byId("hover"):addEventListener("click", function()
+  pendingHover = ed:lspRequestHover(URI, ed:getCaretLine(), ed:getCaretCol())
+  byId("hoverOut").textContent = pendingHover > 0 and "Waiting for the server..." or "The server did not accept the request."
+  ed:focus()
+end)
+
+ed:setValue(sample)
+ed:setLanguage("cpp")
+syncTheme()
+ed:lspAttach(URI, "cpp")
+publish(lint(sample))
+ed:focus()
+
+local lastLinted = -1
+local dueAt = nil
+setInterval(function()
+  local version = ed:getVersion()
+  if byId("auto").checked and version ~= lastLinted then
+    lastLinted = version
+    dueAt = performance.now() + 250
+  end
+  if dueAt and performance.now() >= dueAt then
+    dueAt = nil
+    publish(lint(ed:getValue()))
+  end
+  if pendingHover > 0 then
+    local result = ed:lspPollResultJson(pendingHover)
+    if result then
+      byId("hoverOut").textContent = result:sub(1, 240)
+      pendingHover = 0
+    elseif ed:lspPollErrorJson(pendingHover) then
+      byId("hoverOut").textContent = "The server answered with an error."
+      pendingHover = 0
+    end
+  end
+  renderProblems()
+  showServer()
+end, 100)
+</script>
+</body>
+</html>

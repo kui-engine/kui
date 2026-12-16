@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — DOM Basics</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 01：没有窗口，程序把这张页面加载进文档后读写它。页面本身只是被读写的对象：一个标题、一段文字、一个当点击目标的按钮。 */
+.stage { display: flex; justify-content: center; padding: var(--kx-space-6) var(--kx-space-5); }
+.sample { width: 520px; max-width: 100%; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-5); }
+.greeting { margin: 0; font-size: var(--kx-text-2xl); font-weight: 700; color: var(--kx-text); }
+.message { margin: 0; font-size: var(--kx-text-md); color: var(--kx-muted); line-height: 1.5; }
+.note { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — DOM Basics</h1>
+    <p class="kx-subtitle">No window: the program loads this page into a document, reads and changes it, and prints what it sees.</p>
+  </div>
+</header>
+<div class="stage">
+  <section class="sample kx-card" aria-label="Sample">
+    <h2 id="title" class="greeting">Hello from the page</h2>
+    <p id="message" class="message">This text is replaced by the program.</p>
+    <div><button id="action" class="kx-btn kx-btn-primary" type="button">Click target</button></div>
+    <p class="note">#title, #message and #action are what main.cpp (and the C, Go and Rust versions) look up.</p>
+  </section>
+</div>
+</body>
+</html>

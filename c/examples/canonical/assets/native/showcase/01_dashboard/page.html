@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Dashboard</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个销售仪表盘：宿主持有一份订单数据（36 笔，按公式生成），页面上的每个数字、每根柱子、每张表都是从「搜索词 × 时间范围」筛出来的订单现算的，不是写死的标记。
+   表格用常规的折叠边框模型（border-collapse: collapse）：单元格底边框的颜色随主题（自定义属性）一起换（§59 修好之前折叠边框的颜色在主题切换后不刷新，第 4 轮曾改用分离边框绕开）。
+   侧栏切换四个视图（Overview 指标 + 月度图 + 最近订单、Orders 订单表、Customers / Products 按客户 / 商品汇总）；#view 由宿主重画，侧栏与顶部工具条不动。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.app { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; padding: 0; overflow: hidden; }
+.nav { width: 152px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: var(--kx-space-3) var(--kx-space-2); border-right: 1px solid var(--kx-border); background: var(--kx-inset); }
+.nav-item { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); padding: var(--kx-space-2) var(--kx-space-3); background: transparent; color: var(--kx-muted); border: 1px solid transparent; border-radius: var(--kx-radius-sm); font-family: var(--kx-font); font-size: var(--kx-text-md); font-weight: 600; text-align: left; cursor: pointer; }
+.nav-item:hover { background: var(--kx-raised); color: var(--kx-text); }
+.nav-item:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.nav-item[aria-current="page"] { background: var(--kx-accent-soft); color: var(--kx-accent); }
+.main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.tools { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.tools .kx-input { flex: 1 1 0; min-width: 0; width: auto; }
+.tools .kx-select { width: 152px; flex: none; }
+.summary { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.view { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.kpi { padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.kpi .kx-stat-value { font-family: var(--kx-font); font-size: var(--kx-text-xl); }
+.kpi-note { font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.kpi-note.up { color: var(--kx-success); }
+.kpi-note.down { color: var(--kx-danger); }
+.panel { margin-bottom: var(--kx-space-3); padding: var(--kx-space-3); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.panel-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-text); }
+.bars { display: flex; flex-direction: row; align-items: flex-end; gap: 6px; height: 64px; }
+.bar { flex: 1 1 0; min-width: 0; background: var(--kx-accent); border-radius: 3px 3px 0 0; }
+.bar.peak { background: var(--kx-success); }
+.labels { display: flex; flex-direction: row; gap: 6px; margin-top: 4px; }
+.mlabel { flex: 1 1 0; min-width: 0; text-align: center; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+table.grid { width: 100%; border-collapse: collapse; font-size: var(--kx-text-sm); }
+.grid th { padding: 5px var(--kx-space-2); text-align: left; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-faint); border-bottom: 1px solid var(--kx-border); }
+.grid td { padding: 4px var(--kx-space-2); color: var(--kx-muted); border-bottom: 1px solid var(--kx-border); }
+.grid tr:last-child td { border-bottom: none; }
+.grid .num { text-align: right; color: var(--kx-text); }
+.grid th.num { color: var(--kx-faint); }
+.grid .who { color: var(--kx-text); font-weight: 600; }
+.share { height: 6px; background: var(--kx-inset); border-radius: 3px; }
+.share-fill { height: 6px; background: var(--kx-accent); border-radius: 3px; }
+.empty { padding: var(--kx-space-5); text-align: center; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Dashboard</h1>
+    <p class="kx-subtitle">Sales figures worked out from an order list: switch views, search, change the range.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="app kx-card">
+  <nav id="nav" class="nav" aria-label="Sections">
+    <button id="navOverview" class="nav-item" type="button" data-view="overview" aria-current="page"><span>Overview</span></button>
+    <button id="navOrders" class="nav-item" type="button" data-view="orders" aria-current="false"><span>Orders</span><span id="navOrdersCount" class="kx-tag kx-tag-warning">0</span></button>
+    <button id="navCustomers" class="nav-item" type="button" data-view="customers" aria-current="false"><span>Customers</span></button>
+    <button id="navProducts" class="nav-item" type="button" data-view="products" aria-current="false"><span>Products</span></button>
+  </nav>
+  <div class="main">
+    <div class="tools">
+      <input id="search" class="kx-input" type="text" placeholder="Search orders" aria-label="Search orders" autocomplete="off">
+      <select id="statusFilter" class="kx-select kx-hidden" aria-label="Order status">
+        <option value="all" selected>All statuses</option>
+        <option value="Completed">Completed</option>
+        <option value="Pending">Pending</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+      <select id="range" class="kx-select" aria-label="Date range">
+        <option value="3">Last 3 months</option>
+        <option value="6" selected>Last 6 months</option>
+        <option value="12">Last 12 months</option>
+      </select>
+      <button id="newOrder" class="kx-btn kx-btn-primary kx-btn-sm" type="button">New order</button>
+    </div>
+    <div id="summary" class="summary" role="status"></div>
+    <section id="view" class="view" aria-live="polite"></section>
+  </div>
+</div>
+</body>
+</html>

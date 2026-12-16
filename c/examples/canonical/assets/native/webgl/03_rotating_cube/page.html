@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Rotating Cube</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文里的 3D 立方体（透视投影、索引绘制、深度测试、背面剔除）。画布固定 416 x 320 像素。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 416px; height: 320px; background: #0f0f1f; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Rotating Cube</h1>
+    <p class="kx-subtitle">A flat-coloured cube drawn from one index buffer with a perspective matrix uniform. Turn depth testing and back-face culling off to see what they do.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Cube</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <canvas id="gl" width="416" height="320"></canvas>
+    <div class="stats">
+      <div class="kx-stat"><span id="yaw" class="kx-stat-value">Yaw 30°</span><span class="kx-stat-label">around Y</span></div>
+      <div class="kx-stat"><span id="pitch" class="kx-stat-value">Pitch 30°</span><span class="kx-stat-label">around X</span></div>
+      <div class="kx-stat"><span id="tris" class="kx-stat-value">Triangles 0</span><span class="kx-stat-label">gl:perfCounters()</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="play" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+          <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+          <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="yawRange">Yaw: <span id="yawValue" class="kx-mono">30°</span></label>
+          <input id="yawRange" class="kx-range" type="range" min="0" max="360" step="15" value="30">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="pitchRange">Pitch: <span id="pitchValue" class="kx-mono">30°</span></label>
+          <input id="pitchRange" class="kx-range" type="range" min="-90" max="90" step="15" value="30">
+        </div>
+        <label class="kx-check"><input id="depth" type="checkbox" checked> Depth test</label>
+        <label class="kx-check"><input id="cull" type="checkbox" checked> Cull back faces</label>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 立方体：6 个面各 4 个顶点（位置 + 面的颜色，每个顶点 6 个浮点数、24 字节）、36 个索引（每面两个三角形）；一个 uMVP（4 x 4 矩阵，列主序）uniform 把顶点变到裁剪空间。
+-- 画面只由「偏航角 / 俯仰角」决定：播放时每个 requestAnimationFrame 回调把偏航角加 1 度，不看墙钟；暂停后可以单步、拨到任意角度并定格取值。
+-- 深度测试（DEPTH_TEST）与背面剔除（CULL_FACE）可以关掉：两个都关时，同一个像素上后画的面盖掉先画的面，立方体里面的背面就露出来了。
+local W, H = 416, 320
+local HOME_YAW, HOME_PITCH = 30, 30
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+local state = { yaw = HOME_YAW, pitch = HOME_PITCH, playing = true, depth = true, cull = true }
+local rafId = nil
+local gl = canvas:getContext("webgl")
+if not gl then
+  local tag = byId("state")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-success"); tag.classList:add("kx-tag-danger")
+  byId("play"):setAttribute("disabled", "disabled")
+  return
+end
+
+-- 4 x 4 矩阵（列主序，与 GLSL 一致）
+local function mat4_multiply(a, b)
+  local r = {}
+  for col = 0, 3 do
+    for row = 0, 3 do
+      local sum = 0
+      for k = 0, 3 do sum = sum + a[k * 4 + row + 1] * b[col * 4 + k + 1] end
+      r[col * 4 + row + 1] = sum
+    end
+  end
+  return r
+end
+local function mat4_perspective(fovY, aspect, near, far)
+  local f = 1.0 / math.tan(fovY / 2.0)
+  local nf = 1.0 / (near - far)
+  return { f / aspect, 0, 0, 0,  0, f, 0, 0,  0, 0, (far + near) * nf, -1,  0, 0, 2 * far * near * nf, 0 }
+end
+local function mat4_translate(x, y, z) return { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  x, y, z, 1 } end
+local function mat4_rotateX(rad)
+  local c, s = math.cos(rad), math.sin(rad)
+  return { 1, 0, 0, 0,  0, c, s, 0,  0, -s, c, 0,  0, 0, 0, 1 }
+end
+local function mat4_rotateY(rad)
+  local c, s = math.cos(rad), math.sin(rad)
+  return { c, 0, -s, 0,  0, 1, 0, 0,  s, 0, c, 0,  0, 0, 0, 1 }
+end
+
+local VS = [[
+  attribute vec3 aPosition;
+  attribute vec3 aColor;
+  uniform mat4 uMVP;
+  varying vec3 vColor;
+  void main() {
+    gl_Position = uMVP * vec4(aPosition, 1.0);
+    vColor = aColor;
+  }
+]]
+local FS = [[
+  precision mediump float;
+  varying vec3 vColor;
+  void main() { gl_FragColor = vec4(vColor, 1.0); }
+]]
+local function compile(kind, source)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, source)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then
+    print("Shader compile error: " .. gl:getShaderInfoLog(shader))
+    return nil
+  end
+  return shader
+end
+local program = gl:createProgram()
+gl:attachShader(program, compile(gl.VERTEX_SHADER, VS))
+gl:attachShader(program, compile(gl.FRAGMENT_SHADER, FS))
+gl:linkProgram(program)
+if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+  print("Program link error: " .. gl:getProgramInfoLog(program))
+  return
+end
+gl:useProgram(program)
+
+-- 前、后、上、下、右、左六个面，各一种颜色（平涂，没有光照）。
+local FACES = {
+  { color = { 0.9, 0.2, 0.2 }, v = { {-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1} } },
+  { color = { 0.2, 0.9, 0.2 }, v = { {-1,-1,-1}, {-1, 1,-1}, { 1, 1,-1}, { 1,-1,-1} } },
+  { color = { 0.2, 0.4, 0.9 }, v = { {-1, 1,-1}, {-1, 1, 1}, { 1, 1, 1}, { 1, 1,-1} } },
+  { color = { 0.9, 0.9, 0.2 }, v = { {-1,-1,-1}, { 1,-1,-1}, { 1,-1, 1}, {-1,-1, 1} } },
+  { color = { 0.9, 0.2, 0.9 }, v = { { 1,-1,-1}, { 1, 1,-1}, { 1, 1, 1}, { 1,-1, 1} } },
+  { color = { 0.2, 0.9, 0.9 }, v = { {-1,-1,-1}, {-1,-1, 1}, {-1, 1, 1}, {-1, 1,-1} } },
+}
+local vertices, indices = {}, {}
+for f, face in ipairs(FACES) do
+  for _, p in ipairs(face.v) do
+    for _, n in ipairs(p) do vertices[#vertices + 1] = n end
+    for _, n in ipairs(face.color) do vertices[#vertices + 1] = n end
+  end
+  local base = (f - 1) * 4
+  for _, i in ipairs({ 0, 1, 2, 0, 2, 3 }) do indices[#indices + 1] = base + i end
+end
+local vbo = gl:createBuffer()
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:bufferDataFloat(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+local ibo = gl:createBuffer()
+gl:bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
+gl:bufferDataInt(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
+local aPos = gl:getAttribLocation(program, "aPosition")
+local aCol = gl:getAttribLocation(program, "aColor")
+local uMVP = gl:getUniformLocation(program, "uMVP")
+gl:enableVertexAttribArray(aPos)
+gl:vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0)
+gl:enableVertexAttribArray(aCol)
+gl:vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12)
+
+local projection = mat4_perspective(math.rad(45), W / H, 0.1, 100.0)
+local view = mat4_translate(0, 0, -5)
+
+local function draw()
+  gl:beginFrame()
+  gl:clearColor(0.06, 0.06, 0.12, 1.0)
+  gl:clear(gl.COLOR_BUFFER_BIT + gl.DEPTH_BUFFER_BIT)
+  if state.depth then gl:enable(gl.DEPTH_TEST) else gl:disable(gl.DEPTH_TEST) end
+  gl:depthFunc(gl.LEQUAL)
+  if state.cull then gl:enable(gl.CULL_FACE) else gl:disable(gl.CULL_FACE) end
+  gl:cullFace(gl.BACK)
+  local model = mat4_multiply(mat4_rotateX(math.rad(state.pitch)), mat4_rotateY(math.rad(state.yaw)))
+  local mvp = mat4_multiply(projection, mat4_multiply(view, model))
+  gl:uniformMatrix4fv(uMVP, false, mvp)
+  gl:drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0)
+  local perf = gl:perfCounters()
+  gl:endFrame()
+  byId("yaw").textContent = string.format("Yaw %.0f°", state.yaw)
+  byId("pitch").textContent = string.format("Pitch %.0f°", state.pitch)
+  byId("yawValue").textContent = string.format("%.0f°", state.yaw)
+  byId("pitchValue").textContent = string.format("%.0f°", state.pitch)
+  byId("tris").textContent = "Triangles " .. perf.triangles
+end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+  local tag = byId("state")
+  tag.textContent = state.playing and "Playing" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+  end
+end
+
+local function syncSliders()
+  byId("yawRange").value = tostring(math.floor(state.yaw / 15 + 0.5) * 15)
+end
+
+local function advance()
+  state.yaw = (state.yaw + 1) % 360
+  syncSliders()
+  draw()
+end
+
+local function tick()
+  rafId = nil
+  if not state.playing then return end
+  advance()
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  advance()
+end)
+byId("reset"):addEventListener("click", function()
+  state.yaw, state.pitch = HOME_YAW, HOME_PITCH
+  syncSliders()
+  byId("pitchRange").value = tostring(HOME_PITCH)
+  draw()
+end)
+byId("yawRange"):addEventListener("input", function(e)
+  state.yaw = tonumber(e.target.value) % 360
+  draw()
+end)
+byId("pitchRange"):addEventListener("input", function(e)
+  state.pitch = tonumber(e.target.value)
+  draw()
+end)
+byId("depth"):addEventListener("change", function(e)
+  state.depth = e.target.checked
+  draw()
+end)
+byId("cull"):addEventListener("change", function(e)
+  state.cull = e.target.checked
+  draw()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+draw()
+play()
+</script>
+</body>
+</html>

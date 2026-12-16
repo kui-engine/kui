@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — custom paint</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.sandbox { margin-bottom: var(--kx-space-2); padding: var(--kx-space-2); min-height: 40px; overflow: hidden;
+           border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); background: var(--kx-inset); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+#scratch { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); align-items: center; margin-top: var(--kx-space-4);
+           padding: var(--kx-space-2); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm);
+           color: var(--kx-faint); font-size: var(--kx-text-xs); }
+
+/* ---- 本巡览：六个画布元素固定 300×120、白底、没有内边距与边框（宿主画进的内容盒就是整个元素，用例按元素内的相对位置取色），
+   所以卡片最窄 340px：800 宽两列、1100 / 1280 宽三列，纵向滚动。画布放在每张卡片的标题下面：引擎只给进入视口的元素调 paint 回调，
+   自检在启动后核对「六个回调都跑过」，所以在巡览自己的窗口（1100×780，三列两行）里六个画布都要在第一屏。 ---- */
+.tour-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.frame { width: 310px; max-width: 100%; margin-bottom: var(--kx-space-2); padding: 4px;
+         border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+paint-shapes, paint-text, paint-image, paint-clip, paint-xform, paint-alpha {
+  display: block; width: 300px; height: 120px; background: #ffffff; }
+/* 绕开引擎缺陷：自定义 paint 里的 set_opacity 在后端多压一层（SetOpacity 等于 saveLayer，而 restore 只按 save 配对），回调结束后
+   多出的层没被弹掉，画家之后画的内容带着这个元素的平移 / 裁剪（按钮错位、下面的说明与自检表整块不见）。让透明度面板自成层叠上下文、
+   在页面里最后画（position + z-index），漏出的状态就不再影响别的内容。修好后去掉这两行。 */
+paint-alpha { position: relative; z-index: 1; }
+/* 判定、「Paint counts」与它的读数同一行（省出第一屏的高度） */
+.status-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-4); }
+.status-row #tour-result { flex: 1 1 260px; margin-bottom: 0; }
+.status-row .out { flex: 1 1 260px; }
+.kx-header { margin-bottom: var(--kx-space-3); }
+/* 卡片里只放画布、按钮与读数，说明集中在下面的 What each pane draws（巡览窗口 1100×780 里两行卡片连同按钮都在第一屏，点按钮不用滚动） */
+.pane-notes { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kx-space-1); font-size: var(--kx-text-sm); }
+.pane-notes dt { font-weight: 600; margin-top: var(--kx-space-2); }
+.pane-notes dt .api { display: inline; margin-left: var(--kx-space-2); font-weight: 400; }
+.pane-notes dd { margin: 0; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">custom paint</h1>
+    <p class="kx-subtitle">Six custom elements the host paints into (define_custom_element_ex, kui_paint_*); the buttons change what is drawn and ask for a repaint. C++, Go and Rust spell the same calls their own way.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="status-row">
+  <div id="tour-result" data-total="0" data-failed="0">running…</div>
+  <button id="btn-paint-info" class="kx-btn kx-btn-sm" type="button">Paint counts</button>
+  <div class="out" id="paint-info-out">callbacks per pane · shapes pane size · device pixel ratio</div>
+</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-shapes">
+    <h2 class="kx-card-title">Shapes</h2>
+    <div class="frame"><paint-shapes id="pv-shapes"></paint-shapes></div>
+    <div class="toolbar">
+      <button id="btn-shapes-color" class="kx-btn kx-btn-sm" type="button">Next fill colour</button>
+    </div>
+    <div class="out" id="shapes-out">fill=#ef4444</div>
+  </section>
+
+  <section class="kx-card" id="p-text">
+    <h2 class="kx-card-title">Text &amp; decoration lines</h2>
+    <div class="frame"><paint-text id="pv-text"></paint-text></div>
+    <div class="toolbar">
+      <button id="btn-text-style" class="kx-btn kx-btn-sm" type="button">Next line style</button>
+      <button id="btn-text-color" class="kx-btn kx-btn-sm" type="button">Toggle line colour</button>
+    </div>
+    <div class="out" id="text-out">style=solid</div>
+  </section>
+
+  <section class="kx-card" id="p-image">
+    <h2 class="kx-card-title">Pixels &amp; images</h2>
+    <div class="frame"><paint-image id="pv-image"></paint-image></div>
+    <div class="toolbar">
+      <button id="btn-image-rotate" class="kx-btn kx-btn-sm" type="button">Rotate pixels</button>
+    </div>
+    <div class="out" id="image-out">top-left=#ff0000</div>
+  </section>
+
+  <section class="kx-card" id="p-clip">
+    <h2 class="kx-card-title">Clipping</h2>
+    <div class="frame"><paint-clip id="pv-clip"></paint-clip></div>
+    <div class="toolbar">
+      <button id="btn-clip-toggle" class="kx-btn kx-btn-sm" type="button">Toggle clipping</button>
+    </div>
+    <div class="out" id="clip-out">clip=on</div>
+  </section>
+
+  <section class="kx-card" id="p-xform">
+    <h2 class="kx-card-title">Transforms</h2>
+    <div class="frame"><paint-xform id="pv-xform"></paint-xform></div>
+    <div class="toolbar">
+      <button id="btn-xform-rotate" class="kx-btn kx-btn-sm" type="button">Toggle rotation</button>
+    </div>
+    <div class="out" id="xform-out">angle=45</div>
+  </section>
+
+  <section class="kx-card" id="p-alpha">
+    <h2 class="kx-card-title">Opacity</h2>
+    <div class="frame"><paint-alpha id="pv-alpha"></paint-alpha></div>
+    <div class="toolbar">
+      <button id="btn-alpha-cycle" class="kx-btn kx-btn-sm" type="button">Next opacity</button>
+    </div>
+    <div class="out" id="alpha-out">opacity=0.5</div>
+  </section>
+</div>
+
+<h2 class="log-title">What each pane draws</h2>
+<dl class="pane-notes">
+  <dt>Shapes <span class="api">fill_rect · fill_rounded_rect · stroke_rect · stroke_rounded_rect · get_info</span></dt>
+  <dd>Filled and stroked rectangles, square and rounded.</dd>
+  <dt>Text &amp; decoration lines <span class="api">draw_text · draw_decoration_line · invalidate_rect</span></dt>
+  <dd>Text hanging from y (the top of its line box), a decoration line under it (style and colour change only
+      the line's band) and a wavy line.</dd>
+  <dt>Pixels &amp; images <span class="api">draw_pixels · draw_image</span></dt>
+  <dd>A 2×2 pixel buffer scaled up (left) and an image file the host wrote (right).</dd>
+  <dt>Clipping <span class="api">clip_rect · clip_rounded_rect · save · restore</span></dt>
+  <dd>The top band is clipped to the left half, the bottom band to a rounded
+      rectangle.</dd>
+  <dt>Transforms <span class="api">save · translate · rotate · scale · restore</span></dt>
+  <dd>A square rotated about its centre, a 10×10 square scaled ×4, and a corner
+      marker drawn after restore.</dd>
+  <dt>Opacity <span class="api">set_opacity (nested save / restore)</span></dt>
+  <dd>Blue at the left square's opacity; the right square nests 0.5 × 0.5.</dd>
+</dl>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

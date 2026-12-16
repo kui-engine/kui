@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Window Positions</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 多窗口定位：一个控制窗口（Controller）加三个卫星窗口，同一张页面在每个窗口里各载入一份，宿主给根元素设 data-role（controller / satellite）。
+   控制窗口的「桌面地图」把主显示器工作区按比例缩小，四个窗口各画一个矩形；位置与大小来自窗口自己的 move / resize 事件，不靠轮询。
+   卫星窗口的创建选项不同：Satellite 2 是固定大小（resizable = false：用户拖不了边缘，代码照样能 resize 它）并带尺寸限制 240×160～360×260（代码 resize 也被夹进去），另外两个自由大小。 */
+.view { display: none; }
+html[data-role="controller"] #view-controller, html[data-role="satellite"] #view-satellite { display: flex; }
+body.kx-page { height: 100vh; padding: var(--kx-space-4); }
+.view { flex-direction: column; gap: var(--kx-space-3); height: 100%; }
+.head { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); }
+.head .kx-title { font-size: var(--kx-text-xl); }
+.row { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); }
+.mapcard { flex: none; }
+.map { position: relative; overflow: hidden; width: 320px; height: 180px; background: var(--kx-inset); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+.rect { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 2px; font-size: 10px; font-weight: 700; color: #ffffff; opacity: 0.9; }
+.rect.r0 { background: var(--kx-accent); color: var(--kx-accent-text); }
+.rect.r1 { background: var(--kx-demo-2); }
+.rect.r2 { background: var(--kx-demo-3); }
+.rect.r3 { background: var(--kx-demo-5); }
+.rect.gone { display: none; }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.btns { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.btns .kx-btn { padding: var(--kx-space-1) var(--kx-space-3); font-size: var(--kx-text-sm); }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); padding: 2px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact.col { flex-direction: column; align-items: flex-start; gap: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); text-align: right; }
+.wtable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--kx-text-xs); }
+.wtable th { padding: 2px var(--kx-space-2); text-align: left; font-weight: 600; color: var(--kx-muted); border-bottom: 1px solid var(--kx-border-strong); }
+.wtable td { padding: 3px var(--kx-space-2); font-family: var(--kx-font-mono); color: var(--kx-text); border-bottom: 1px solid var(--kx-border); }
+.wtable td.name { font-family: var(--kx-font); font-weight: 600; }
+.wtable tr.gone td { color: var(--kx-faint); text-decoration: line-through; }
+.spacer { flex: 1 1 0; }
+.hint { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+
+<main id="view-controller" class="view">
+  <div class="head">
+    <h1 class="kx-title">Window Positions</h1>
+    <div class="btns"><button id="themeBtn" class="kx-btn kx-btn-sm" type="button">Light theme</button><button id="closeBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Close all</button></div>
+  </div>
+  <div class="row">
+    <section class="mapcard kx-card" aria-label="Desktop map">
+      <h2 class="kx-card-title">Desktop map</h2>
+      <div id="map" class="map">
+        <div id="rect-0" class="rect r0">C</div>
+        <div id="rect-1" class="rect r1">1</div>
+        <div id="rect-2" class="rect r2">2</div>
+        <div id="rect-3" class="rect r3">3</div>
+      </div>
+    </section>
+    <div class="side">
+      <section class="kx-card" aria-label="Screen">
+        <div class="fact col"><span class="fact-key">Work area</span><span id="workArea" class="fact-val">-</span></div>
+        <div class="fact col"><span class="fact-key">Last action</span><span id="layoutName" class="fact-val">-</span></div>
+      </section>
+      <div class="btns">
+        <button id="cascadeBtn" class="kx-btn" type="button">Cascade</button>
+        <button id="columnBtn" class="kx-btn" type="button">Column</button>
+        <button id="rowBtn" class="kx-btn" type="button">Row</button>
+        <button id="centerBtn" class="kx-btn" type="button">Center</button>
+        <button id="resizeBtn" class="kx-btn" type="button">Resize all</button>
+        <button id="resetBtn" class="kx-btn" type="button">Reset</button>
+      </div>
+    </div>
+  </div>
+  <section class="kx-card" aria-label="Windows">
+    <h2 class="kx-card-title">Windows</h2>
+    <table class="wtable">
+      <thead><tr><th>Window</th><th>Created with</th><th>Position</th><th>Size</th></tr></thead>
+      <tbody>
+        <tr id="row-0"><td class="name">Controller</td><td id="cfg-0">Free size</td><td id="pos-0">-</td><td id="size-0">-</td></tr>
+        <tr id="row-1"><td class="name">Satellite 1</td><td id="cfg-1">Free size</td><td id="pos-1">-</td><td id="size-1">-</td></tr>
+        <tr id="row-2"><td class="name">Satellite 2</td><td id="cfg-2">Fixed size, limits 240 × 160 – 360 × 260</td><td id="pos-2">-</td><td id="size-2">-</td></tr>
+        <tr id="row-3"><td class="name">Satellite 3</td><td id="cfg-3">Free size</td><td id="pos-3">-</td><td id="size-3">-</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<main id="view-satellite" class="view">
+  <div class="head">
+    <h1 id="satTitle" class="kx-title">Satellite</h1>
+    <span class="kx-tag kx-tag-info">Satellite</span>
+  </div>
+  <section class="kx-card" aria-label="This window">
+    <h2 class="kx-card-title">This window</h2>
+    <div class="fact"><span class="fact-key">Created with</span><span id="satConfig" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Position</span><span id="satPos" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Size (CSS px)</span><span id="satSize" class="fact-val">-</span></div>
+  </section>
+  <p class="hint">Move or resize this window and watch the controller's map follow.</p>
+  <div class="spacer"></div>
+  <div class="btns"><button id="satClose" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Close this window</button></div>
+</main>
+
+</body>
+</html>

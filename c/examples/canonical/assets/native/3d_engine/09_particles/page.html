@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Particles</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个 CPU 粒子发射器：扩展本身没有粒子系统，宿主维护一个 150 个小球的对象池，每个粒子是池里的一个球（createSphere），出生时 addToScene、死亡时 removeFromScene 回收。
+   模拟用固定步长 1/60 秒：每一步先推进活着的粒子（重力、位移、年龄），年龄满了或落到平台上就回收，再按发射率出生新粒子；出生的初速度由序号确定
+   （金色角度分布方向、水平速度与竖直速度由序号的小数部分决定），所以同样的操作永远得到同样的结果。暂停后可以按 Step 一步一步看。
+   页面上的 In scene 是向扩展读回的真实数目（getSceneStats），应该恒等于 Alive + 2（平台与发射器）；Oldest 一行是最老的粒子在扩展里的世界位置（getEntityTransform）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 52px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 62px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Particles</h1>
+    <p class="kx-subtitle">A CPU particle emitter driving a pool of 150 spheres.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Running</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="alive" class="kx-stat-value">0</span><span class="kx-stat-label">Alive</span></div>
+      <div class="kx-stat"><span id="inScene" class="kx-stat-value">—</span><span class="kx-stat-label">In scene</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Time</dt><dd id="timeInfo">—</dd>
+      <dt>Totals</dt><dd id="totals">—</dd>
+      <dt>Oldest</dt><dd id="oldest">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Emitter">
+      <h2 class="card-title">Emitter</h2>
+      <div class="btn-row">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button" disabled>Step x10</button>
+      </div>
+      <div class="btn-row">
+        <button id="burst" class="kx-btn kx-btn-sm" type="button">Burst 24</button>
+        <button id="clear" class="kx-btn kx-btn-sm" type="button">Clear</button>
+      </div>
+      <label class="kx-check"><input id="emit" type="checkbox" checked> Emit continuously</label>
+      <div class="line"><span class="lab">Rate</span><input id="rate" class="kx-range" type="range" min="0" max="120" step="10" value="30"><span id="rateVal" class="val">30/s</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Particles">
+      <h2 class="card-title">Particles</h2>
+      <div class="line"><span class="lab">Lifetime</span><input id="life" class="kx-range" type="range" min="1" max="3" step="0.5" value="2"><span id="lifeVal" class="val">2.0 s</span></div>
+      <div class="line"><span class="lab">Speed</span><input id="speed" class="kx-range" type="range" min="3" max="7" step="1" value="5"><span id="speedVal" class="val">5</span></div>
+      <div class="line"><span class="lab">Gravity</span><input id="gravity" class="kx-range" type="range" min="0" max="20" step="2" value="10"><span id="gravityVal" class="val">10</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

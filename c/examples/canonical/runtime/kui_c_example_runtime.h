@@ -7,32 +7,22 @@
 
 #include <kui_c.h>
 
-typedef enum KuiCExampleKind {
-    KUI_C_EXAMPLE_DOCUMENT = 0,
-    KUI_C_EXAMPLE_LUA_ASSET = 1,
-    KUI_C_EXAMPLE_THREE_D = 2,
-    KUI_C_EXAMPLE_MEDIA = 3,
-    KUI_C_EXAMPLE_NETWORK = 4,
-    KUI_C_EXAMPLE_HELLO_EXTENSION = 5,
-    KUI_C_EXAMPLE_SCRIPT = 6,
-    KUI_C_EXAMPLE_FILE_HOST = 7,
-    KUI_C_EXAMPLE_HTML_LOADER = 8
-} KuiCExampleKind;
-
+/* Spec.flags. Every example is a hand-written entry, examples/c/<entry id>/main.c, that fills the Spec itself and keeps
+ * its host logic (3D, media, network, extensions, script, tray, lottie, PDF ...) in its own ready / prepare / before_load
+ * hook; the flags below are only the window and runtime options the runtime acts on before those hooks run. */
 enum {
     KUI_C_EXAMPLE_EXTENSIONS = 1 << 0,
     KUI_C_EXAMPLE_DEVTOOLS = 1 << 1,
     KUI_C_EXAMPLE_FRAMELESS = 1 << 2,
     KUI_C_EXAMPLE_TRANSPARENT = 1 << 3,
     KUI_C_EXAMPLE_ALWAYS_ON_TOP = 1 << 4,
-    /* 1 << 5 was "round corners"; no original sets a frame radius (see the generator). */
+    /* 1 << 5 was "round corners"; no original sets a frame radius. */
     KUI_C_EXAMPLE_MULTIWINDOW = 1 << 6,
-    KUI_C_EXAMPLE_LOTTIE = 1 << 7,
-    KUI_C_EXAMPLE_PDF = 1 << 8,
-    KUI_C_EXAMPLE_TRAY = 1 << 9,
+    /* 1 << 7 was "lottie" and 1 << 8 was "pdf": no entry set them; a page that needs either does it in its own ready hook. */
+    /* 1 << 9 was "tray": apps/tray_icon_example now sets up its tray icon in its own entry. */
     KUI_C_EXAMPLE_FRAMELESS_SHADOW = 1 << 10,
     KUI_C_EXAMPLE_FRAMELESS_SIZEABLE = 1 << 11,
-    KUI_C_EXAMPLE_CLOSE_TOGETHER = 1 << 12
+    /* 1 << 12 was "close together": apps/multi_window_animation creates and closes its own windows. */
 };
 
 /* What an example's host code gets once the page is loaded and the window is up (also given to
@@ -71,21 +61,21 @@ typedef struct KuiCExampleSpec {
     const char* title;
     int width;
     int height;
-    KuiCExampleKind kind;
-    int variant;
     unsigned flags;
     const char* asset;
     KuiCExampleReadyFn ready; /* NULL when the example is just the page */
-    KuiCExamplePrepareFn prepare;       /* NULL unless the port defines it */
+    KuiCExamplePrepareFn prepare;       /* NULL unless the example defines it */
     KuiCExampleBeforeLoadFn before_load; /* idem */
 } KuiCExampleSpec;
 
 int kui_c_example_run(const KuiCExampleSpec* spec, int argc, char** argv);
 
-/* Defined by the example's own ports/<target>.c (only linked into targets that have one); the
- * generator passes prepare / before_load only when the port defines them. */
-int kui_c_example_ready(const KuiCExampleHost* host);
-int kui_c_example_prepare(int argc, char** argv, KuiWindowProps* props, int* exit_code);
-int kui_c_example_before_load(const KuiCExampleHost* host);
+/* Where the runtime looks for the example's own files, for host code that needs them too (the media
+ * examples load native_media/sample.mp3 / .mp4): `relative` is tried as given, then under assets/ next
+ * to the executable, next to the executable, and one and two directories up under assets/. Both return
+ * 1 and fill `output` (NUL-terminated) on success, 0 when nothing was found / it does not fit. */
+int kui_c_example_find_asset(const char* relative, char* output, size_t capacity);
+/* The directory of the running executable (no trailing separator). */
+int kui_c_example_executable_directory(char* output, size_t capacity);
 
 #endif

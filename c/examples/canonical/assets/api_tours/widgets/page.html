@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — native widgets</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.sandbox { margin-bottom: var(--kx-space-2); padding: var(--kx-space-2); min-height: 40px; overflow: hidden;
+           border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); background: var(--kx-inset); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+#scratch { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); align-items: center; margin-top: var(--kx-space-4);
+           padding: var(--kx-space-2); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm);
+           color: var(--kx-faint); font-size: var(--kx-text-xs); }
+
+/* ---- 本巡览：控件挂在没有边框、没有内边距的容器里，像素检查按「第 i 行占容器顶边往下 i*h 到 (i+1)*h」取点，
+   所以容器高度固定（列表 180 = 6 行 x 30，树 182 = 7 行 x 26，虚拟列表 180 = 7.5 行 x 24），宽度跟面板走。
+   行的颜色由宿主的控件配置给（白底、选中蓝 / 绿、聚焦琥珀色），明暗两套主题下都是这一套，外框只是承托它们的白色面。 */
+/* 三个控件与全部按钮要在 1100×780 的首屏里（像素检查截的是视口，点按钮不能让页面滚走），所以面板最窄 320、1100 宽排三列。 */
+.tour-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.kx-header { margin-bottom: var(--kx-space-4); }
+.toolbar { gap: var(--kx-space-1); }
+.toolbar .kx-btn-sm { padding-top: 3px; padding-bottom: 3px; }
+.frame { margin-bottom: var(--kx-space-2); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm);
+         background: #ffffff; overflow: hidden; }
+.pair { display: flex; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.pair > div { flex: 1 1 0; min-width: 0; }
+.pair .frame { margin-bottom: 0; }
+.cap { margin-bottom: 2px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+#lv-single, #lv-multi { height: 180px; background: #ffffff; }
+#tree-box { height: 182px; background: #ffffff; }
+#vl-box { height: 180px; background: #ffffff; }
+#scratch { display: none; }
+#scratch-tree, #scratch-list { width: 200px; height: 120px; }
+/* 池模式的 VirtualList 用的离屏容器：参与排版（视口高度是真的 120px），但不占首屏、不影响像素检查。 */
+#vlp-box { position: absolute; left: -9999px; top: 0; width: 200px; height: 120px; background: #ffffff; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">native widgets</h1>
+    <p class="kx-subtitle">ListView, TreeView and VirtualList mounted by the host into page containers.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<p class="tour-lead">On start the host runs every call below once and checks the result (the log at the bottom, one row per
+check); the buttons repeat the calls by hand. The API names are the C ABI's; C++, Go and Rust use their own spelling of the same calls.</p>
+<div id="tour-result" data-total="0" data-failed="0">running…</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-list">
+    <h2 class="kx-card-title">ListView</h2>
+    <div class="api">select · deselect · select_range · clear_selection · is_selected ·
+      get_selected · get_focused_index · set_item_count · refresh · scroll_to_index /
+      top / bottom · get_state</div>
+    <p class="note">Two lists of 200 rows (30px): single selection on the left, multi selection
+      on the right. Click rows or use the buttons.</p>
+    <div class="pair">
+      <div><div class="cap">single</div><div class="frame"><div id="lv-single"></div></div></div>
+      <div><div class="cap">multi</div><div class="frame"><div id="lv-multi"></div></div></div>
+    </div>
+    <div class="toolbar">
+      <button id="btn-lv-sel2" class="kx-btn kx-btn-sm" type="button">select(2)</button>
+      <button id="btn-lv-sel4" class="kx-btn kx-btn-sm" type="button">select(4)</button>
+      <button id="btn-lv-range" class="kx-btn kx-btn-sm" type="button">select_range(6,9)</button>
+      <button id="btn-lv-desel" class="kx-btn kx-btn-sm" type="button">deselect(2)</button>
+      <button id="btn-lv-clear" class="kx-btn kx-btn-sm" type="button">clear</button>
+      <button id="btn-lv-goto" class="kx-btn kx-btn-sm" type="button">scroll_to_index(100)</button>
+      <button id="btn-lv-top" class="kx-btn kx-btn-sm" type="button">top</button>
+      <button id="btn-lv-bottom" class="kx-btn kx-btn-sm" type="button">bottom</button>
+      <button id="btn-lv-count" class="kx-btn kx-btn-sm" type="button">set_item_count</button>
+      <button id="btn-lv-refresh" class="kx-btn kx-btn-sm" type="button">refresh</button>
+    </div>
+    <div class="out">
+      <div>single: <span id="lv-single-sel">[]</span></div>
+      <div>multi: <span id="lv-multi-sel">[]</span></div>
+      <div>focus: <span id="lv-focus">-1</span> · rows <span id="lv-start">0</span>-<span id="lv-end">0</span> of <span id="lv-total">0</span></div>
+      <div>event: <span id="lv-event">-</span></div>
+    </div>
+  </section>
+
+  <section class="kx-card" id="p-tree">
+    <h2 class="kx-card-title">TreeView</h2>
+    <div class="api">expand_all · collapse_all · collapse · toggle · select · toggle_select ·
+      select_range · select_all · clear_selection · is_selected · get_selected(_index) ·
+      get_node(_child) · get_node_count · set_node · refresh · scroll_to_node ·
+      get_visible_row_count</div>
+    <p class="note">12 nodes, multi-select, 26px rows.</p>
+    <div class="frame"><div id="tree-box"></div></div>
+    <div class="toolbar">
+      <button id="btn-tree-expand-all" class="kx-btn kx-btn-sm" type="button">expand_all</button>
+      <button id="btn-tree-collapse-all" class="kx-btn kx-btn-sm" type="button">collapse_all</button>
+      <button id="btn-tree-toggle" class="kx-btn kx-btn-sm" type="button">toggle(src)</button>
+      <button id="btn-tree-collapse" class="kx-btn kx-btn-sm" type="button">collapse(core)</button>
+      <button id="btn-tree-select" class="kx-btn kx-btn-sm" type="button">select(core)</button>
+      <button id="btn-tree-toggle-sel" class="kx-btn kx-btn-sm" type="button">toggle_select(docs)</button>
+      <button id="btn-tree-range" class="kx-btn kx-btn-sm" type="button">select_range(main.c)</button>
+      <button id="btn-tree-all" class="kx-btn kx-btn-sm" type="button">select_all</button>
+      <button id="btn-tree-clear" class="kx-btn kx-btn-sm" type="button">clear</button>
+      <button id="btn-tree-scroll" class="kx-btn kx-btn-sm" type="button">scroll_to_node(README)</button>
+      <button id="btn-tree-rename" class="kx-btn kx-btn-sm" type="button">set_node(README)</button>
+    </div>
+    <div class="out">
+      <div>selected: <span id="tree-sel">[]</span> · index <span id="tree-idx">-1</span></div>
+      <div>visible rows: <span id="tree-rows">0</span> of <span id="tree-nodes">0</span> nodes</div>
+      <div>README: <span id="tree-readme">README</span> · scroll <span id="tree-scroll">0</span></div>
+      <div>event: <span id="tree-event">-</span></div>
+    </div>
+  </section>
+
+  <section class="kx-card" id="p-vlist">
+    <h2 class="kx-card-title">VirtualList</h2>
+    <div class="api">set_focused_index · move_focus · insert_items · remove_items ·
+      set_total_items · refresh · scroll_to_index / top / bottom · get_state</div>
+    <p class="note">1000 rows of 24px; only the rows in view are rendered. The focused row is
+      amber; inserted rows read “New n”.</p>
+    <div class="frame"><div id="vl-box"></div></div>
+    <div class="toolbar">
+      <button id="btn-vl-focus" class="kx-btn kx-btn-sm" type="button">set_focused_index(10)</button>
+      <button id="btn-vl-prev" class="kx-btn kx-btn-sm" type="button">move_focus(-1)</button>
+      <button id="btn-vl-next" class="kx-btn kx-btn-sm" type="button">move_focus(+1)</button>
+      <button id="btn-vl-insert" class="kx-btn kx-btn-sm" type="button">insert_items(0,3)</button>
+      <button id="btn-vl-remove" class="kx-btn kx-btn-sm" type="button">remove_items(0,3)</button>
+      <button id="btn-vl-goto" class="kx-btn kx-btn-sm" type="button">scroll_to_index(500)</button>
+      <button id="btn-vl-top" class="kx-btn kx-btn-sm" type="button">top</button>
+      <button id="btn-vl-bottom" class="kx-btn kx-btn-sm" type="button">bottom</button>
+      <button id="btn-vl-total" class="kx-btn kx-btn-sm" type="button">set_total_items</button>
+      <button id="btn-vl-refresh" class="kx-btn kx-btn-sm" type="button">refresh</button>
+    </div>
+    <div class="out">
+      <div>total: <span id="vl-total">0</span> · focus <span id="vl-focus">-1</span></div>
+      <div>rendered rows: <span id="vl-start">0</span>-<span id="vl-end">0</span></div>
+      <div>first row: <span id="vl-first">-</span></div>
+      <div>event: <span id="vl-event">-</span></div>
+    </div>
+  </section>
+</div>
+
+<div id="scratch"><div id="scratch-tree"></div><div id="scratch-list"></div></div>
+<div id="vlp-box"></div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

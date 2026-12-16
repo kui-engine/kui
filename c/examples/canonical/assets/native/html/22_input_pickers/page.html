@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Input Pickers</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示：原生选择器类控件——日期（type=date）、时间（type=time）、日期时间（type=datetime-local）、颜色（type=color）、文件（type=file）。
+   点输入框（或日历 / 时钟图标）弹出引擎自带的选择器，选中之后控件派发真实的 input 与 change 事件；宿主在外层容器上各听一个 input 与 change，读事件目标控件此刻真实的值，
+   写进卡片里的读数、事件计数和右下角的事件日志（最新在上）——没有任何写死的值。颜色卡片里的色块跟着控件的值变。「disabled」的日期框不响应点击。 */
+.grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-4); }
+.pick { display: flex; flex-direction: column; gap: var(--kx-space-2); min-width: 0; }
+.pick .kx-card-title { margin: 0; }
+.pick input[type="date"], .pick input[type="time"], .pick input[type="datetime-local"], .pick input[type="file"] { width: 100%; }
+.pick input[type="color"] { width: 56px; height: 32px; padding: 0; border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); background: transparent; }
+.out { padding: 4px 8px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-xs); color: var(--kx-text); min-height: 24px; word-break: break-all; }
+.cnt { font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.color-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.swatch { width: 32px; height: 32px; border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); background-color: #3b82f6; }
+.dis-label { margin-top: var(--kx-space-1); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.log { height: 128px; }
+.picker-in { padding: 6px 8px; background: var(--kx-inset); color: var(--kx-text); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); font-family: var(--kx-font); font-size: var(--kx-text-sm); }
+.picker-in:disabled { opacity: 0.5; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Input Pickers</h1>
+    <p class="kx-subtitle">Pickers fire real input and change events with the value.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main id="grid" class="grid">
+  <section class="kx-card pick">
+    <h2 class="kx-card-title">Date</h2>
+    <input id="dateIn" class="picker-in" type="date" value="2025-03-21">
+    <div id="dateOut" class="out">-</div>
+    <div id="dateCnt" class="cnt">input 0 · change 0</div>
+    <div class="dis-label">Disabled:</div>
+    <input id="dateOff" class="picker-in" type="date" value="2024-01-01" disabled>
+  </section>
+  <section class="kx-card pick">
+    <h2 class="kx-card-title">Time</h2>
+    <input id="timeIn" class="picker-in" type="time" value="14:30">
+    <div id="timeOut" class="out">-</div>
+    <div id="timeCnt" class="cnt">input 0 · change 0</div>
+  </section>
+  <section class="kx-card pick">
+    <h2 class="kx-card-title">Date and time</h2>
+    <input id="dtIn" class="picker-in" type="datetime-local" value="2025-03-21T14:30">
+    <div id="dtOut" class="out">-</div>
+    <div id="dtCnt" class="cnt">input 0 · change 0</div>
+  </section>
+  <section class="kx-card pick">
+    <h2 class="kx-card-title">Color</h2>
+    <div class="color-row">
+      <input id="colorIn" type="color" value="#3b82f6">
+      <div id="swatch" class="swatch"></div>
+    </div>
+    <div id="colorOut" class="out">-</div>
+    <div id="colorCnt" class="cnt">input 0 · change 0</div>
+  </section>
+  <section class="kx-card pick">
+    <h2 class="kx-card-title">File</h2>
+    <input id="fileIn" class="picker-in" type="file">
+    <div id="fileOut" class="out">-</div>
+    <div id="fileCnt" class="cnt">input 0 · change 0</div>
+  </section>
+  <section class="kx-card pick">
+    <h2 class="kx-card-title">Event log</h2>
+    <div id="log" class="kx-log"></div>
+  </section>
+</main>
+</body>
+</html>

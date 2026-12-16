@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Writing Mode</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：writing-mode——文字沿哪个方向排：horizontal-tb 是横排（一行的厚度是行高、长度是文字的宽），vertical-rl / vertical-lr 是竖排（盒子的宽高对调：厚度变成宽、长度变成高；
+   rl 是下一列在左边、lr 是下一列在右边）。#w1～#w3 是三个只含一个单词的行内块，下拉改它们的 writing-mode、滑块改 line-height（一行的厚度），
+   左下角的读数是引擎排好版之后的真实尺寸：每个单词盒子的宽 × 高、文字沿哪个方向排（由第一个盒子是宽还是高推出来）、一行的厚度（盒子较窄的那条边，应当等于行高）。
+   竖排不在 KUI 的支持范围内（docs/adr/ADR-001-out-of-scope-features.md D-01）：只含纯文字的块能竖排，块里有行内元素或换行就仍然横排，也没有 text-orientation，
+   多行文字怎么分列、汉字的竖排字距也与浏览器不同，所以样例里只放单个西文单词，读的是盒子尺寸。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 160px; padding: 12px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.wm { box-sizing: border-box; padding: 12px; height: 136px; overflow: hidden; background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-border); font-size: 24px; line-height: 28px; font-weight: 600; color: #ffffff; writing-mode: horizontal-tb; }
+.w { display: inline-block; vertical-align: top; margin-right: 16px; }
+.w1 { background: var(--kx-demo-1); }
+.w2 { background: var(--kx-demo-2); }
+.w3 { background: var(--kx-demo-3); }
+.notice { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-bottom: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Writing Mode</h1>
+    <p class="kx-subtitle">Which way text runs, and where the next line goes. Not a supported layout mode.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="notice"><span class="kx-tag kx-tag-warning">Out of scope</span><span>KUI turns plain-text blocks vertical, but inline elements and line breaks inside them stay horizontal.</span></div>
+    <div id="stage" class="stage">
+      <div id="wm" class="wm"><div id="w1" class="w w1">Vertical</div><div id="w2" class="w w2">Writing</div><div id="w3" class="w w3">Mode</div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">word 1 (w × h)</span><span id="rW1" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">word 2 (w × h)</span><span id="rW2" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">word 3 (w × h)</span><span id="rW3" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">the text runs</span><span id="rRuns" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">line thickness</span><span id="rThick" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Writing mode</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="mode">writing-mode</label>
+          <select id="mode" class="kx-select sm">
+            <option value="horizontal-tb" selected>horizontal-tb</option>
+            <option value="vertical-rl">vertical-rl</option>
+            <option value="vertical-lr">vertical-lr</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="lh">line-height: <span id="lhValue" class="kx-mono">28px</span></label>
+          <input id="lh" class="kx-range" type="range" min="24" max="40" step="4" value="28">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

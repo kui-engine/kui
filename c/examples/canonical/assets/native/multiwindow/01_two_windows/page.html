@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Two Windows</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 两个独立窗口共用这一张页面：宿主在每个窗口里各载入一份、各自设 data-role（primary / secondary），所以两个窗口各有自己的文档、样式、计数和主题——
+   在一个窗口里点什么都不会改到另一个。次窗口用绿色强调色，一眼分得出。 */
+:root[data-role="secondary"][data-theme="dark"] { --kx-accent: #34d399; --kx-accent-hover: #6ee7b7; --kx-accent-text: #052e22; --kx-accent-soft: rgba(52, 211, 153, 0.18); --kx-focus-ring: rgba(110, 231, 183, 0.55); }
+:root[data-role="secondary"][data-theme="light"] { --kx-accent: #047857; --kx-accent-hover: #065f46; --kx-accent-text: #ffffff; --kx-accent-soft: rgba(4, 120, 87, 0.12); --kx-focus-ring: rgba(4, 120, 87, 0.45); }
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-4); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { color: var(--kx-accent); }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 440px; }
+.row { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.row > .kx-card { flex: 1 1 0; min-width: 0; padding: var(--kx-space-3) var(--kx-space-4); }
+.row .kx-card-title { margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); text-align: right; }
+.counter { display: flex; flex-direction: column; align-items: flex-start; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.counter .kx-stat-value { font-size: 32px; line-height: 1.1; color: var(--kx-accent); }
+.counter .btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.counter .kx-btn { padding: var(--kx-space-1) var(--kx-space-3); white-space: nowrap; }
+.acts { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.hint { margin: 0; min-height: 20px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 id="who" class="kx-title">Primary Window</h1>
+    <p class="lead">Two independent windows: each one has its own document, styles, counter and theme. Nothing you do here changes the other window.</p>
+  </div>
+  <span id="slot" class="kx-tag kx-tag-accent">Window 1 of 2</span>
+</header>
+<div class="row">
+  <section class="kx-card" aria-label="This window">
+    <h2 class="kx-card-title">This window</h2>
+    <div class="fact"><span class="fact-key">Title</span><span id="titleText" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Size (CSS px)</span><span id="sizeText" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Position</span><span id="posText" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Focus</span><span id="focusText" class="fact-val">-</span></div>
+  </section>
+  <section class="kx-card" aria-label="Own state">
+    <h2 class="kx-card-title">Own counter</h2>
+    <div class="counter">
+      <span id="count" class="kx-stat-value">0</span>
+      <div class="btns">
+        <button id="incBtn" class="kx-btn kx-btn-primary" type="button">Count +1</button>
+        <button id="zeroBtn" class="kx-btn" type="button">Reset</button>
+      </div>
+    </div>
+    <div class="fact"><span class="fact-key">Windows open</span><span id="openCount" class="fact-val">2</span></div>
+  </section>
+</div>
+<div class="acts">
+  <button id="themeBtn" class="kx-btn" type="button">Light theme</button>
+  <button id="focusOther" class="kx-btn" type="button">Focus the other window</button>
+  <button id="closeBtn" class="kx-btn kx-btn-danger" type="button">Close this window</button>
+</div>
+<p id="hint" class="hint"></p>
+</body>
+</html>

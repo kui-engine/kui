@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tank Game (Lua)</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 整页撑满窗口：头部、主区（战场卡片 + 右侧面板）。战场卡片里的 #arena 占满剩下的空间，画布按它的尺寸等比缩放（页面 Lua 的 fitCanvas）。 */
+body.kx-page { height: 100vh; display: flex; flex-direction: column; }
+.kx-header { flex: 0 0 auto; margin-bottom: var(--kx-space-4); }
+.game-main { flex: 1 1 0; min-height: 0; }
+.field-card { display: flex; flex-direction: column; min-height: 0; padding: var(--kx-space-3) var(--kx-space-4); }
+.field-head { justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.field-head .kx-card-title { margin: 0; }
+#arena { position: relative; flex: 1 1 0; min-height: 0; background: var(--kx-inset); border-radius: var(--kx-radius); }
+/* 画布的位图固定 800 x 600（游戏世界坐标），显示尺寸由脚本按 #arena 等比算好写进 width / height，居中摆放。 */
+#game { position: absolute; display: block; outline: 1px solid var(--kx-border-strong); }
+.side { width: 236px; display: flex; flex-direction: column; gap: var(--kx-space-2); overflow-y: auto; }
+.side .kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.side .kx-card-title { margin-bottom: var(--kx-space-2); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; white-space: nowrap; }
+.seed-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.seed-row .kx-label { margin: 0; }
+#seed { flex: 1 1 0; min-width: 0; }
+#seedNote { font-size: var(--kx-text-xs); }
+#seedNote.invalid { color: var(--kx-danger); }
+.hud { display: grid; grid-template-columns: auto 1fr; column-gap: var(--kx-space-3); row-gap: 2px; font-size: var(--kx-text-sm); line-height: 1.35; }
+.hud dt { color: var(--kx-muted); }
+.hud dd { margin: 0; text-align: right; font-family: var(--kx-font-mono); color: var(--kx-text); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.swatch.player { background: #2563eb; }
+.swatch.ai { background: #dc2626; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tank Game (Lua)</h1>
+    <p class="kx-subtitle">All page Lua on a canvas. WASD drive, Q / E turret, Space fires, P pauses.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split game-main">
+  <section class="kx-card kx-grow field-card">
+    <div class="kx-row field-head">
+      <h2 class="kx-card-title">Battlefield</h2>
+      <span id="state" class="kx-tag kx-tag-info">Ready</span>
+    </div>
+    <div id="arena"><canvas id="game" width="800" height="600"></canvas></div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Round</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="start" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Start</button>
+          <button id="newRound" class="kx-btn kx-btn-sm" type="button">New round</button>
+        </div>
+        <div class="btn-row">
+          <button id="step" class="kx-btn kx-btn-sm" type="button">+1 tick</button>
+          <button id="stepSecond" class="kx-btn kx-btn-sm" type="button">+1 s</button>
+        </div>
+        <div class="seed-row">
+          <label class="kx-label" for="seed">Seed</label>
+          <input id="seed" class="kx-input" type="text" value="2026">
+        </div>
+        <span id="seedNote" class="kx-muted">Same seed, same game.</span>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Status</h2>
+      <dl class="hud">
+        <dt>Tick</dt><dd id="tick">0</dd>
+        <dt><span class="swatch player"></span>Player HP</dt><dd id="playerHp">5 / 5</dd>
+        <dt><span class="swatch ai"></span>AI HP</dt><dd id="aiHp">5 / 5</dd>
+        <dt>Score</dt><dd id="score">0 : 0</dd>
+        <dt>Player at</dt><dd id="playerPos">280, 420</dd>
+        <dt>Heading</dt><dd id="playerHeading">0° / 0°</dd>
+        <dt>AI mode</dt><dd id="aiMode">Patrol</dd>
+        <dt>AI at</dt><dd id="aiPos">520, 180</dd>
+        <dt>Shells</dt><dd id="shells">0</dd>
+      </dl>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 整个游戏都在这段 Lua 里：固定步长（每一拍 1/60 秒）推进世界，画到 800 x 600 的画布上，状态写进右侧面板。
+-- 世界只由「种子 + 第几拍 + 每拍的按键」决定：障碍物、AI 巡逻方向、AI 重生点都取自同一个带种子的线性同余发生器，
+-- 冷却与重生倒计时按拍数计，所以同一个种子、同样的按键序列总得到同样的画面。
+-- 「Start」开始 / 暂停 / 继续（P 键同样），暂停或开局前「+1 tick」「+1 s」手动推进；「New round」按输入框里的种子重开一局。
+-- 按键既记「按住」也记「按过」：一拍里按下又松开的短按也会生效一拍（暂停时按 W 再点「+1 tick」，坦克前进一拍）。
+local W, H = 800, 600
+local PI = math.pi
+local TANK_W, TANK_H = 24, 32
+local MOVE_STEP = 2            -- 每拍前进像素（120 px/s）
+local TURN_STEP = 0.05         -- 每拍车身转角（3 rad/s）
+local TURRET_STEP = 2.5 / 60   -- 每拍炮塔转角
+local SHELL_R = 4
+local SHELL_STEP = 5           -- 每拍炮弹位移（300 px/s）
+local SHELL_LIFE = 150         -- 炮弹存活拍数（2.5 s）
+local FIRE_COOLDOWN = 36       -- 两次开火间隔拍数（0.6 s）
+local RESPAWN_TICKS = 180      -- 被击毁后多少拍重生（3 s）
+local HP = 5
+local AI_DETECT, AI_FIRE = 250, 200
+local OBSTACLES = 10
+local DEFAULT_SEED = 2026
+local MODE_NAMES = { patrol = "Patrol", chase = "Chase", attack = "Attack" }
+local GAME_KEYS = { w = true, a = true, s = true, d = true, q = true, e = true, [" "] = true, p = true }
+
+local function byId(id) return document:getElementById(id) end
+local canvas = byId("game")
+local ctx = canvas:getContext("2d")
+local arena = byId("arena")
+
+-- 带种子的线性同余发生器（32 位，Numerical Recipes 的系数）：整数运算，任何平台结果相同。
+local rngState = 0
+local function seedRandom(seed) rngState = seed % 4294967296 end
+local function random()
+  rngState = (rngState * 1664525 + 1013904223) % 4294967296
+  return rngState / 4294967296
+end
+local function randomInt(lo, hi) return lo + math.floor(random() * (hi - lo + 1)) end
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+local function normAngle(a)
+  while a > PI do a = a - 2 * PI end
+  while a < -PI do a = a + 2 * PI end
+  return a
+end
+local function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh)
+  return math.abs(ax - bx) < (aw + bw) / 2 and math.abs(ay - by) < (ah + bh) / 2
+end
+
+local PLAYER_SPAWN = { x = W / 2 - 120, y = H / 2 + 120, heading = 0 }
+local AI_SPAWN = { x = W / 2 + 120, y = H / 2 - 120, heading = PI }
+
+local game = {}
+local held, tapped = {}, {}
+local playing, started = false, false
+local loopId = nil
+
+local function makeTank(spawn, isPlayer)
+  return { x = spawn.x, y = spawn.y, heading = spawn.heading, turret = 0, hp = HP, alive = true,
+           cd = isPlayer and 0 or 90, respawnIn = 0, isPlayer = isPlayer, mode = "patrol", timer = 0, patrolDir = 0 }
+end
+
+local function tankHitsObstacle(tx, ty)
+  for _, o in ipairs(game.obstacles) do
+    if rectOverlap(tx, ty, TANK_W + 2, TANK_H + 2, o.x + o.w / 2, o.y + o.h / 2, o.w, o.h) then return true end
+  end
+  return false
+end
+
+-- 障碍物不落在两个出生点周围 100 x 100 之内（旧版会把坦克生在障碍物里）。
+local function nearSpawn(o)
+  for _, s in ipairs({ PLAYER_SPAWN, AI_SPAWN }) do
+    if rectOverlap(o.x + o.w / 2, o.y + o.h / 2, o.w, o.h, s.x, s.y, 100, 100) then return true end
+  end
+  return false
+end
+
+local function newWorld(seed)
+  seedRandom(seed)
+  game = { seed = seed, tick = 0, obstacles = {}, shells = {}, playerScore = 0, aiScore = 0 }
+  while #game.obstacles < OBSTACLES do
+    local o = { x = randomInt(60, W - 110), y = randomInt(60, H - 110), w = randomInt(20, 50), h = randomInt(20, 50) }
+    if not nearSpawn(o) then game.obstacles[#game.obstacles + 1] = o end
+  end
+  game.player = makeTank(PLAYER_SPAWN, true)
+  game.ai = makeTank(AI_SPAWN, false)
+end
+
+local function moveTank(tank, dx, dy)
+  if not tankHitsObstacle(tank.x + dx, tank.y + dy) then
+    tank.x, tank.y = tank.x + dx, tank.y + dy
+  elseif dx ~= 0 and not tankHitsObstacle(tank.x + dx, tank.y) then
+    tank.x = tank.x + dx
+  elseif dy ~= 0 and not tankHitsObstacle(tank.x, tank.y + dy) then
+    tank.y = tank.y + dy
+  end
+  tank.x = clamp(tank.x, 30, W - 30)
+  tank.y = clamp(tank.y, 30, H - 30)
+end
+
+local function fire(tank)
+  if tank.cd > 0 then return end
+  local angle = tank.heading + tank.turret
+  game.shells[#game.shells + 1] = {
+    x = tank.x + math.sin(angle) * 20, y = tank.y - math.cos(angle) * 20,
+    vx = math.sin(angle) * SHELL_STEP, vy = -math.cos(angle) * SHELL_STEP,
+    life = SHELL_LIFE, fromPlayer = tank.isPlayer,
+  }
+  tank.cd = FIRE_COOLDOWN
+end
+
+local function respawn(tank)
+  tank.hp, tank.alive, tank.cd, tank.turret = HP, true, 120, 0
+  if tank.isPlayer then
+    tank.x, tank.y, tank.heading = PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.heading
+  else
+    repeat
+      tank.x, tank.y = randomInt(80, W - 80), randomInt(80, H - 80)
+    until not tankHitsObstacle(tank.x, tank.y)
+    tank.heading = random() * 2 * PI
+    tank.mode, tank.timer = "patrol", 0
+  end
+end
+
+-- 被击毁的坦克倒数重生；返回 true 表示这一拍它不动。
+local function waitRespawn(tank)
+  if tank.alive then return false end
+  tank.respawnIn = tank.respawnIn - 1
+  if tank.respawnIn <= 0 then respawn(tank) end
+  return true
+end
+
+local function updatePlayer(input)
+  local p = game.player
+  if waitRespawn(p) then return end
+  if p.cd > 0 then p.cd = p.cd - 1 end
+  local move = (input.w and 1 or 0) - (input.s and 1 or 0)
+  local turn = (input.d and 1 or 0) - (input.a and 1 or 0)
+  p.heading = p.heading + turn * TURN_STEP
+  moveTank(p, math.sin(p.heading) * move * MOVE_STEP, -math.cos(p.heading) * move * MOVE_STEP)
+  p.turret = p.turret + ((input.e and 1 or 0) - (input.q and 1 or 0)) * TURRET_STEP
+  if input[" "] then fire(p) end
+end
+
+local function updateAI()
+  local ai, p = game.ai, game.player
+  if waitRespawn(ai) then return end
+  if ai.cd > 0 then ai.cd = ai.cd - 1 end
+  local d = dist(ai, p)
+  if ai.mode == "patrol" then
+    ai.timer = ai.timer - 1
+    if ai.timer <= 0 then
+      ai.patrolDir = (random() - 0.5) * 2 * PI
+      ai.timer = randomInt(60, 240)
+    end
+    ai.heading = ai.heading + clamp(normAngle(ai.patrolDir - ai.heading), -TURN_STEP, TURN_STEP)
+    moveTank(ai, math.sin(ai.heading) * MOVE_STEP * 0.4, -math.cos(ai.heading) * MOVE_STEP * 0.4)
+    if p.alive and d < AI_DETECT then ai.mode = "chase" end
+  elseif ai.mode == "chase" then
+    local target = math.atan(p.x - ai.x, -(p.y - ai.y))
+    ai.heading = ai.heading + clamp(normAngle(target - ai.heading), -TURN_STEP, TURN_STEP)
+    ai.turret = normAngle(target - ai.heading)
+    moveTank(ai, math.sin(ai.heading) * MOVE_STEP * 0.6, -math.cos(ai.heading) * MOVE_STEP * 0.6)
+    if d < AI_FIRE then ai.mode = "attack" elseif d > AI_DETECT * 1.5 then ai.mode, ai.timer = "patrol", 0 end
+  else
+    local target = math.atan(p.x - ai.x, -(p.y - ai.y))
+    ai.turret = normAngle(target - ai.heading)
+    ai.heading = ai.heading + clamp(normAngle(target - ai.heading), -TURN_STEP * 0.3, TURN_STEP * 0.3)
+    if p.alive then fire(ai) end
+    if d > AI_FIRE * 1.3 then ai.mode = "chase" end
+  end
+end
+
+local function hitTank(tank, shell)
+  if not tank.alive or dist(shell, tank) >= 18 then return false end
+  tank.hp = tank.hp - 1
+  if tank.hp <= 0 then
+    tank.alive, tank.respawnIn = false, RESPAWN_TICKS
+    if tank.isPlayer then game.aiScore = game.aiScore + 1 else game.playerScore = game.playerScore + 1 end
+  end
+  return true
+end
+
+local function updateShells()
+  local i = 1
+  while i <= #game.shells do
+    local s = game.shells[i]
+    s.x, s.y, s.life = s.x + s.vx, s.y + s.vy, s.life - 1
+    local gone = s.life <= 0 or s.x < 0 or s.x > W or s.y < 0 or s.y > H
+    if not gone then gone = hitTank(s.fromPlayer and game.ai or game.player, s) end
+    if not gone then
+      for _, o in ipairs(game.obstacles) do
+        if rectOverlap(s.x, s.y, SHELL_R * 2, SHELL_R * 2, o.x + o.w / 2, o.y + o.h / 2, o.w, o.h) then gone = true; break end
+      end
+    end
+    if gone then table.remove(game.shells, i) else i = i + 1 end
+  end
+end
+
+local function drawTank(tank, body, turret)
+  if not tank.alive then return end
+  ctx:save(); ctx:translate(tank.x, tank.y); ctx:rotate(tank.heading)
+  ctx.fillStyle = body; ctx:fillRect(-TANK_W / 2, -TANK_H / 2, TANK_W, TANK_H)
+  ctx.fillStyle = "#333333"
+  ctx:fillRect(-TANK_W / 2 - 3, -TANK_H / 2, 4, TANK_H); ctx:fillRect(TANK_W / 2 - 1, -TANK_H / 2, 4, TANK_H)
+  ctx:rotate(tank.turret); ctx.fillStyle = turret
+  ctx:beginPath(); ctx:arc(0, 0, 10, 0, 2 * PI); ctx:fill()
+  ctx:fillRect(-3, -28, 6, 20)
+  ctx:restore()
+end
+
+local function render()
+  ctx.fillStyle = "#16213e"; ctx:fillRect(0, 0, W, H)
+  ctx.strokeStyle = "rgba(255,255,255,0.05)"; ctx.lineWidth = 1
+  for x = 0, W, 40 do ctx:beginPath(); ctx:moveTo(x, 0); ctx:lineTo(x, H); ctx:stroke() end
+  for y = 0, H, 40 do ctx:beginPath(); ctx:moveTo(0, y); ctx:lineTo(W, y); ctx:stroke() end
+  ctx.strokeStyle = "#4a5568"; ctx.lineWidth = 3; ctx:strokeRect(10, 10, W - 20, H - 20)
+  ctx.fillStyle = "#374151"; ctx.strokeStyle = "#4b5563"; ctx.lineWidth = 1
+  for _, o in ipairs(game.obstacles) do ctx:fillRect(o.x, o.y, o.w, o.h); ctx:strokeRect(o.x, o.y, o.w, o.h) end
+  for _, s in ipairs(game.shells) do
+    ctx.fillStyle = s.fromPlayer and "#60a5fa" or "#f87171"
+    ctx:beginPath(); ctx:arc(s.x, s.y, SHELL_R, 0, 2 * PI); ctx:fill()
+  end
+  drawTank(game.player, "#2563eb", "#3b82f6")
+  drawTank(game.ai, "#dc2626", "#ef4444")
+end
+
+local function degrees(rad)
+  local d = math.floor(math.deg(rad) + 0.5) % 360
+  return d .. "°"
+end
+
+local function showStatus()
+  local p, ai = game.player, game.ai
+  byId("tick").textContent = tostring(game.tick)
+  byId("playerHp").textContent = p.alive and (p.hp .. " / " .. HP) or ("Respawn in " .. p.respawnIn)
+  byId("aiHp").textContent = ai.alive and (ai.hp .. " / " .. HP) or ("Respawn in " .. ai.respawnIn)
+  byId("score").textContent = game.playerScore .. " : " .. game.aiScore
+  byId("playerPos").textContent = string.format("%.0f, %.0f", p.x, p.y)
+  byId("playerHeading").textContent = degrees(p.heading) .. " / " .. degrees(p.turret)
+  byId("aiMode").textContent = MODE_NAMES[ai.mode]
+  byId("aiPos").textContent = string.format("%.0f, %.0f", ai.x, ai.y)
+  byId("shells").textContent = tostring(#game.shells)
+end
+
+local function step()
+  local input = {}
+  for k in pairs(GAME_KEYS) do input[k] = held[k] or tapped[k] end
+  tapped = {}
+  updatePlayer(input)
+  updateAI()
+  updateShells()
+  game.tick = game.tick + 1
+end
+
+local function showState()
+  local tag, start = byId("state"), byId("start")
+  local label = playing and "Playing" or (started and "Paused" or "Ready")
+  tag.textContent = label
+  tag.className = "kx-tag " .. (playing and "kx-tag-success" or (started and "kx-tag-warning" or "kx-tag-info"))
+  start.textContent = playing and "Pause" or (started and "Resume" or "Start")
+  for _, id in ipairs({ "step", "stepSecond" }) do
+    if playing then byId(id):setAttribute("disabled", "disabled") else byId(id):removeAttribute("disabled") end
+  end
+end
+
+local function redraw() render(); showStatus() end
+
+local function setPlaying(on)
+  if on == playing then return end
+  playing = on
+  if on then
+    started = true
+    loopId = setInterval(function() step(); redraw() end, 16)
+  elseif loopId then
+    clearInterval(loopId); loopId = nil
+  end
+  showState()
+end
+
+local function advance(ticks)
+  if playing then return end
+  started = true
+  for _ = 1, ticks do step() end
+  showState()
+  redraw()
+end
+
+local function readSeed()
+  local text = byId("seed").value or ""
+  local digits = text:match("^%s*(%d+)%s*$")
+  if not digits or #digits > 9 then return nil end
+  return math.tointeger(tonumber(digits))
+end
+
+local function newRound()
+  local seed = readSeed()
+  local note = byId("seedNote")
+  if not seed then
+    note.textContent = "Seed must be a whole number (0 to 999999999)."
+    note.className = "invalid"
+    return
+  end
+  note.textContent = "Same seed, same game."
+  note.className = "kx-muted"
+  setPlaying(false)
+  started = false
+  held, tapped = {}, {}
+  newWorld(seed)
+  showState()
+  redraw()
+end
+
+-- 画布的显示尺寸：按 #arena 的内容区等比缩放 800 x 600 并居中。窗口变大变小时 ResizeObserver 再算一次。
+local function fitCanvas()
+  local aw, ah = arena.clientWidth, arena.clientHeight
+  if aw <= 0 or ah <= 0 then return end
+  local scale = math.min(aw / W, ah / H)
+  local cw, ch = math.floor(W * scale), math.floor(H * scale)
+  canvas.style:setProperty("width", cw .. "px")
+  canvas.style:setProperty("height", ch .. "px")
+  canvas.style:setProperty("left", math.floor((aw - cw) / 2) .. "px")
+  canvas.style:setProperty("top", math.floor((ah - ch) / 2) .. "px")
+end
+
+document:addEventListener("keydown", function(e)
+  local k = string.lower(e.key or "")
+  if not GAME_KEYS[k] then return end
+  if e.target and e.target.id == "seed" then return end
+  e:preventDefault()
+  if k == "p" then
+    if not e["repeat"] then setPlaying(not playing) end
+    return
+  end
+  held[k], tapped[k] = true, true
+end)
+document:addEventListener("keyup", function(e)
+  local k = string.lower(e.key or "")
+  if not GAME_KEYS[k] then return end
+  if e.target and e.target.id == "seed" then return end
+  e:preventDefault()
+  held[k] = false
+end)
+
+byId("start"):addEventListener("click", function() setPlaying(not playing) end)
+byId("step"):addEventListener("click", function() advance(1) end)
+byId("stepSecond"):addEventListener("click", function() advance(60) end)
+byId("newRound"):addEventListener("click", newRound)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+ResizeObserver.new(function() fitCanvas() end):observe(arena)
+fitCanvas()
+newWorld(DEFAULT_SEED)
+showState()
+redraw()
+</script>
+</body>
+</html>

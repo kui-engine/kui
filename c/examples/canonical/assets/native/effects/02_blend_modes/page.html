@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Blend Modes</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：mix-blend-mode——一个元素怎么和它下面已经画好的东西混色。#sb 是一个 isolation: isolate 的叠层（混合只发生在它里面，不会混进舞台背景），
+   底层 .bg 是四条纯色竖带，上层 #fg 是被混合的那一层（两块纯色，或一条黑到白的渐变）。下拉选混合模式，滑块给上层的不透明度；
+   宿主把它们写成 #fg 的内联样式，再读引擎给出的 opacity 计算值。舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 248px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.sb { position: relative; width: 320px; height: 176px; isolation: isolate; }
+.bg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(90deg, #ef4444 0%, #ef4444 25%, #22c55e 25%, #22c55e 50%, #3b82f6 50%, #3b82f6 75%, #eab308 75%, #eab308 100%); }
+.fg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.fg.blocks { background: linear-gradient(180deg, #a855f7 0%, #a855f7 50%, #808080 50%, #808080 100%); }
+.fg.ramp { background: linear-gradient(90deg, #000000, #ffffff); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 104px; flex: 0 0 104px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Blend Modes</h1>
+    <p class="kx-subtitle">mix-blend-mode: how a layer mixes with the colours painted under it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Two layers, one blend</h2>
+    <div id="stage" class="stage">
+      <div id="sb" class="sb">
+        <div class="bg"></div>
+        <div id="fg" class="fg blocks"></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">You wrote</span><span id="rWrote" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Engine reports</span><span id="rOpacity" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Per channel</span><span id="rFormula" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Blend</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="mode">Mode</label>
+          <select id="mode" class="kx-select sm">
+            <option value="normal" selected>normal</option>
+            <option value="multiply">multiply</option>
+            <option value="screen">screen</option>
+            <option value="overlay">overlay</option>
+            <option value="darken">darken</option>
+            <option value="lighten">lighten</option>
+            <option value="color-dodge">color-dodge</option>
+            <option value="color-burn">color-burn</option>
+            <option value="hard-light">hard-light</option>
+            <option value="soft-light">soft-light</option>
+            <option value="difference">difference</option>
+            <option value="exclusion">exclusion</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="op">Layer opacity: <span id="opValue" class="kx-mono">100</span></label>
+          <input id="op" class="kx-range" type="range" min="0" max="100" step="10" value="100">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Top layer</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="src">Picture</label>
+          <select id="src" class="kx-select sm">
+            <option value="blocks" selected>Two colour blocks</option>
+            <option value="ramp">Black-to-white ramp</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — HTML Loader</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示：Document::loadFile 从磁盘文件加载 HTML。左边的文本框是一页示例 HTML（可以改），Save 把它写进「File path」指的文件，Load file 用 loadFile 把那个文件加载成当前文档——
+   加载成功时窗口里换成文件的内容，底部多一条加载器工具条（文件名 · 元素个数 · 耗时 · 标题，Back to loader 回到这个面板）；文件打不开（路径不存在 / 是目录）时 loadFile 返回 false，
+   面板原样留着，右边「Result」写出真实结果：状态、文件大小、加载耗时、文档标题、元素个数。示例页里的 <link href="theme.css"> 按文件所在的目录解析（loadFile 成功后文档的基准路径就是文件的目录），
+   在同一个文件夹里放一个 theme.css 再加载一遍就看得到。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.card-head .kx-card-title { margin: 0; }
+.source { height: 232px; min-height: 232px; resize: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 16px; white-space: pre; overflow: auto; }
+.path-row { display: flex; flex-direction: row; align-items: flex-end; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.path-row .kx-field { flex: 1; min-width: 0; }
+.path { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); padding: 7px 8px; }
+.res { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.res-row { display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--kx-space-2); border-bottom: 1px solid var(--kx-border); }
+.res-row:last-child { border-bottom: none; padding-bottom: 0; }
+.res-name { font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.res-val { font-size: var(--kx-text-sm); color: var(--kx-text); word-break: break-all; }
+.res-val.ok { color: var(--kx-success); }
+.res-val.fail { color: var(--kx-danger); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">HTML Loader</h1>
+    <p class="kx-subtitle">Write a page to a file, then load it with loadFile().</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Page source</h2>
+      <span class="kx-tag kx-tag-accent">edit, save, load</span>
+    </div>
+    <textarea id="source" class="kx-textarea source" spellcheck="false"><!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sample page</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body { font-family: "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; padding: 32px; }
+h1 { color: #7dd3fc; }
+.card { background: #1e293b; padding: 16px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<h1 id="sampleTitle">Hello from a file</h1>
+<div class="card"><p id="sampleText">This page was loaded with Document::loadFile.</p></div>
+</body>
+</html></textarea>
+    <div class="path-row">
+      <div class="kx-field">
+        <label class="kx-label" for="path">File path</label>
+        <input id="path" class="kx-input path" type="text" spellcheck="false" value="">
+      </div>
+      <button id="saveBtn" class="kx-btn" type="button">Save</button>
+      <button id="loadBtn" class="kx-btn kx-btn-primary" type="button">Load file</button>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Result</h2>
+      <div class="res">
+        <div class="res-row"><span class="res-name">status</span><span id="rStatus" class="res-val">Nothing done yet</span></div>
+        <div class="res-row"><span class="res-name">file size</span><span id="rSize" class="res-val kx-mono">-</span></div>
+        <div class="res-row"><span class="res-name">load time</span><span id="rTime" class="res-val kx-mono">-</span></div>
+        <div class="res-row"><span class="res-name">document title</span><span id="rTitle" class="res-val">-</span></div>
+        <div class="res-row"><span class="res-name">elements</span><span id="rElements" class="res-val kx-mono">-</span></div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

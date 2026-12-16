@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Virtual List Example</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 本例演示两个虚拟化组件撑大数据量：VirtualList（十万行，只把视口里的几十行放进 DOM，滚动时回收复用）与 ListView
+   （五万项的单选列表，图标 + 两行文字，每 50 项一个禁用项）。行的样式全写在这里（宿主只给行加类），颜色都取共享样式的主题色；
+   ListView 的行色由组件配置决定，宿主把 var(--kx-…) 传进去，所以切明暗主题时列表跟着换色。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.left .kx-card { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.right { width: 290px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.right .kx-card { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.list { box-sizing: border-box; border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); background: var(--kx-inset); }
+#vlist { height: 226px; }
+#lview { height: 128px; }
+#lview:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.vrow { box-sizing: border-box; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 0 var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-text); white-space: nowrap; }
+.vrow.even { background: var(--kx-raised); }
+.vrow .idx { width: 52px; flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.vrow .txt { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.vrow .par { flex: none; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.vrow.milestone .txt { color: var(--kx-warning); font-weight: 600; }
+.vrow.major .txt { color: var(--kx-danger); }
+.btns { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.btns .kx-btn { white-space: nowrap; }
+.go { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.go input { width: 80px; }
+.go .kx-btn { white-space: nowrap; }
+pre.read { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.35; color: var(--kx-text); white-space: pre; }
+.msg { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.lv-foot { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Virtual List Example</h1>
+    <p class="kx-subtitle">100,000 rows and 50,000 items, but only the visible rows are in the DOM.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="left">
+    <section class="kx-card" aria-label="VirtualList">
+      <h2 class="kx-card-title">VirtualList · 32 px rows</h2>
+      <div id="vlist" class="list"></div>
+      <div class="btns">
+        <button id="insStart" class="kx-btn kx-btn-sm" type="button">+1000 start</button>
+        <button id="insMid" class="kx-btn kx-btn-sm" type="button">+1000 middle</button>
+        <button id="insEnd" class="kx-btn kx-btn-sm" type="button">+1000 end</button>
+        <button id="remMid" class="kx-btn kx-btn-sm kx-btn-danger" type="button">−1000 middle</button>
+      </div>
+      <div class="go">
+        <label class="kx-label" for="indexInput">Index</label>
+        <input id="indexInput" class="kx-input" type="text" value="12345">
+        <button id="goBtn" class="kx-btn kx-btn-sm" type="button">Go</button>
+        <button id="jumpBtn" class="kx-btn kx-btn-sm" type="button">Jump to 50,000</button>
+        <button id="topBtn" class="kx-btn kx-btn-sm" type="button">Top</button>
+      </div>
+      <span id="vmsg" class="msg">Scroll the list or use the buttons</span>
+    </section>
+  </div>
+  <div class="right">
+    <section class="kx-card" aria-label="Stats">
+      <h2 class="kx-card-title">VirtualList state</h2>
+      <pre id="stats" class="read">-</pre>
+    </section>
+    <section class="kx-card" aria-label="ListView">
+      <h2 class="kx-card-title">ListView · single selection</h2>
+      <div id="lview" class="list" tabindex="0" aria-label="Items"></div>
+      <div class="lv-foot">
+        <span id="lvRead" class="msg">Selected: none</span>
+        <button id="clearBtn" class="kx-btn kx-btn-sm" type="button">Clear</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

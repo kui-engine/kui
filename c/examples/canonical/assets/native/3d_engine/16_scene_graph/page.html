@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Scene Graph</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 场景图：三个节点 Root（蓝球）→ Arm（橙盒）→ Tip（绿球）组成父子层级，每个节点只有自己的「局部变换」（相对父节点的位置与旋转），世界位置由整条链一路累乘得到。
+   Root angle 转整个链、Arm bend 转 Arm 与它的后代、Tip offset 改 Tip 离父节点的距离；三个下拉用 setEntityParent 改挂父节点：局部变换不变，所以换了父节点它的世界位置就跳到新的地方；
+   把 Root 挂到自己的后代 Tip 下面会成环，扩展拒绝（setEntityParent 返回 false），层级保持原样。读数全是向扩展读回的：父节点 getEntityParent、子节点数 getEntityChildCount、世界位置 getEntityTransform、节点数 getSceneStats。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 44px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 76px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Scene Graph</h1>
+    <p class="kx-subtitle">Parent and child nodes share one transform chain.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="nodes" class="kx-stat-value">—</span><span class="kx-stat-label">Nodes</span></div>
+      <div class="kx-stat"><span id="roots" class="kx-stat-value">—</span><span class="kx-stat-label">Roots</span></div>
+      <div class="kx-stat"><span id="depth" class="kx-stat-value">—</span><span class="kx-stat-label">Depth</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Root</dt><dd id="rootInfo">—</dd>
+      <dt>Arm</dt><dd id="armInfo">—</dd>
+      <dt>Tip</dt><dd id="tipInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Local transforms">
+      <h2 class="card-title">Local transforms</h2>
+      <div class="line"><span class="lab">Root angle</span><input id="rootAngle" class="kx-range" type="range" min="-12" max="12" step="1" value="0"><span id="rootAngleVal" class="val">0°</span></div>
+      <div class="line"><span class="lab">Arm bend</span><input id="armBend" class="kx-range" type="range" min="-6" max="6" step="1" value="2"><span id="armBendVal" class="val">30°</span></div>
+      <div class="line"><span class="lab">Tip offset</span><input id="tipOffset" class="kx-range" type="range" min="2" max="6" step="1" value="4"><span id="tipOffsetVal" class="val">2.0 m</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Hierarchy">
+      <h2 class="card-title">Hierarchy</h2>
+      <div class="line"><span class="lab">Root under</span>
+        <select id="rootParent" class="kx-select" aria-label="Parent of Root">
+          <option value="none" selected>Nothing (scene root)</option>
+          <option value="tip">Tip</option>
+        </select></div>
+      <div class="line"><span class="lab">Arm under</span>
+        <select id="armParent" class="kx-select" aria-label="Parent of Arm">
+          <option value="root" selected>Root</option>
+          <option value="none">Nothing (scene root)</option>
+        </select></div>
+      <div class="line"><span class="lab">Tip under</span>
+        <select id="tipParent" class="kx-select" aria-label="Parent of Tip">
+          <option value="arm" selected>Arm</option>
+          <option value="root">Root</option>
+          <option value="none">Nothing (scene root)</option>
+        </select></div>
+      <p id="msg" class="info">Chain: Root, Arm, Tip.</p>
+      <div class="btn-row">
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

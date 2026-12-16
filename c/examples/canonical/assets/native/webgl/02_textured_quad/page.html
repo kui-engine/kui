@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Textured Quad</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文里的纹理。画布固定 416 x 320 像素。 */
+.side { width: 256px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 416px; height: 320px; background: #050a1a; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1 1 0; min-width: 0; }
+.pair .kx-select { padding-left: 8px; padding-right: 8px; font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Textured Quad</h1>
+    <p class="kx-subtitle">An 8 x 8 texture uploaded from a Lua table and sampled on a rotating quad. Change the pattern, the filter and the wrap mode.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Quad</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <canvas id="gl" width="416" height="320"></canvas>
+    <div class="stats">
+      <div class="kx-stat"><span id="angle" class="kx-stat-value">Angle 0°</span><span class="kx-stat-label">uAngle</span></div>
+      <div class="kx-stat"><span id="uploads" class="kx-stat-value">Uploads 0</span><span class="kx-stat-label">texImage2DPixels calls</span></div>
+      <div class="kx-stat"><span id="texture" class="kx-stat-value">8 x 8 RGBA</span><span class="kx-stat-label">Texture</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="play" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+          <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+          <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="angleRange">Angle: <span id="angleValue" class="kx-mono">0°</span></label>
+          <input id="angleRange" class="kx-range" type="range" min="0" max="360" step="15" value="0">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="pattern">Pattern</label>
+            <select id="pattern" class="kx-select">
+              <option value="checker" selected>Checker</option>
+              <option value="gradient">Gradient</option>
+              <option value="stripes">Stripes</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="filter">Filter</label>
+            <select id="filter" class="kx-select">
+              <option value="nearest" selected>Nearest</option>
+              <option value="linear">Linear</option>
+            </select>
+          </div>
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="wrap">Wrap</label>
+            <select id="wrap" class="kx-select">
+              <option value="clamp" selected>Clamp</option>
+              <option value="repeat">Repeat</option>
+              <option value="mirror">Mirror</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="tiling">Tiling</label>
+            <select id="tiling" class="kx-select">
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="3">3x</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 纹理是 8 x 8 的 RGBA 像素（一张 Lua 表，每个像素 4 个数），经 texImage2DPixels 上传；四边形的 UV 乘上「Tiling」之后超出 0..1 的部分怎么取，
+-- 由 TEXTURE_WRAP_S / T（CLAMP_TO_EDGE / REPEAT / MIRRORED_REPEAT）决定；放大时怎么取，由 TEXTURE_MIN / MAG_FILTER（NEAREST / LINEAR）决定。
+-- 旋转角由页面状态决定（度数，播放时每个 requestAnimationFrame 回调加 1 度），不看墙钟：暂停后可以单步、拨到任意角度并定格取值。
+local W, H = 416, 320
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+local state = { angle = 0, playing = true, pattern = "checker", filter = "nearest", wrap = "clamp", tiling = 1, uploads = 0 }
+local rafId = nil
+local gl = canvas:getContext("webgl")
+if not gl then
+  local tag = byId("state")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-success"); tag.classList:add("kx-tag-danger")
+  byId("play"):setAttribute("disabled", "disabled")
+  return
+end
+
+local VS = [[
+  attribute vec2 aPos;
+  attribute vec2 aUV;
+  uniform float uAngle;
+  uniform float uAspect;
+  uniform float uTiling;
+  varying vec2 vUV;
+  void main() {
+    float c = cos(uAngle);
+    float s = sin(uAngle);
+    vec2 p = vec2(c * aPos.x - s * aPos.y, s * aPos.x + c * aPos.y);
+    gl_Position = vec4(p.x * uAspect, p.y, 0.0, 1.0);
+    vUV = aUV * uTiling;
+  }
+]]
+local FS = [[
+  precision mediump float;
+  varying vec2 vUV;
+  uniform sampler2D uTexture;
+  void main() { gl_FragColor = texture2D(uTexture, vUV); }
+]]
+local function compile(kind, source)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, source)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then
+    print("Shader compile error: " .. gl:getShaderInfoLog(shader))
+    return nil
+  end
+  return shader
+end
+local program = gl:createProgram()
+gl:attachShader(program, compile(gl.VERTEX_SHADER, VS))
+gl:attachShader(program, compile(gl.FRAGMENT_SHADER, FS))
+gl:linkProgram(program)
+if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+  print("Program link error: " .. gl:getProgramInfoLog(program))
+  return
+end
+gl:useProgram(program)
+
+-- 四边形：位置 (x, y) + 纹理坐标 (u, v)，TRIANGLE_STRIP 四个顶点；v = 0 在上沿，所以纹理的第一行画在四边形的上边。
+local quad = { -0.72, -0.72, 0, 1,   0.72, -0.72, 1, 1,   -0.72, 0.72, 0, 0,   0.72, 0.72, 1, 0 }
+local vbo = gl:createBuffer()
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:bufferDataFloat(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW)
+local aPos = gl:getAttribLocation(program, "aPos")
+local aUV = gl:getAttribLocation(program, "aUV")
+gl:enableVertexAttribArray(aPos)
+gl:vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0)
+gl:enableVertexAttribArray(aUV)
+gl:vertexAttribPointer(aUV, 2, gl.FLOAT, false, 16, 8)
+local uAngle = gl:getUniformLocation(program, "uAngle")
+local uAspect = gl:getUniformLocation(program, "uAspect")
+local uTiling = gl:getUniformLocation(program, "uTiling")
+local uTexture = gl:getUniformLocation(program, "uTexture")
+
+-- 三种 8 x 8 图案（每个像素 r, g, b, a）。
+local function texel(pattern, x, y)
+  if pattern == "checker" then
+    local on = (math.floor(x / 2) + math.floor(y / 2)) % 2 == 0
+    if on then return 40, 190, 255 else return 245, 90, 175 end
+  elseif pattern == "gradient" then
+    return x * 36, y * 36, 128
+  else
+    if y % 2 == 0 then return 250, 204, 21 else return 30, 41, 59 end
+  end
+end
+local texture = gl:createTexture()
+local function uploadTexture()
+  local pixels = {}
+  for y = 0, 7 do
+    for x = 0, 7 do
+      local r, g, b = texel(state.pattern, x, y)
+      pixels[#pixels + 1] = r; pixels[#pixels + 1] = g; pixels[#pixels + 1] = b; pixels[#pixels + 1] = 255
+    end
+  end
+  gl:activeTexture(gl.TEXTURE0)
+  gl:bindTexture(gl.TEXTURE_2D, texture)
+  gl:texImage2DPixels(gl.TEXTURE_2D, 0, gl.RGBA, 8, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  state.uploads = state.uploads + 1
+  byId("uploads").textContent = "Uploads " .. state.uploads
+end
+local function applySampler()
+  local filter = state.filter == "nearest" and gl.NEAREST or gl.LINEAR
+  local wrap = state.wrap == "clamp" and gl.CLAMP_TO_EDGE or (state.wrap == "repeat" and gl.REPEAT or gl.MIRRORED_REPEAT)
+  gl:activeTexture(gl.TEXTURE0)
+  gl:bindTexture(gl.TEXTURE_2D, texture)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap)
+  gl:texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap)
+end
+
+local function draw()
+  gl:beginFrame()
+  gl:clearColor(0.02, 0.04, 0.1, 1.0)
+  gl:clear(gl.COLOR_BUFFER_BIT)
+  gl:uniform1f(uAngle, math.rad(state.angle))
+  gl:uniform1f(uAspect, H / W)
+  gl:uniform1f(uTiling, state.tiling)
+  gl:uniform1i(uTexture, 0)
+  gl:drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  gl:endFrame()
+  byId("angle").textContent = string.format("Angle %.0f°", state.angle)
+  byId("angleValue").textContent = string.format("%.0f°", state.angle)
+end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+  local tag = byId("state")
+  tag.textContent = state.playing and "Playing" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+  end
+end
+
+local function syncSlider()
+  byId("angleRange").value = tostring(math.floor(state.angle / 15 + 0.5) * 15)
+end
+
+local function advance()
+  state.angle = (state.angle + 1) % 360
+  syncSlider()
+  draw()
+end
+
+local function tick()
+  rafId = nil
+  if not state.playing then return end
+  advance()
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  advance()
+end)
+byId("reset"):addEventListener("click", function()
+  state.angle = 0
+  syncSlider()
+  draw()
+end)
+byId("angleRange"):addEventListener("input", function(e)
+  state.angle = tonumber(e.target.value) % 360
+  draw()
+end)
+byId("pattern"):addEventListener("change", function(e)
+  state.pattern = e.target.value
+  uploadTexture()
+  applySampler()
+  draw()
+end)
+byId("filter"):addEventListener("change", function(e)
+  state.filter = e.target.value
+  applySampler()
+  draw()
+end)
+byId("wrap"):addEventListener("change", function(e)
+  state.wrap = e.target.value
+  applySampler()
+  draw()
+end)
+byId("tiling"):addEventListener("change", function(e)
+  state.tiling = tonumber(e.target.value)
+  draw()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+uploadTexture()
+applySampler()
+draw()
+play()
+</script>
+</body>
+</html>

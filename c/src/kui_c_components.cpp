@@ -215,7 +215,7 @@ KuiStatus kui_virtual_list_create(KuiElement* container, const KuiCVirtualListCo
         native.totalItems = c.total_items;
         native.itemHeight = c.item_height > 0 ? c.item_height : 32.0f;
         native.overscan = c.overscan;
-        native.recyclePoolMax = c.recycle_pool_max;
+        native.recyclePoolMax = c.recycle_pool_max;  // deprecated since 3.62.0: ignored by the list
         native.scrollUnit = nativeUnit(c.scroll_unit);
         native.enableKeyboard = c.enable_keyboard != 0;
         native.renderItem = [self, fn = c.render_item](kui::Document* owner, kui::u32 index) {
@@ -227,6 +227,60 @@ KuiStatus kui_virtual_list_create(KuiElement* container, const KuiCVirtualListCo
             native.heightForItem = [self, fn](kui::u32 index) {
                 CallbackScope<KuiVirtualList> scope(self);
                 return fn(index, self->holder->data);
+            };
+        }
+        if (auto fn = c.on_focus_change) {
+            native.onFocusChange = [self, fn](kui::i32 oldIndex, kui::i32 newIndex) {
+                CallbackScope<KuiVirtualList> scope(self);
+                fn(oldIndex, newIndex, self->holder->data);
+            };
+        }
+        if (auto fn = c.on_activate) {
+            native.onActivate = [self, fn](kui::u32 index) {
+                CallbackScope<KuiVirtualList> scope(self);
+                fn(index, self->holder->data);
+            };
+        }
+        list->value.setup(elem(container), native);
+        guard.commit();
+        *out_list = list.release();
+        return KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_virtual_list_create_pooled(KuiElement* container, const KuiCVirtualListPoolConfig* config,
+                                         KuiVirtualList** out_list) {
+    if (!out_list) return KUI_ERR_INVALID_ARG;
+    *out_list = nullptr;
+    if (!container || !config || !config->create_row || !config->bind_row || config->item_height < 0 ||
+        !validUnit(config->scroll_unit))
+        return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        if (!elem(container)->ownerDocument()) return KUI_ERR_INVALID_ARG;
+        kui_c::ArmOnSuccess guard(std::make_shared<UserData>(config->user_data, config->release_fn));
+        auto list = std::make_unique<KuiVirtualList>();
+        list->holder = guard.holder;
+        KuiVirtualList* self = list.get();
+        const KuiCVirtualListPoolConfig c = *config;
+        kui::VirtualListConfig native;
+        native.totalItems = c.total_items;
+        native.itemHeight = c.item_height > 0 ? c.item_height : 32.0f;
+        native.overscan = c.overscan;
+        native.scrollUnit = nativeUnit(c.scroll_unit);
+        native.enableKeyboard = c.enable_keyboard != 0;
+        native.createRow = [self, fn = c.create_row](kui::Document* owner, kui::u32 slot) {
+            CallbackScope<KuiVirtualList> scope(self);
+            KuiElement* raw = fn(toHandle<KuiDocument>(owner), slot, self->holder->data);
+            return kui::RefPtr<kui::Element>(raw ? elem(raw) : nullptr, false);  // takes the reference
+        };
+        native.bindRow = [self, fn = c.bind_row](kui::Element* row, kui::u32 slot, kui::u32 index) {
+            CallbackScope<KuiVirtualList> scope(self);
+            fn(toHandle<KuiElement>(row), slot, index, self->holder->data);  // borrowed handle
+        };
+        if (auto fn = c.unbind_row) {
+            native.unbindRow = [self, fn](kui::Element* row, kui::u32 slot) {
+                CallbackScope<KuiVirtualList> scope(self);
+                fn(toHandle<KuiElement>(row), slot, self->holder->data);  // borrowed handle
             };
         }
         if (auto fn = c.on_focus_change) {
@@ -307,6 +361,31 @@ KuiStatus kui_virtual_list_set_focused_index(KuiVirtualList* list, int32_t index
 KuiStatus kui_virtual_list_move_focus(KuiVirtualList* list, int32_t delta) {
     if (!list) return KUI_ERR_INVALID_ARG;
     KUI_C_BEGIN list->value.moveFocus(delta); return KUI_OK; KUI_C_END
+}
+
+KuiStatus kui_virtual_list_refresh_index(KuiVirtualList* list, uint32_t index) {
+    if (!list) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN list->value.refreshIndex(index); return KUI_OK; KUI_C_END
+}
+
+KuiStatus kui_virtual_list_index_of_element(KuiVirtualList* list, KuiElement* element, int64_t* out_index) {
+    if (!out_index) return KUI_ERR_INVALID_ARG;
+    *out_index = -1;
+    if (!list || !element) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN *out_index = list->value.indexOfElement(elem(element)); return KUI_OK; KUI_C_END
+}
+
+KuiStatus kui_virtual_list_get_stats(KuiVirtualList* list, KuiCVirtualListStats* out_stats) {
+    if (!list || !out_stats) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        const kui::VirtualListStats& stats = list->value.stats();
+        out_stats->rows_created = stats.rowsCreated;
+        out_stats->row_binds = stats.rowBinds;
+        out_stats->window_updates = stats.windowUpdates;
+        out_stats->pool_size = list->value.poolSize();
+        out_stats->pool_mode = list->value.poolMode() ? 1 : 0;
+        return KUI_OK;
+    KUI_C_END
 }
 
 // --- ListView ----------------------------------------------------------------------

@@ -71,16 +71,16 @@ server.py  ←── 每次工具调用建立短连接 ──►  KUI 应用进�
 pip install -r sdk/cpp/tools/devtools_mcp/requirements.txt
 
 # 或者单独安装
-pip install mcp websockets httpx
+pip install "mcp>=1.2.0,<2" websockets httpx
 ```
 
 **依赖版本：**
 
-| 包 | 最低版本 | 说明 |
+| 包 | 版本范围 | 说明 |
 |---|---------|------|
-| `mcp` | 1.0.0 | MCP Python SDK（FastMCP） |
-| `websockets` | 12.0 | CDP WebSocket 客户端 |
-| `httpx` | 0.27.0 | 从 `/json` 获取 auth token |
+| `mcp` | `>=1.2.0,<2` | MCP Python SDK（FastMCP）。`mcp.server.fastmcp` 自 1.2.0 起才有；**mcp 2.x 不支持**（FastMCP 搬到了 `mcp.server.mcpserver`，接口不兼容，尚未适配），装到 2.x 时 `server.py` 会在 stderr 打出版本要求与降级命令后退出，而不是让客户端只看到「连接已关闭」 |
+| `websockets` | `>=12.0` | CDP WebSocket 客户端 |
+| `httpx` | `>=0.27.0` | 从 `/json` 获取 auth token |
 
 ---
 
@@ -341,6 +341,8 @@ Agent：
 **`modifiers` 位掩码：** 1=Alt, 2=Ctrl, 4=Meta, 8=Shift
 
 **常用 `key` 值：** `"Enter"`, `"Escape"`, `"Tab"`, `"Backspace"`, `"Delete"`, `"ArrowUp/Down/Left/Right"`, `"Home"`, `"End"`, `"F1"–"F12"`
+
+**点击回调里要同步等用户操作时：** 这些输入命令在应用的帧里同步派发，`kui_click` 的应答要等点击回调返回才发出。若回调里是应用自己写的嵌套事件循环（确认框、文件夹选择器），在 KUI 3.62 之前该循环里 DevTools 全部无应答（`kui_screenshot` / `kui_dom` 超时，`kui_click` 本身也不返回）；应用改用 `Window::runModalLoop`（见 `docs/guide_回调里同步等待用户操作_runModalLoop.md`）后，模态期间另一条连接的截图、DOM 查询和点模态里的按钮都能完成，`kui_click` 仍要等模态结束才返回（模态超过 MCP 的 15 秒超时会报超时，之后应答仍会到达）。对这类按钮自动化时，用 `kui_wait_event` 或另开连接观察，不要在同一次 `kui_click` 上等结果。
 
 ### 6.4 DOM 查询
 
@@ -641,12 +643,12 @@ Agent：
 - 注册后需**重载会话**（重新打开项目或新开对话）才会加载
 - 项目级 `.mcp.json` 首次加载时需在安全提示中**批准**该 server
 - 用 `/mcp` 确认 `kui-devtools` 已连接；用 `claude mcp list` 核对作用域与路径
-- 确认 `python` 在 PATH 中且已 `pip install mcp websockets httpx`
+- 确认 `python` 在 PATH 中且已 `pip install "mcp>=1.2.0,<2" websockets httpx`
 
 ### Windsurf 找不到工具
 
 - 检查 `server.py` 路径是否正确（使用正斜杠 `/`）
-- 确认 `pip install mcp websockets httpx` 已执行
+- 确认 `pip install "mcp>=1.2.0,<2" websockets httpx` 已执行
 - 在 Windsurf 中重载 MCP 配置
 
 ---

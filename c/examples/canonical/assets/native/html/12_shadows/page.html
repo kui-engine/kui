@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Shadows</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：box-shadow（偏移、模糊、扩展、颜色与透明度、inset）与 text-shadow（偏移、模糊）。
+   #box 是舞台里的卡片，右边的控件把阴影写成它的 box-shadow 内联样式，下面一行字 #word 同理写 text-shadow；
+   「Written CSS」是刚写进去的两行声明。阴影画出来是什么样，由引擎自己的阴影绘制决定（舞台底色比卡片暗一档，阴影才看得见）。 */
+:root, :root[data-theme="light"] { --sh-stage: #cbd5e1; --sh-box: #ffffff; --sh-ink: #0b1220; }
+:root[data-theme="dark"] { --sh-stage: #2a364d; --sh-box: #e8eef7; --sh-ink: #0b1220; }
+.side { width: 292px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { height: 168px; display: flex; align-items: center; justify-content: center; background: var(--sh-stage); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.box { width: 160px; height: 88px; display: flex; align-items: center; justify-content: center; font-size: var(--kx-text-sm); font-weight: 700; color: var(--sh-ink); background: var(--sh-box); border-radius: 10px; }
+.tstage { margin-top: var(--kx-space-3); height: 76px; display: flex; align-items: center; justify-content: center; background: var(--sh-stage); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.word { font-size: 36px; font-weight: 700; line-height: 1.2; color: var(--kx-text); }
+.css-text { margin: var(--kx-space-3) 0 0 0; height: 94px; padding: var(--kx-space-2) var(--kx-space-3); overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre-wrap; word-break: break-all; }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); flex-wrap: nowrap; }
+.pair .kx-field { flex: 1; min-width: 0; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Shadows</h1>
+    <p class="kx-subtitle">Box and text shadows: move, blur, grow, tint and flip them inside.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Preview</h2>
+    <div id="stage" class="stage"><div id="box" class="box">box-shadow</div></div>
+    <div id="tstage" class="tstage"><span id="word" class="word">Shadow</span></div>
+    <pre id="css" class="css-text">box-shadow: 0px 10px 10px 0px rgba(0, 0, 0, 0.25)
+text-shadow: none</pre>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">box-shadow</h2>
+      <div class="kx-stack">
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="bx">x: <span id="bxValue" class="kx-mono">0px</span></label>
+            <input id="bx" class="kx-range" type="range" min="-30" max="30" step="10" value="0">
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="by">y: <span id="byValue" class="kx-mono">10px</span></label>
+            <input id="by" class="kx-range" type="range" min="-30" max="30" step="10" value="10">
+          </div>
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="blur">blur: <span id="blurValue" class="kx-mono">10px</span></label>
+            <input id="blur" class="kx-range" type="range" min="0" max="40" step="10" value="10">
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="spread">spread: <span id="spreadValue" class="kx-mono">0px</span></label>
+            <input id="spread" class="kx-range" type="range" min="-10" max="20" step="10" value="0">
+          </div>
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="alpha">opacity: <span id="alphaValue" class="kx-mono">0.25</span></label>
+            <input id="alpha" class="kx-range" type="range" min="0" max="100" step="25" value="25">
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="color">color</label>
+            <select id="color" class="kx-select sm">
+              <option value="black" selected>black</option>
+              <option value="blue">blue</option>
+              <option value="pink">pink</option>
+            </select>
+          </div>
+        </div>
+        <label class="kx-check"><input id="inset" type="checkbox"> inset</label>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">text-shadow</h2>
+      <div class="pair">
+        <div class="kx-field">
+          <label class="kx-label" for="tx">x: <span id="txValue" class="kx-mono">0px</span></label>
+          <input id="tx" class="kx-range" type="range" min="-8" max="8" step="4" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ty">y: <span id="tyValue" class="kx-mono">0px</span></label>
+          <input id="ty" class="kx-range" type="range" min="-8" max="8" step="4" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="tblur">blur: <span id="tblurValue" class="kx-mono">0px</span></label>
+          <input id="tblur" class="kx-range" type="range" min="0" max="16" step="4" value="0">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

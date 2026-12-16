@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Console Logging</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 控制台日志：页面脚本（Lua 的 console.debug / info / warn / error）与引擎自己（图片加载、DOM 错误……）写进同一个进程内缓冲区，
+   宿主把这个缓冲区读回来画在右边——和 DevTools 的 Console 面板看到的是同一份数据。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 520px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.write { flex: none; width: 236px; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.write .kx-card-title { margin: 0; font-size: var(--kx-text-md); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.grid2 .kx-btn { width: 100%; padding-left: var(--kx-space-2); padding-right: var(--kx-space-2); }
+.console { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-3); }
+.bar .pick { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.bar .kx-select { width: 96px; padding-top: 4px; padding-bottom: 4px; }
+.counts { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.counts .kx-stat-value { font-size: var(--kx-text-lg); }
+.counts .debug .kx-stat-value { color: var(--kx-faint); }
+.counts .info .kx-stat-value { color: var(--kx-info); }
+.counts .warn .kx-stat-value { color: var(--kx-warning); }
+.counts .error .kx-stat-value { color: var(--kx-danger); }
+.out { flex: 1 1 0; min-height: 60px; overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.empty { padding: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line { display: flex; flex-direction: row; gap: var(--kx-space-2); padding: 3px var(--kx-space-3); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.5; }
+.line .lv { flex: none; width: 40px; font-weight: 700; }
+.line .cat { flex: none; width: 66px; color: var(--kx-muted); }
+.line .msg { flex: 1 1 0; min-width: 0; color: var(--kx-text); white-space: pre-wrap; }
+.line .ts { flex: none; width: 52px; text-align: right; color: var(--kx-faint); }
+.line.l-debug .lv { color: var(--kx-faint); }
+.line.l-info .lv { color: var(--kx-info); }
+.line.l-warn .lv { color: var(--kx-warning); }
+.line.l-warn { background: var(--kx-warning-soft); }
+.line.l-error .lv { color: var(--kx-danger); }
+.line.l-error { background: var(--kx-danger-soft); }
+.hint { flex: none; margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+#probe { position: absolute; left: -400px; top: 0; width: 16px; height: 16px; overflow: hidden; }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">Console Logging</h1>
+    <p class="lead">Messages from your page script and from the engine land in one buffer: the one the DevTools Console panel shows.</p>
+  </div>
+  <div class="top-actions">
+    <span id="devState" class="kx-tag kx-tag-warning">DevTools starting…</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="cols">
+  <section class="write kx-card" aria-label="Write messages">
+    <h2 class="kx-card-title">Write from the page script</h2>
+    <div class="kx-field">
+      <label class="kx-label" for="msgText">Message</label>
+      <input id="msgText" class="kx-input" type="text" value="Hello from the page" autocomplete="off">
+    </div>
+    <div class="grid2">
+      <button id="logDebug" class="kx-btn kx-btn-sm" type="button">console.debug</button>
+      <button id="logInfo" class="kx-btn kx-btn-sm" type="button">console.info</button>
+      <button id="logWarn" class="kx-btn kx-btn-sm" type="button">console.warn</button>
+      <button id="logError" class="kx-btn kx-btn-sm" type="button">console.error</button>
+    </div>
+    <h2 class="kx-card-title">Make the engine log</h2>
+    <div class="grid2">
+      <button id="engImage" class="kx-btn kx-btn-sm" type="button">Load picture</button>
+      <button id="engMissing" class="kx-btn kx-btn-sm" type="button">Missing picture</button>
+      <button id="engScript" class="kx-btn kx-btn-sm" type="button">Script error</button>
+      <button id="engDom" class="kx-btn kx-btn-sm" type="button">Bad DOM move</button>
+    </div>
+  </section>
+  <section class="console kx-card" aria-label="Console">
+    <div class="bar">
+      <label class="pick">Record from <select id="recordLevel" class="kx-select"><option value="debug">Debug</option><option value="info" selected>Info</option><option value="warn">Warn</option><option value="error">Error</option></select></label>
+      <label class="pick">Show <select id="showLevel" class="kx-select"><option value="all" selected>All</option><option value="warn">Warn +</option><option value="error">Error</option></select></label>
+      <label class="kx-check"><input id="mirror" type="checkbox"> Print to stderr</label>
+      <button id="clearBtn" class="kx-btn kx-btn-sm" type="button">Clear</button>
+    </div>
+    <div class="counts">
+      <div class="kx-stat debug"><span id="cntDebug" class="kx-stat-value">0</span><span class="kx-stat-label">Debug</span></div>
+      <div class="kx-stat info"><span id="cntInfo" class="kx-stat-value">0</span><span class="kx-stat-label">Info</span></div>
+      <div class="kx-stat warn"><span id="cntWarn" class="kx-stat-value">0</span><span class="kx-stat-label">Warn</span></div>
+      <div class="kx-stat error"><span id="cntError" class="kx-stat-value">0</span><span class="kx-stat-label">Error</span></div>
+      <div class="kx-stat"><span id="cntTotal" class="kx-stat-value">0</span><span class="kx-stat-label">Recorded</span></div>
+    </div>
+    <div id="output" class="out" role="log" aria-label="Console messages"><div class="empty">Nothing recorded yet.</div></div>
+    <p id="hint" class="hint">Newest first. Messages below the record level never reach the buffer. Press F12 to see the same messages in the DevTools Console panel in your browser.</p>
+  </section>
+</main>
+<div id="probe" aria-hidden="true"></div>
+<script type="text/lua">
+local function text()
+  return document:getElementById("msgText").value
+end
+local function on(id, fn)
+  document:getElementById(id):addEventListener("click", fn)
+end
+
+-- The page script writes with console.*; the engine puts every call in the shared console buffer.
+on("logDebug", function() console.debug(text()) end)
+on("logInfo", function() console.info(text()) end)
+on("logWarn", function() console.warn(text()) end)
+on("logError", function() console.error(text()) end)
+
+-- The engine logs by itself when something goes wrong or an image arrives.
+local probe = document:getElementById("probe")
+local pictures = 0
+local function addPicture(src)
+  pictures = pictures + 1
+  local img = document:createElement("img")
+  img:setAttribute("width", "16")
+  img:setAttribute("height", "16")
+  img:setAttribute("src", src)
+  probe:appendChild(img)
+  if pictures > 4 then probe:removeChild(probe.firstElementChild) end
+end
+on("engImage", function()
+  addPicture("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='%2338bdf8'/></svg>")
+end)
+on("engMissing", function() addPicture("missing-picture.png") end)
+on("engScript", function() error("boom from a click handler") end)
+on("engDom", function()
+  local parent = document:getElementById("probe")
+  parent:appendChild(parent)
+end)
+</script>
+</body>
+</html>

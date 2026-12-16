@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Style &amp; Attribute Invalidation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 扩展元素什么时候被通知、什么时候重画？属性变化（setAttribute / removeAttribute，不论哪个属性）会调扩展的 attributeChanged，扩展据此请求重画；
+   样式变化（CSS 宽度、class）改的是布局与绘制，要不要告诉扩展取决于是怎么写的：通过 style 属性或 class 属性写，就是属性变化；通过 CSSOM（style.setProperty）写，
+   引擎只把结果同步回 style 属性、不调 attributeChanged。下面每个按钮都做一件事，记录区写这件事「扩展有没有被通知」（宿主在调用前后各读一次扩展数到的属性事件个数）与扩展收到的最后一条事件；
+   右上的计数是活的：Attribute events = 扩展对这个元素数到的属性变化次数，Paints = 扩展的 onPaint 为它画的次数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.target { flex: none; width: 320px; }
+#target { display: block; width: 240px; }
+#target.dim { opacity: 0.45; }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.last { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); min-height: 32px; overflow-wrap: anywhere; }
+.change { flex: 1 1 0; min-width: 0; }
+.group { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.group-title { margin: 0; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.group-title span { font-weight: 400; color: var(--kx-faint); }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .kx-input { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); flex-wrap: wrap; }
+.logcard { flex: 1 1 0; min-height: 0; margin-top: var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.logcard .kx-log { flex: 1 1 0; min-height: 0; height: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Style &amp; Attribute Invalidation</h1>
+    <p class="kx-subtitle">Which changes reach the extension, and what makes it repaint.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="top">
+  <section class="target panel kx-card" aria-label="Target">
+    <h2 class="card-title">Target</h2>
+    <kui-hello id="target" name="KUI" color="teal"></kui-hello>
+    <div class="stats">
+      <div class="kx-stat"><span id="attrEvents" class="kx-stat-value">—</span><span class="kx-stat-label">Attribute events</span></div>
+      <div class="kx-stat"><span id="paints" class="kx-stat-value">—</span><span class="kx-stat-label">Paints</span></div>
+    </div>
+    <p id="lastEvent" class="last">No attribute event yet.</p>
+    <p class="hint">Setting a value the attribute already has is not a change. Paints counts every repaint of the page: the extension is painted again each time.</p>
+  </section>
+  <section class="change panel kx-card" aria-label="Change">
+    <div class="group">
+      <h2 class="group-title">Attributes <span>— the extension is told</span></h2>
+      <div class="line">
+        <input id="name" class="kx-input" type="text" value="Ada" spellcheck="false" aria-label="name">
+        <button id="setName" class="kx-btn kx-btn-sm" type="button">Set name</button>
+      </div>
+      <div class="line">
+        <select id="color" class="kx-select" aria-label="color">
+          <option value="teal">teal</option>
+          <option value="blue">blue</option>
+          <option value="green">green</option>
+          <option value="orange">orange</option>
+          <option value="red">red</option>
+          <option value="purple">purple</option>
+          <option value="slate">slate</option>
+        </select>
+        <button id="setColor" class="kx-btn kx-btn-sm" type="button">Set color</button>
+      </div>
+      <div class="btn-row">
+        <button id="removeColor" class="kx-btn kx-btn-sm" type="button">Remove color</button>
+        <button id="setNote" class="kx-btn kx-btn-sm" type="button">Set data-note</button>
+      </div>
+    </div>
+    <div class="group">
+      <h2 class="group-title">Style <span>— CSSOM, style attribute, class attribute</span></h2>
+      <div class="btn-row">
+        <button id="cssWidth" class="kx-btn kx-btn-sm" type="button">Width (CSSOM)</button>
+        <button id="attrStyle" class="kx-btn kx-btn-sm" type="button">Width (style attribute)</button>
+        <button id="toggleClass" class="kx-btn kx-btn-sm" type="button">Toggle class dim</button>
+      </div>
+    </div>
+  </section>
+</div>
+<section class="logcard kx-card" aria-label="Change log">
+  <h2 class="card-title">Change log</h2>
+  <div id="log" class="kx-log" role="log" aria-live="polite"></div>
+</section>
+</body>
+</html>

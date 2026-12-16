@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Settings Page</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个设置页：左边五个分组（General / Appearance / Notifications / Privacy / About）切换右边的面板，每个设置项都真的生效——
+   Dark mode 切换整页的 data-theme（顶部的主题按钮同步），Accent color 往根元素内联样式写 --kx-accent / --kx-accent-soft，Font size 写 --kx-text-md，
+   Density 与 Reduce motion 是 .app 上的类名；依赖项随总开关启用 / 禁用（Auto-save 关了间隔下拉不可用，Notifications 关了声音 / 音量 / 摘要都不可用）；
+   About 里列出当前全部设置并能一键恢复默认。开关是 role="switch" 的按钮（aria-checked 就是状态），下拉是真的 <select>，音量是滑块，崩溃报告是复选框。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.app { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; padding: 0; overflow: hidden; }
+.nav { width: 168px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: var(--kx-space-3) var(--kx-space-2); border-right: 1px solid var(--kx-border); background: var(--kx-inset); }
+.nav-title { padding: 2px var(--kx-space-3) var(--kx-space-2) var(--kx-space-3); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--kx-faint); }
+.nav-item { display: block; width: 100%; padding: var(--kx-space-2) var(--kx-space-3); background: transparent; color: var(--kx-muted); border: 1px solid transparent; border-radius: var(--kx-radius-sm); font-family: var(--kx-font); font-size: var(--kx-text-md); font-weight: 600; text-align: left; cursor: pointer; }
+.nav-item:hover { background: var(--kx-raised); color: var(--kx-text); }
+.nav-item:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.nav-item[aria-current="page"] { background: var(--kx-accent-soft); color: var(--kx-accent); }
+.changes { margin-top: auto; padding: var(--kx-space-2) var(--kx-space-3); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.panels { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; padding: var(--kx-space-4); }
+.panel[hidden] { display: none; }
+.panel-title { margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.panel-sub { margin: 2px 0 var(--kx-space-3) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.card { margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.card-title { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-sm); font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--kx-faint); }
+.row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-4); padding: 8px 0; border-bottom: 1px solid var(--kx-border); }
+.row:last-child { border-bottom: none; }
+.compact .row { padding: 4px 0; }
+.label { font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-text); }
+.desc { margin-top: 1px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.ctl { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.ctl .kx-select { width: 168px; }
+.ctl .kx-range { width: 132px; }
+.kx-select[disabled], .kx-range[disabled] { opacity: 0.45; }
+.sw { position: relative; width: 44px; height: 24px; padding: 0; background: var(--kx-border-strong); border: none; border-radius: 12px; cursor: pointer; }
+.sw:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 2px; }
+.sw[disabled] { opacity: 0.45; cursor: default; }
+.sw[aria-checked="true"] { background: var(--kx-accent); }
+.knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: #ffffff; border-radius: 10px; transition: left 0.15s ease; }
+.sw[aria-checked="true"] .knob { left: 22px; }
+.nomotion .knob { transition: none; }
+.vol { width: 36px; text-align: right; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.greeting { padding: var(--kx-space-2) 0 var(--kx-space-1) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.preview { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-3) 0; }
+.preview-text { flex: 1 1 0; min-width: 0; font-size: var(--kx-text-md); color: var(--kx-muted); }
+.preview-text strong { color: var(--kx-text); }
+.kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); width: 50%; padding: 3px var(--kx-space-3) 3px 0; font-size: var(--kx-text-sm); }
+.kv .k { color: var(--kx-muted); }
+.kv .v { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); }
+.summary { display: flex; flex-direction: row; flex-wrap: wrap; padding: var(--kx-space-2) 0; }
+.note { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.actions { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-2) 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Settings Page</h1>
+    <p class="kx-subtitle">Every setting works: theme, accent, text size, dependent controls and a live summary.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div id="app" class="app kx-card">
+  <nav id="nav" class="nav" aria-label="Settings sections">
+    <div class="nav-title">Settings</div>
+    <button id="navGeneral" class="nav-item" type="button" data-panel="general" aria-current="page">General</button>
+    <button id="navAppearance" class="nav-item" type="button" data-panel="appearance" aria-current="false">Appearance</button>
+    <button id="navNotifications" class="nav-item" type="button" data-panel="notifications" aria-current="false">Notifications</button>
+    <button id="navPrivacy" class="nav-item" type="button" data-panel="privacy" aria-current="false">Privacy</button>
+    <button id="navAbout" class="nav-item" type="button" data-panel="about" aria-current="false">About</button>
+    <div id="changes" class="changes" role="status">No changes yet</div>
+  </nav>
+  <div id="panels" class="panels">
+    <section id="panelGeneral" class="panel" aria-label="General">
+      <h2 class="panel-title">General</h2>
+      <p class="panel-sub">Account and everyday preferences.</p>
+      <div class="card">
+        <div class="row"><div><div class="label">Email notifications</div><div class="desc">Receive updates via email</div></div><div class="ctl"><button id="swEmail" class="sw" type="button" role="switch" aria-checked="true" aria-label="Email notifications" data-key="email"><span class="knob"></span></button></div></div>
+        <div class="row"><div><div class="label">Auto-save</div><div class="desc">Save changes automatically</div></div><div class="ctl"><button id="swAutosave" class="sw" type="button" role="switch" aria-checked="true" aria-label="Auto-save" data-key="autosave"><span class="knob"></span></button></div></div>
+        <div class="row"><div><div class="label">Auto-save interval</div><div class="desc">How often changes are saved</div></div><div class="ctl"><select id="selInterval" class="kx-select" aria-label="Auto-save interval"><option value="1">Every minute</option><option value="5" selected>Every 5 minutes</option><option value="10">Every 10 minutes</option></select></div></div>
+        <div class="row"><div><div class="label">Language</div><div class="desc">Interface language</div></div><div class="ctl"><select id="selLang" class="kx-select" aria-label="Language"><option value="en" selected>English</option><option value="es">Spanish</option><option value="it">Italian</option></select></div></div>
+        <div id="greeting" class="greeting" role="status"></div>
+      </div>
+    </section>
+    <section id="panelAppearance" class="panel" aria-label="Appearance" hidden>
+      <h2 class="panel-title">Appearance</h2>
+      <p class="panel-sub">Changes apply to this page right away.</p>
+      <div class="card">
+        <div class="row"><div><div class="label">Dark mode</div><div class="desc">Use the dark color scheme</div></div><div class="ctl"><button id="swDark" class="sw" type="button" role="switch" aria-checked="true" aria-label="Dark mode" data-key="dark"><span class="knob"></span></button></div></div>
+        <div class="row"><div><div class="label">Accent color</div><div class="desc">Buttons, switches and highlights</div></div><div class="ctl"><select id="selAccent" class="kx-select" aria-label="Accent color"><option value="blue" selected>Blue</option><option value="green">Green</option><option value="orange">Orange</option><option value="violet">Violet</option></select></div></div>
+        <div class="row"><div><div class="label">Font size</div><div class="desc">Base text size</div></div><div class="ctl"><select id="selFont" class="kx-select" aria-label="Font size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></div></div>
+        <div class="row"><div><div class="label">Density</div><div class="desc">Row spacing</div></div><div class="ctl"><select id="selDensity" class="kx-select" aria-label="Density"><option value="comfortable" selected>Comfortable</option><option value="compact">Compact</option></select></div></div>
+        <div class="row"><div><div class="label">Reduce motion</div><div class="desc">Switches jump instead of sliding</div></div><div class="ctl"><button id="swMotion" class="sw" type="button" role="switch" aria-checked="false" aria-label="Reduce motion" data-key="motion"><span class="knob"></span></button></div></div>
+      </div>
+      <div class="card">
+        <div class="preview"><div class="preview-text"><strong>Preview</strong> &middot; follows the settings above</div><button id="previewBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Primary</button><span id="previewTag" class="kx-tag kx-tag-accent">Accent</span></div>
+      </div>
+    </section>
+    <section id="panelNotifications" class="panel" aria-label="Notifications" hidden>
+      <h2 class="panel-title">Notifications</h2>
+      <p class="panel-sub">Turn notifications off to disable the options below.</p>
+      <div class="card">
+        <div class="row"><div><div class="label">Enable notifications</div><div class="desc">Master switch</div></div><div class="ctl"><button id="swNotify" class="sw" type="button" role="switch" aria-checked="true" aria-label="Enable notifications" data-key="notify"><span class="knob"></span></button></div></div>
+        <div class="row"><div><div class="label">Sound</div><div class="desc">Play a sound for new items</div></div><div class="ctl"><button id="swSound" class="sw" type="button" role="switch" aria-checked="true" aria-label="Sound" data-key="sound"><span class="knob"></span></button></div></div>
+        <div class="row"><div><div class="label">Volume</div><div class="desc">Needs sound</div></div><div class="ctl"><input id="rngVolume" class="kx-range" type="range" min="0" max="100" step="5" value="60" aria-label="Volume"><span id="volumeVal" class="vol">60%</span></div></div>
+        <div class="row"><div><div class="label">Digest</div><div class="desc">How notifications are grouped</div></div><div class="ctl"><select id="selDigest" class="kx-select" aria-label="Digest"><option value="instant" selected>Instant</option><option value="hourly">Hourly</option><option value="daily">Daily</option></select></div></div>
+      </div>
+    </section>
+    <section id="panelPrivacy" class="panel" aria-label="Privacy" hidden>
+      <h2 class="panel-title">Privacy</h2>
+      <p class="panel-sub">Decide what is collected and how long it is kept.</p>
+      <div class="card">
+        <div class="row"><div><div class="label">Usage analytics</div><div class="desc">Share anonymous usage statistics</div></div><div class="ctl"><button id="swAnalytics" class="sw" type="button" role="switch" aria-checked="false" aria-label="Usage analytics" data-key="analytics"><span class="knob"></span></button></div></div>
+        <div class="row"><div><div class="label">Crash reports</div><div class="desc">Send a report when the app crashes</div></div><div class="ctl"><input id="chkCrash" type="checkbox" checked aria-label="Crash reports"></div></div>
+        <div class="row"><div><div class="label">Data retention</div><div class="desc">Keep history for</div></div><div class="ctl"><select id="selRetention" class="kx-select" aria-label="Data retention"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select></div></div>
+        <div class="row"><div><div class="label">Clear history</div><div id="clearNote" class="desc">Nothing cleared yet</div></div><div class="ctl"><button id="clearBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Clear history</button></div></div>
+      </div>
+    </section>
+    <section id="panelAbout" class="panel" aria-label="About" hidden>
+      <h2 class="panel-title">About</h2>
+      <p class="panel-sub">KUI Settings 1.0 &middot; every value below is read from the live settings.</p>
+      <div class="card">
+        <div id="summary" class="summary" aria-label="Current settings"></div>
+      </div>
+      <div class="actions">
+        <button id="resetBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Reset all settings</button>
+        <button id="updateBtn" class="kx-btn kx-btn-sm" type="button">Check for updates</button>
+        <span id="updateNote" class="note">Not checked yet</span>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

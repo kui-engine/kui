@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — Platform services</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.sandbox { margin-bottom: var(--kx-space-2); padding: var(--kx-space-2); min-height: 40px; overflow: hidden;
+           border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); background: var(--kx-inset); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+#scratch { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); align-items: center; margin-top: var(--kx-space-4);
+           padding: var(--kx-space-2); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm);
+           color: var(--kx-faint); font-size: var(--kx-text-xs); }
+
+/* ---- 本巡览：打开模态对话框或系统浏览器的按钮用虚线框标出，自检从不按它们。 */
+.manual { border-style: dashed; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Platform services</h1>
+    <p class="kx-subtitle">Clock, timers, the event loop, clipboard, monitors, dialogs and the shell.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<p class="tour-lead">On start the host runs every call below once and checks the result (the log at the bottom, one row per
+check); the buttons repeat the calls by hand. The API names are the C ABI's; C++, Go and Rust use their own spelling of the same calls.</p>
+<div id="tour-result" data-total="0" data-failed="0">running…</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-time">
+    <h2 class="kx-card-title">Clock and timers</h2>
+    <div class="api">platform_now · set_timeout · set_interval · clear_timer · request_idle ·
+      post_to_main_thread</div>
+    <p class="note">Timers, idle callbacks and posted tasks all run on the UI thread from inside the
+      event loop; the clock is the one the timers use.</p>
+    <div class="toolbar">
+      <button id="btn-timeout" class="kx-btn kx-btn-sm" type="button">Timeout 100 ms</button>
+      <button id="btn-interval" class="kx-btn kx-btn-sm" type="button">Interval ×3</button>
+      <button id="btn-cancel" class="kx-btn kx-btn-sm" type="button">Set + clear</button>
+      <button id="btn-idle" class="kx-btn kx-btn-sm" type="button">Idle callback</button>
+      <button id="btn-post" class="kx-btn kx-btn-sm" type="button">Post task</button>
+    </div>
+    <div class="out" id="time-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-loop">
+    <h2 class="kx-card-title">Pumping the event loop</h2>
+    <div class="api">platform_poll_events · wait_events</div>
+    <p class="note">For hosts that own their loop: poll handles what is pending and returns, wait
+      blocks until an event arrives or the timeout elapses. A posted task runs inside either.</p>
+    <div class="toolbar">
+      <button id="btn-poll" class="kx-btn kx-btn-sm" type="button">Post + poll</button>
+      <button id="btn-wait" class="kx-btn kx-btn-sm" type="button">Wait 50 ms</button>
+    </div>
+    <div class="out" id="loop-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-clip">
+    <h2 class="kx-card-title">Clipboard</h2>
+    <div class="api">platform_has_clipboard_text · get_clipboard_text · set_clipboard_text</div>
+    <p class="note">The round trip saves the current text, writes a sample (with non-ASCII text),
+      reads it back and restores the original. Clipboards that hold no text are left alone.</p>
+    <div class="toolbar">
+      <button id="btn-clip-read" class="kx-btn kx-btn-sm" type="button">Has text?</button>
+      <button id="btn-clip-trip" class="kx-btn kx-btn-sm" type="button">Round trip</button>
+    </div>
+    <div class="out" id="clip-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-mon">
+    <h2 class="kx-card-title">Monitors</h2>
+    <div class="api">platform_get_monitor_count · get_monitor · get_primary_monitor ·
+      get_monitor_from_point · get_monitor_from_window</div>
+    <p class="note">Bounds and work area in virtual-screen pixels, the DPI scale, and which monitor
+      holds a point or this window (looked up by its native handle).</p>
+    <div class="toolbar">
+      <button id="btn-mon-list" class="kx-btn kx-btn-sm" type="button">List monitors</button>
+      <button id="btn-mon-window" class="kx-btn kx-btn-sm" type="button">This window's monitor</button>
+    </div>
+    <div class="out" id="mon-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-shell">
+    <h2 class="kx-card-title">Dialogs, shell, F12</h2>
+    <div class="api">platform_message_box · open_file_dialog · open_files_dialog · save_file_dialog ·
+      select_folder_dialog · open_url · set_f12_devtools_enabled</div>
+    <p class="note">The dialogs are modal and the URL opens the system browser, so they are manual (dashed buttons; the self-check never presses them).
+      With F12 enabled, pressing F12 starts DevTools and opens it in the browser.</p>
+    <div class="toolbar">
+      <button id="btn-msg" class="kx-btn kx-btn-sm manual" type="button">Message box</button>
+      <button id="btn-open" class="kx-btn kx-btn-sm manual" type="button">Open file…</button>
+      <button id="btn-open-many" class="kx-btn kx-btn-sm manual" type="button">Open several…</button>
+      <button id="btn-save" class="kx-btn kx-btn-sm manual" type="button">Save file…</button>
+      <button id="btn-folder" class="kx-btn kx-btn-sm manual" type="button">Select folder…</button>
+      <button id="btn-url" class="kx-btn kx-btn-sm manual" type="button">Open URL</button>
+      <button id="btn-f12-on" class="kx-btn kx-btn-sm" type="button">Enable F12</button>
+      <button id="btn-f12-off" class="kx-btn kx-btn-sm" type="button">Disable F12</button>
+    </div>
+    <div class="out" id="shell-out">—</div>
+  </section>
+</div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

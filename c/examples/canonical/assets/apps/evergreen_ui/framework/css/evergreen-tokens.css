@@ -1,0 +1,220 @@
+/* ==========================================================================
+   Evergreen UI for KUI — Design Tokens
+   Based on Evergreen v7 by Segment (https://evergreen.segment.com)
+   ========================================================================== */
+
+:root {
+  /* ====================================================================
+     COLOR SCALES
+     ==================================================================== */
+
+  /* --- Gray / Neutrals --- */
+  --eg-gray-900: #101840;
+  --eg-gray-800: #474d66;
+  --eg-gray-700: #696f8c;
+  --eg-gray-600: #8f95b2;
+  --eg-gray-500: #c1c4d6;
+  --eg-gray-400: #d8dae5;
+  --eg-gray-300: #E6E8F0;
+  --eg-gray-200: #edeff5;
+  --eg-gray-100: #F4F5F9;
+  --eg-gray-90:  #F4F6FA;
+  --eg-gray-75:  #F9FAFC;
+  --eg-gray-50:  #FAFBFF;
+  --eg-white:    #FFFFFF;
+
+  /* --- Blue --- */
+  --eg-blue-900: #0A1433;
+  --eg-blue-800: #142966;
+  --eg-blue-700: #1F3D99;
+  --eg-blue-600: #2952CC;
+  --eg-blue-500: #3366FF;
+  --eg-blue-400: #5C85FF;
+  --eg-blue-300: #85A3FF;
+  --eg-blue-200: #ADC2FF;
+  --eg-blue-100: #D6E0FF;
+  --eg-blue-50:  #EBF0FF;
+  --eg-blue-25:  #F3F6FF;
+
+  /* --- Red --- */
+  --eg-red-700: #7D2828;
+  --eg-red-600: #A73636;
+  --eg-red-500: #D14343;
+  --eg-red-300: #EE9191;
+  --eg-red-100: #F9DADA;
+  --eg-red-25:  #FDF4F4;
+
+  /* --- Green --- */
+  --eg-green-900: #10261E;
+  --eg-green-800: #214C3C;
+  --eg-green-700: #317159;
+  --eg-green-600: #429777;
+  --eg-green-500: #52BD95;
+  --eg-green-400: #75CAAA;
+  --eg-green-300: #97D7BF;
+  --eg-green-200: #BAE5D5;
+  --eg-green-100: #DCF2EA;
+  --eg-green-25:  #F5FBF8;
+
+  /* --- Orange --- */
+  --eg-orange-700: #996A13;
+  --eg-orange-500: #FFB020;
+  --eg-orange-100: #F8E3DA;
+  --eg-orange-25:  #FFFAF2;
+
+  /* --- Purple --- */
+  --eg-purple-600: #6E62B6;
+  --eg-purple-100: #E7E4F9;
+
+  /* --- Teal --- */
+  --eg-teal-800: #0F5156;
+  --eg-teal-100: #D3F5F7;
+
+  /* --- Yellow --- */
+  --eg-yellow-800: #66460D;
+  --eg-yellow-100: #FFEFD2;
+
+  /* ====================================================================
+     SEMANTIC COLORS
+     ==================================================================== */
+
+  /* Text */
+  --eg-color-text-default: var(--eg-gray-800);
+  --eg-color-text-muted:   var(--eg-gray-700);
+  --eg-color-text-dark:    var(--eg-gray-900);
+  --eg-color-text-selected: var(--eg-blue-500);
+  --eg-color-text-danger:  var(--eg-red-500);
+  --eg-color-text-success: var(--eg-green-500);
+  --eg-color-text-info:    var(--eg-blue-500);
+  --eg-color-text-white:   var(--eg-white);
+
+  /* Backgrounds */
+  --eg-color-bg-default: var(--eg-white);
+  --eg-color-bg-tint1:   var(--eg-gray-50);
+  --eg-color-bg-tint2:   var(--eg-gray-75);
+  --eg-color-bg-overlay: rgba(67, 90, 111, 0.7);
+
+  /* Borders */
+  --eg-color-border-default: var(--eg-gray-300);
+  --eg-color-border-muted:   var(--eg-gray-200);
+
+  /* Icons */
+  --eg-color-icon-default:  var(--eg-gray-700);
+  --eg-color-icon-muted:    var(--eg-gray-600);
+  --eg-color-icon-disabled: var(--eg-gray-400);
+  --eg-color-icon-selected: var(--eg-blue-500);
+
+  /* ====================================================================
+     INTENT COLORS
+     ==================================================================== */
+  --eg-intent-none-color:    var(--eg-blue-500);
+  --eg-intent-none-bg:       var(--eg-blue-25);
+  --eg-intent-none-border:   var(--eg-blue-500);
+  --eg-intent-none-icon:     var(--eg-blue-500);
+
+  --eg-intent-success-color:  var(--eg-green-500);
+  --eg-intent-success-bg:     var(--eg-green-25);
+  --eg-intent-success-border: var(--eg-green-500);
+  --eg-intent-success-icon:   var(--eg-green-500);
+
+  --eg-intent-warning-color:  var(--eg-orange-500);
+  --eg-intent-warning-bg:     var(--eg-orange-25);
+  --eg-intent-warning-border: var(--eg-orange-500);
+  --eg-intent-warning-icon:   var(--eg-orange-500);
+
+  --eg-intent-danger-color:  var(--eg-red-500);
+  --eg-intent-danger-bg:     var(--eg-red-25);
+  --eg-intent-danger-border: var(--eg-red-500);
+  --eg-intent-danger-icon:   var(--eg-red-500);
+
+  /* ====================================================================
+     TYPOGRAPHY
+     ==================================================================== */
+  --eg-font-ui:      "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  --eg-font-display: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  --eg-font-mono:    "Consolas", "SF Mono", "Monaco", "Inconsolata", "Fira Mono", monospace;
+
+  /* Font Sizes */
+  --eg-font-size-xs:   10px;
+  --eg-font-size-sm:   12px;
+  --eg-font-size-md:   14px;
+  --eg-font-size-lg:   16px;
+  --eg-font-size-xl:   18px;
+  --eg-font-size-2xl:  20px;
+  --eg-font-size-3xl:  24px;
+  --eg-font-size-4xl:  32px;
+
+  /* Font Weights */
+  --eg-font-weight-light:    300;
+  --eg-font-weight-normal:   400;
+  --eg-font-weight-semibold: 500;
+  --eg-font-weight-bold:     600;
+
+  /* Line Heights */
+  --eg-line-height-xs: 16px;
+  --eg-line-height-sm: 18px;
+  --eg-line-height-md: 20px;
+  --eg-line-height-lg: 24px;
+  --eg-line-height-xl: 28px;
+  --eg-line-height-2xl: 32px;
+  --eg-line-height-3xl: 40px;
+
+  /* Letter Spacings */
+  --eg-letter-spacing-tightest: -0.2px;
+  --eg-letter-spacing-tighter:  -0.07px;
+  --eg-letter-spacing-tight:    -0.05px;
+  --eg-letter-spacing-normal:   0;
+  --eg-letter-spacing-wide:     0.6px;
+
+  /* ====================================================================
+     SPACING (8px major scale + 4px minor scale)
+     ==================================================================== */
+  --eg-space-0:  0;
+  --eg-space-1:  4px;
+  --eg-space-2:  8px;
+  --eg-space-3:  12px;
+  --eg-space-4:  16px;
+  --eg-space-5:  20px;
+  --eg-space-6:  24px;
+  --eg-space-7:  28px;
+  --eg-space-8:  32px;
+  --eg-space-10: 40px;
+  --eg-space-12: 48px;
+  --eg-space-14: 56px;
+  --eg-space-16: 64px;
+
+  /* ====================================================================
+     BORDER RADIUS
+     ==================================================================== */
+  --eg-radius-sm:    4px;
+  --eg-radius-md:    6px;
+  --eg-radius-lg:    8px;
+  --eg-radius-xl:    12px;
+  --eg-radius-round: 9999px;
+
+  /* ====================================================================
+     ELEVATION (Box Shadows)
+     ==================================================================== */
+  --eg-shadow-0: 0 0 1px rgba(67, 90, 111, 0.3);
+  --eg-shadow-1: 0 0 1px rgba(67, 90, 111, 0.3), 0 2px 4px -2px rgba(67, 90, 111, 0.47);
+  --eg-shadow-2: 0 0 1px rgba(67, 90, 111, 0.3), 0 5px 8px -4px rgba(67, 90, 111, 0.47);
+  --eg-shadow-3: 0 0 1px rgba(67, 90, 111, 0.3), 0 8px 10px -4px rgba(67, 90, 111, 0.47);
+  --eg-shadow-4: 0 0 1px rgba(67, 90, 111, 0.3), 0 16px 24px -8px rgba(67, 90, 111, 0.47);
+
+  /* ====================================================================
+     COMPONENT-LEVEL TOKENS
+     ==================================================================== */
+
+  /* Button heights */
+  --eg-btn-height-sm: 24px;
+  --eg-btn-height-md: 32px;
+  --eg-btn-height-lg: 40px;
+
+  /* Input heights */
+  --eg-input-height-sm: 24px;
+  --eg-input-height-md: 32px;
+  --eg-input-height-lg: 40px;
+
+  /* Focus ring */
+  --eg-focus-ring: 0 0 0 2px var(--eg-blue-100);
+}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Window Events</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个无边框窗口（-kui-app-region 只在无边框窗口里生效），标题栏是页面自己画的：整条声明为可拖拽区（拖它移动窗口），三个窗口按钮声明为 no-drag。
+   窗口自己的事件（不经过 DOM）：focus / blur（应用激活 / 失活）、focusin / focusout（键盘焦点）、resize、movestart / move / moveend（拖动窗口）、
+   dragregionpointerdown（在拖拽区按下，不用拖动）、close（可取消）。左边的表计数并高亮最近一次，右边是由事件算出的窗口状态，下面是带序号的日志（move 与 resize 连发，只计数不写日志）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: 0; }
+.titlebar { -kui-app-region: drag; -webkit-app-region: drag; flex: none; height: 40px; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 0 var(--kx-space-3) 0 var(--kx-space-4); background: var(--kx-surface); border-bottom: 1px solid var(--kx-border); }
+.titlebar .name { flex: 1 1 0; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.win-btn { -kui-app-region: no-drag; -webkit-app-region: no-drag; width: 30px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: var(--kx-radius-sm); background: transparent; color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-md); line-height: 24px; text-align: center; cursor: pointer; }
+.win-btn.wide { width: auto; padding: 0 var(--kx-space-3); font-size: var(--kx-text-xs); }
+.win-btn:hover { background: var(--kx-raised); color: var(--kx-text); }
+.win-btn.close:hover { background: var(--kx-danger); color: var(--kx-accent-text); }
+.content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-4) var(--kx-space-5); }
+.row { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.events { flex: 1 1 0; min-width: 0; }
+.side { width: 270px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.ev-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--kx-text-sm); }
+.ev-table th { padding: 3px var(--kx-space-3); text-align: left; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); border-bottom: 1px solid var(--kx-border-strong); }
+.ev-table td { padding: 3px var(--kx-space-3); color: var(--kx-text); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); border-bottom: 1px solid var(--kx-border); }
+.ev-table td.count { text-align: right; width: 70px; }
+.ev-table tr.hot td { background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 700; }
+.facts { display: flex; flex-direction: column; }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.side .kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.side .kx-card-title { margin-bottom: var(--kx-space-2); }
+.events.kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.events .kx-card-title { margin-bottom: var(--kx-space-2); }
+.logbox { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); }
+.logbox .kx-card-title { margin-bottom: var(--kx-space-2); }
+.log { flex: 1 1 0; min-height: 40px; height: auto; }
+.hint { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.top-row { flex: none; }
+</style>
+</head>
+<body class="kx-page">
+<div class="titlebar">
+  <span class="name">KUI — Window Events</span>
+  <button id="themeBtn" class="win-btn wide" type="button" title="Switch theme">Light theme</button>
+  <button id="btn-min" class="win-btn" type="button" title="Minimize" aria-label="Minimize">_</button>
+  <button id="btn-max" class="win-btn" type="button" title="Maximize or restore" aria-label="Maximize or restore">□</button>
+  <button id="btn-close" class="win-btn close" type="button" title="Close" aria-label="Close">×</button>
+</div>
+<div class="content">
+  <div class="row top-row">
+    <section class="events kx-card" aria-label="Events">
+      <h2 class="kx-card-title">Window events</h2>
+      <table class="ev-table">
+        <thead><tr><th>Event</th><th class="count">Count</th></tr></thead>
+        <tbody id="events">
+          <tr id="row-focus"><td>focus</td><td id="n-focus" class="count">0</td></tr>
+          <tr id="row-blur"><td>blur</td><td id="n-blur" class="count">0</td></tr>
+          <tr id="row-focusin"><td>focusin</td><td id="n-focusin" class="count">0</td></tr>
+          <tr id="row-focusout"><td>focusout</td><td id="n-focusout" class="count">0</td></tr>
+          <tr id="row-resize"><td>resize</td><td id="n-resize" class="count">0</td></tr>
+          <tr id="row-movestart"><td>movestart</td><td id="n-movestart" class="count">0</td></tr>
+          <tr id="row-move"><td>move</td><td id="n-move" class="count">0</td></tr>
+          <tr id="row-moveend"><td>moveend</td><td id="n-moveend" class="count">0</td></tr>
+          <tr id="row-dragregionpointerdown"><td>dragregionpointerdown</td><td id="n-dragregionpointerdown" class="count">0</td></tr>
+          <tr id="row-close"><td>close</td><td id="n-close" class="count">0</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <div class="side">
+      <section class="kx-card" aria-label="Window state">
+        <h2 class="kx-card-title">Window state</h2>
+        <div class="facts">
+          <div class="fact"><span class="fact-key">Application</span><span id="focusState" class="fact-val">-</span></div>
+          <div class="fact"><span class="fact-key">Move</span><span id="moveState" class="fact-val">idle</span></div>
+          <div class="fact"><span class="fact-key">Size (CSS px)</span><span id="sizeText" class="fact-val">-</span></div>
+          <div class="fact"><span class="fact-key">Position</span><span id="posText" class="fact-val">-</span></div>
+          <div class="fact"><span class="fact-key">State</span><span id="stateText" class="fact-val">-</span></div>
+        </div>
+      </section>
+      <section class="kx-card" aria-label="Close requests">
+        <h2 class="kx-card-title">Close requests</h2>
+        <label class="kx-check"><input id="blockClose" type="checkbox"> Block close requests</label>
+        <p class="hint">The close event is cancelable. Blocked requests keep the window open and are logged.</p>
+      </section>
+    </div>
+  </div>
+  <section class="logbox kx-card" aria-label="Event log">
+    <h2 class="kx-card-title">Event log</h2>
+    <div id="log" class="kx-log log"></div>
+  </section>
+</div>
+</body>
+</html>

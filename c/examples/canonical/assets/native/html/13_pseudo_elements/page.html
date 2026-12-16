@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Pseudo Elements</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：::before / ::after 的四种常见用法——content: attr() 加字符串（徽章前缀 / 后缀）、绝对定位 + 边框画出来的三角（提示框的箭头）、
+   flex 里两条 flex: 1 的线（分隔线）、counter() 编号（步骤列表）。每张卡片里有自己的控件，宿主改属性 / 自定义属性 / 增删步骤，
+   再把引擎排好版之后的真实尺寸读回来（伪元素不在 DOM 里，它们的宽度只能从它撑开的盒子读：徽章的宽、步骤文字被编号推出去多远）。 */
+.specs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-4); }
+.spec { display: flex; flex-direction: column; padding: 10px var(--kx-space-4); }
+.spec .kx-card-title { margin-bottom: var(--kx-space-2); }
+.stage { height: 80px; padding: var(--kx-space-3); display: flex; align-items: center; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.stage.tall { height: 80px; display: block; padding: 6px var(--kx-space-3); overflow-y: auto; }
+.ctl { display: flex; flex-direction: row; align-items: flex-end; gap: var(--kx-space-3); margin-top: var(--kx-space-2); }
+.ctl .kx-field { flex: 1; min-width: 0; }
+.kx-input.sm { padding: 5px 8px; font-size: var(--kx-text-sm); }
+.kx-select.sm { padding: 5px 8px; font-size: var(--kx-text-xs); }
+.ctl .kx-check { padding-bottom: 6px; white-space: nowrap; }
+.read { margin-top: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); white-space: nowrap; overflow: hidden; }
+
+/* 1. 徽章：前缀来自 data-mark，后缀（勾上 counts 才有）来自 data-n */
+.badge { display: inline-block; margin-right: var(--kx-space-2); padding: 6px 12px; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-accent-text); background: var(--kx-accent); border-radius: 6px; }
+.badge::before { content: attr(data-mark) " "; }
+.with-count .badge::after { content: " (" attr(data-n) ")"; font-weight: 700; }
+
+/* 2. 提示框的箭头：绝对定位的空伪元素，用边框画三角；箭头大小是自定义属性 --arrow */
+.tipbox { position: relative; display: inline-block; padding: 8px 14px; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-accent-text); background: var(--kx-accent); border-radius: 6px; margin: 0 auto; }
+.tipbox::after { content: ""; position: absolute; border: var(--arrow, 6px) solid transparent; }
+.arrow-bottom::after { top: 100%; left: 50%; transform: translateX(-50%); border-top-color: var(--kx-accent); }
+.arrow-top::after { bottom: 100%; left: 50%; transform: translateX(-50%); border-bottom-color: var(--kx-accent); }
+.arrow-right::after { left: 100%; top: 50%; transform: translateY(-50%); border-left-color: var(--kx-accent); }
+.arrow-left::after { right: 100%; top: 50%; transform: translateY(-50%); border-right-color: var(--kx-accent); }
+.stage.center { justify-content: center; }
+
+/* 3. 分隔线：两条 flex: 1 的空伪元素夹着文字，线粗是自定义属性 --line */
+.divider { width: 100%; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.divider::before, .divider::after { content: ""; flex: 1; height: var(--line, 1px); background: var(--kx-accent); }
+
+/* 4. 步骤编号：counter-reset / counter-increment 与 counter() */
+.steps { counter-reset: step; list-style: none; margin: 0; padding: 0; }
+.steps li { counter-increment: step; height: 17px; font-size: var(--kx-text-sm); line-height: 17px; color: var(--kx-text); white-space: nowrap; }
+.steps li::before { content: counter(step) ". "; font-weight: 700; color: var(--kx-accent); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Pseudo Elements</h1>
+    <p class="kx-subtitle">::before and ::after: content, arrows, rules and counters.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="specs">
+  <section class="kx-card spec">
+    <h2 class="kx-card-title">content: attr()</h2>
+    <div class="stage"><div id="badges"><span id="b1" class="badge" data-mark="*" data-n="3">Featured</span><span id="b2" class="badge" data-mark="*" data-n="12">New</span><span id="b3" class="badge" data-mark="*" data-n="7">Hot</span></div></div>
+    <div class="ctl">
+      <div class="kx-field"><label class="kx-label" for="mark">data-mark</label><input id="mark" class="kx-input sm" type="text" value="*"></div>
+      <label class="kx-check"><input id="counts" type="checkbox"> ::after count</label>
+    </div>
+    <div id="badgeRead" class="read">-</div>
+  </section>
+  <section class="kx-card spec">
+    <h2 class="kx-card-title">Border arrow</h2>
+    <div class="stage center"><div id="tip" class="tipbox arrow-bottom">Tooltip with arrow</div></div>
+    <div class="ctl">
+      <div class="kx-field"><label class="kx-label" for="side">arrow side</label>
+        <select id="side" class="kx-select sm"><option value="bottom" selected>bottom</option><option value="top">top</option><option value="left">left</option><option value="right">right</option></select></div>
+      <div class="kx-field"><label class="kx-label" for="arrow">size: <span id="arrowValue" class="kx-mono">6px</span></label><input id="arrow" class="kx-range" type="range" min="4" max="12" step="2" value="6"></div>
+    </div>
+    <div id="tipRead" class="read">-</div>
+  </section>
+  <section class="kx-card spec">
+    <h2 class="kx-card-title">Rules around text</h2>
+    <div class="stage"><div id="divider" class="divider"><span id="dlabel">Section Break</span></div></div>
+    <div class="ctl">
+      <div class="kx-field"><label class="kx-label" for="label">label</label><input id="label" class="kx-input sm" type="text" value="Section Break"></div>
+      <div class="kx-field"><label class="kx-label" for="thick">thickness: <span id="thickValue" class="kx-mono">1px</span></label><input id="thick" class="kx-range" type="range" min="1" max="6" step="1" value="1"></div>
+    </div>
+    <div id="divRead" class="read">-</div>
+  </section>
+  <section class="kx-card spec">
+    <h2 class="kx-card-title">counter()</h2>
+    <div class="stage tall"><ol id="steps" class="steps"><li><span class="t">Initialize the platform</span></li><li><span class="t">Create a window</span></li><li><span class="t">Load HTML content</span></li><li><span class="t">Run the event loop</span></li></ol></div>
+    <div class="ctl">
+      <button id="addStep" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Add step</button>
+      <button id="removeStep" class="kx-btn kx-btn-sm" type="button">Remove step</button>
+    </div>
+    <div id="stepRead" class="read">-</div>
+  </section>
+</main>
+</body>
+</html>

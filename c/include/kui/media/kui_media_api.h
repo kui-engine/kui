@@ -98,6 +98,26 @@ typedef const char* (*KuiMediaGetErrorFn)(void* player);
 // not touch any of its own globals again. Calling it twice must be safe.
 typedef void (*KuiMediaShutdownFn)(void);
 
+// ---------------------------------------------------------------------------
+// Optional: kui_media_audio_loadThreadSafe() / kui_media_video_loadThreadSafe()
+//
+// Opening a media file (container probe, stream info, decoder init) can take milliseconds on a local disk and far longer
+// on a slow disk or a network share. The host would rather not do it on the thread that draws frames -- with N media
+// elements on a page all N loads land in the same frame. A plugin that exports this function and returns nonzero promises
+// that its `load` function may be called from a host WORKER thread under this contract:
+//   1. load(player, path) runs on exactly one thread at a time per player, and may overlap with calls the host makes on
+//      OTHER players (create / destroy / play / tick / getFrame ...) from its main thread and with loads of other
+//      players on other worker threads;
+//   2. while load(player, ...) is running the host makes NO other call on that player (no seek, no volume, no
+//      getWidth ...), and calls destroy(player) only after load returned -- or from a worker thread right after it
+//      returned, when the element was removed meanwhile;
+//   3. destroy(player) may therefore also be called from a worker thread; it must not need the main thread.
+// The host then reads results (getDuration, getWidth, hasError / getError) on its main thread after the worker is done.
+// Absent or returning 0 means "main thread only": the host loads synchronously on the thread that ticks the element, exactly
+// as before. Both plugins shipped with KUI export it (miniaudio and FFmpeg handle separate players independently).
+// ---------------------------------------------------------------------------
+typedef int (*KuiMediaLoadThreadSafeFn)(void);
+
 // ======================== Audio Plugin API ========================
 
 typedef void* KuiAudioPlayer;  // opaque handle
@@ -142,7 +162,11 @@ typedef float  (*KuiAudioGetPanFn)(KuiAudioPlayer player);
 typedef void   (*KuiAudioSetPitchFn)(KuiAudioPlayer player, float pitch);
 typedef float  (*KuiAudioGetPitchFn)(KuiAudioPlayer player);
 
-// Per-frame tick (called by main thread each frame)
+// Per-frame tick (called by main thread each frame, once per player that is
+// playing).  dt is the real time since the host's previous media tick, in
+// SECONDS.  The tick is per player, but a plugin that drives a process-wide
+// mixer from it (the no-device clock) must not advance that mixer once per
+// call: with N players playing the host calls this N times per frame.
 typedef void   (*KuiAudioTickFn)(KuiAudioPlayer player, double dt);
 
 // ======================== Video Plugin API ========================
@@ -181,7 +205,7 @@ typedef int    (*KuiVideoIsMutedFn)(KuiVideoPlayer player);
 typedef void   (*KuiVideoSetLoopingFn)(KuiVideoPlayer player, int loop);
 typedef int    (*KuiVideoIsLoopingFn)(KuiVideoPlayer player);
 
-// Per-frame tick
+// Per-frame tick (same contract as KuiAudioTickFn: dt in seconds)
 typedef void   (*KuiVideoTickFn)(KuiVideoPlayer player, double dt);
 
 // ---- Video-specific ----
@@ -215,6 +239,45 @@ typedef void   (*KuiVideoReleaseFrameFn)(KuiVideoPlayer player);
 // Returns: 1 = new frame written, 0 = no new frame.
 typedef int    (*KuiVideoReadFrameFn)(KuiVideoPlayer player,
                                       uint8_t* outRGBA, int w, int h);
+
+// Optional: kui_media_video_setDisplayHint(player, width, height)
+//
+// A paused video (the first frame of a thumbnail wall, the target of a seek while paused) keeps one decoded frame resident
+// so the picture stays on screen -- width * height * 4 bytes of RGBA at the SOURCE resolution, no matter how small the
+// video is drawn: 640x360 is 0.92 MiB, 1080p about 7.9 MiB, 4K about 31.6 MiB, per video. The host tells the plugin the
+// size the picture is actually drawn at, in DEVICE pixels (layout box after object-fit, times the device pixel ratio; the
+// aspect ratio is the video's own), and a plugin that exports this function MAY then deliver STILL frames -- frames it
+// produces while the video is not playing -- at any size that is not smaller than the hint in either dimension (it may
+// also keep the source size). Contract:
+//   1. KuiVideoFrameInfo.width / height (and stride) describe each frame: they may differ from frame to frame and from
+//      getWidth() / getHeight(), which keep reporting the source (intrinsic) size. Hosts must use the per-frame size to
+//      draw the image and the intrinsic size for layout, object-fit and natural size;
+//   2. frames produced while the video is playing stay at the source size (a still is replaced by a full-size frame when
+//      playback starts);
+//   3. width = height = 0 clears the hint (stills at the source size). The hint may change at any time from the host's main
+//      thread and applies to the next still frame produced; a host that needs a sharper picture than the resident still
+//      (the box grew, the device pixel ratio changed) asks for a new still by seeking to the current position again;
+//   4. the readFrame copy path keeps working: a frame smaller than the requested size is scaled up (nearest neighbour).
+// Absent means "frames are always the source size", which every host written before this function existed assumes.
+typedef void   (*KuiVideoSetDisplayHintFn)(KuiVideoPlayer player, int width, int height);
+
+// Optional: kui_media_video_stillState(player)
+//
+// The host asks for a still frame by seeking while the video is not playing (the first frame of a thumbnail wall, the target
+// of a seek while paused) and then polls getFrame until it arrives. How long that takes is not up to the host: a plugin that
+// limits how many stills it builds at the same time (KUI_VIDEO_STILL_MAX_CONCURRENT, default 4) makes the N-th video of a wall
+// wait for its turn before it even opens a decoder, and a slow still (software decode of a high resolution file, a slow disk)
+// takes seconds. A host that gives up after a fixed time since the request would give up on videos that are merely queued, and
+// the frame that arrives afterwards is never fetched. This function tells the two cases apart:
+//   0  no still request is outstanding: none was made, the frame has been delivered, or the plugin gave up (decoder failure,
+//      a stream without video, a file that ends before the target);
+//   1  the request is accepted but waiting for its turn -- nothing is being done for this video yet;
+//   2  the plugin is producing the frame now (opening the decoder, decoding up to the target);
+//   negative  the plugin cannot say (treated like an absent function).
+// The host may call it from its main thread at any time after load. A host should bound the time a request spends in state 2
+// (a decoder that works for many seconds without delivering is stuck) but not the time it spends in state 1. Absent means "no
+// way to tell queued from stuck", which is what every host written before this function existed assumes.
+typedef int    (*KuiVideoStillStateFn)(KuiVideoPlayer player);
 
 #ifdef __cplusplus
 } // extern "C"

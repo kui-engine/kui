@@ -53,15 +53,16 @@ This is not a toy or a string-eval shim. The Lua surface is a serious DOM API:
 | **Inline styles** | `el.style:setProperty("color", "red")`, `el.style.cssText = "..."` |
 | **Computed styles** | `local cs = document:getComputedStyle(el); print(cs.fontSize)` |
 | **Event listeners** | `el:on("click", function(e) print(e.clientX, e.clientY) end)` |
-| **Custom event dispatch** | `el:dispatchEvent("my-event", {detail = {x=1, y=2}})` |
+| **Custom event dispatch** | `el:dispatchEvent("my-event", {detail = {x=1, y=2}, bubbles = true, cancelable = true})` — full capture / target / bubble propagation, returns `false` if a cancelable event was prevented |
 | **Timers** | `setTimeout(fn, 100)`, `setInterval(fn, 16)`, `clearTimeout(id)` |
-| **Animation frames** | `requestAnimationFrame(function(ts) ... end)` |
+| **Animation frames** | `requestAnimationFrame(function(ts) ... end)` — `ts` is milliseconds since the document time origin (same origin as `performance.now()`) |
+| **Performance clock** | `performance.now()` — milliseconds since the document time origin (page start; `performance:now()` works too); `performance.timeOrigin` — read-only Unix-epoch milliseconds of that origin. `performance` and `window.performance` are the same object |
 | **Promises** | `Promise.new(function(res, rej) ... end):andThen(...):catch(...)` |
 | **JSON** | `JSON.parse(str)`, `JSON.stringify(table)` |
 | **MutationObserver** | Observe attribute / childList / characterData changes |
 | **ResizeObserver / IntersectionObserver** | Per-element resize and viewport visibility callbacks |
 | **Custom HTML elements** | Define `class MyButton extends HTMLElement` analogue in Lua |
-| **Window API** | `window.innerWidth()`、`window.innerHeight()`、`window.devicePixelRatio()`、`window.document()`、`window.setTitle("My App")`、`window.performance.now()`；这些是点调用函数 |
+| **Window API** | 只读属性（读值，不加括号）：`window.innerWidth`、`window.innerHeight`、`window.devicePixelRatio`、`window.title`、`window.document`、`window.isMaximized`；点调用函数：`window.setTitle("My App")`、`window.scrollTo(0, 0)`、`window.performance.now()` |
 | **Window events** (3.5.0+) | `window:addEventListener("blur"/"focus"/"focusin"/"focusout"/"resize"/"close", fn[, {once=true}])` — app activation, keyboard focus, resize, cancelable close; 3.6.0+ adds `"movestart"`/`"move"`/`"moveend"` (window drag/move, Electron-style); 3.7.0+ adds `"dragregionpointerdown"` (app-region press, fires immediately without drag threshold) |
 | **Canvas 2D / WebGL** | Draw and program shaders from Lua |
 | **Media / Audio** | `<audio>` / `<video>` element control |
@@ -184,7 +185,7 @@ The Lua surface is split across 19 source files for compile-time speed and clari
 | `lua_window_bindings.cpp` | window object, viewport size, devicePixelRatio, etc. |
 | `lua_json.cpp` | JSON.parse / JSON.stringify (table <-> string) |
 | `lua_canvas_bindings.cpp` | 2D Canvas drawing API |
-| `lua_webgl_bindings.cpp` | WebGL 2.0 subset (43 KB) |
+| `lua_webgl_bindings.cpp` | WebGL 1.0 subset (non-standard data entry points such as `bufferDataFloat` / `texImage2DPixels`) plus some WebGL 2 calls (VAO, instancing, UBO, MRT, transform feedback); `getContext("webgl2")` is not supported; available on Windows and Linux, not on macOS (43 KB) |
 | `lua_media_bindings.cpp` | `<audio>` / `<video>` element control |
 | `lua_audio_manager_bindings.cpp` | Higher-level audio mixer |
 | `lua_component_bindings.cpp` | Component class system (Lua) |
@@ -207,18 +208,20 @@ Lua 引擎及其绑定的 DOM 采用单线程使用模型。宿主必须把 `eva
 
 ### 3.3 Object lifetime & ownership
 
-- **查询结果是借用指针。** Lua 中已在 DOM 树内的 Element 由绑定返回裸 `Element*`；保存 Lua 变量不等于取得独立的节点强引用。不要在 `loadHTML()`、祖先 `innerHTML` 替换、节点移除或窗口/文档销毁后继续使用旧引用。需要延后处理时，由宿主先核对当前文档代次与寿命，再在 UI 线程查询节点。
-- **新建节点有引擎临时所有权。** `document:createElement(...)` 等会把节点放进 `orphanNodes_`，挂入 DOM 时转交所有权；这个集合还会被清理，不能把它当作任意 Lua 裸引用的永久保活机制。
-- **事件回调有引擎寿命保护。** 事件绑定使用 `weak_ptr<sol::function>` 等机制避免调用已释放的 Lua 函数；这不延长回调自行捕获的节点、文档或宿主对象的寿命。
-- **部分移除路径有延迟释放。** DOM 变更会使用 pending-removal 等机制保护当前派发过程；这不保证任意保存的旧节点在后续回调或下一帧仍可访问，也不能把“本次没有崩溃”作为仍然有效的判断。
+- **Lua 拿着的节点一直有效（与浏览器一致）。** Lua 里的 Element / 文本等 Node / DocumentFragment / CSSStyleSheet / CSSRule 值，以及 `el.style`、`el.classList`、`el.dataset`、`getComputedStyle(el)`、`rule.style` 的结果，各占所属节点 / 规则一份引用：存进变量、表或闭包之后，即使节点被移出文档、祖先 `innerHTML` 被替换、`loadHTML()` 换了整页，旧值仍可读写（游离节点照常工作）；Lua 不再引用后随 GC 释放。保存的是旧节点本身——要拿新页面里的节点仍需重新查询。
+- **强引用只在引擎绑定文档期间有效。** `unbindDocument()` 与引擎析构时，引擎放掉 Lua 持有的全部这类引用（解绑发生在脚本执行中时推迟到最外层执行结束）；之后再把旧值交给任何绑定都得到 Lua 错误（`this DOM object was released when the script engine was unbound from its document`），不会访问已释放的内存。宿主按契约先解绑、再销毁文档，节点就不会比文档活得久。`document` 本身不由 Lua 持有，解绑后为 `nil`。
+- **同一个元素在 Lua 里是同一个值。** 元素在一个引擎里只有一个规范的 Lua 包装：`document:getElementById("x")` 取两次、`el.parentNode` 与 `document.body` 指向同一元素时，`rawequal` 成立，可以直接当表的键（`seen[el] = true`）。
+- **监听器闭包捕获自己所在的元素，移出文档后照常回收。** `el:addEventListener("click", function() el.textContent = ... end)` 这类写法里元素 → 监听器 → 闭包 → 元素是一个环；监听器函数放在元素规范包装上（对 Lua GC 可见），元素没有别的持有者（不在文档里、宿主没拿着、Lua 里也没有别的引用）之后，完整 GC（`collectgarbage()`）就把整个环收走、元素析构。元素仍在文档里或被宿主持有时监听器照常触发，GC 不会把它丢掉；移出文档后再插回去的元素监听器仍在；用 `e.currentTarget` 代替捕获的变量依然可行，但不再是必须。`removeEventListener` / `removeEventListeners` / `once` 之后，监听器函数立即不再被元素留着。元素一旦要被原生代码持有（挂进文档、挂到别的父节点、被观察者 / 子对象包装引用……），它在 Lua 里的包装就在那一刻被钉住（每个把元素交给原生绑定的调用都会先钉住「只有 Lua 持有、带监听器」的元素），不会被 Lua 判为不可达，所以闭包捕获的对象（带 `__gc` 的、被弱值表引用的）在元素被持有期间不会被终结 / 清出弱值表。边界：闭包经别的路径形成的更大的环（捕获 `el.style`、`el.classList`，或另一个持有本元素的元素）要等那条持有链上的包装都放手后才收得走，可能要多跑一轮 GC；原生代码不经任何 Lua 绑定入口就拿到元素并持有它（宿主 C++ 直接取到指针再持有）时，包装走终结器里的兜底「救回」——监听器不会丢，但此时只被监听器闭包引用的 Lua 对象仍可能被终结一次 / 从弱值表里清掉一次（Lua 对「复活」对象的语义）。`KUI_DISABLE_LUA_LISTENER_GC=1` 退回旧行为（元素包装不唯一，成环的元素要等解绑 / 引擎析构才释放）。
+- **解绑 / 重新绑定之后监听器仍有效。** `unbindDocument()` 时引擎把已登记监听器的函数交给槽强引用（旧行为）：重新绑定同一个文档后，之前登记的监听器照常触发；它们闭包里捕获的元素值随解绑一起断开，用到会报上面的「released」错误。引擎析构时放掉。
+- **事件回调有引擎寿命保护。** 事件绑定使用 `weak_ptr<sol::function>` 等机制避免调用已释放的 Lua 函数。事件对象（`Event`、`e.dataTransfer`）只在本次派发期间有效，不要存起来在派发结束后使用。
 
-C++ 的 `RefPtr` 可在对象仍有效时取得节点本体的强引用，但节点所指向的文档、布局、样式和窗口有各自寿命。引用计数为原子操作也不代表 DOM 操作线程安全；线程安排见上一节。本节不承诺悬垂引用或跨线程误用会被统一捕获、抛错或给出诊断。
+C++ 的 `RefPtr` 可在对象仍有效时取得节点本体的强引用（Lua 的值就是这样持有节点的），但节点所指向的文档、布局、样式和窗口有各自寿命。引用计数为原子操作也不代表 DOM 操作线程安全；线程安排见上一节。本节不承诺悬垂引用或跨线程误用会被统一捕获、抛错或给出诊断。
 
 ---
 
 ## 4. The DOM in Lua
 
-Lua DOM 接口使用熟悉的 DOM 名称，但不承诺完整浏览器兼容。方法、属性、监听器句柄以及索引约定以各绑定为准：例如 `document:body()` 是方法，`el.checked` 是属性，NodeList 的 `item(i)` 和数字下标从 0 开始。
+Lua DOM 接口使用熟悉的 DOM 名称，但不承诺完整浏览器兼容。方法、属性、监听器句柄以及索引约定以各绑定为准：约定是「与浏览器一致」：浏览器里是 IDL 属性的成员在 Lua 里也是属性（读值，不加括号：`document.body`、`el.parentElement`、`el.children`、`el.checked`…），浏览器里是方法的仍是方法（`el:getAttribute()`、`el:getClientRects()`…）；所有 DOM 集合是同一种 0 起始的 `NodeList`（§4.4）。
 
 ### 4.1 The `document` global
 
@@ -230,7 +233,7 @@ After `bindDocument()`, the global `document` is the live `kui::Document*`. Ever
 |-----|---------|-------|
 | `document:getElementById("id")` | `Element` or `nil` | Fast hash lookup |
 | `document:querySelector("selector")` | `Element` or `nil` | First match in document order |
-| `document:querySelectorAll("selector")` | `NodeList` | Length via `#list` or `list:length()`; `list:item(i)` is 0-based; `list:forEach(fn)`; `list[i]` (0-based) also works |
+| `document:querySelectorAll("selector")` | `NodeList` | Length via `list.length` or `#list`; `list[i]` / `list:item(i)` are 0-based; `list:forEach(fn)`; see §4.4 |
 | `document:getElementsByClassName("cls")` | `NodeList` | All elements with the class |
 | `document:getElementsByTagName("div")` | `NodeList` | All elements with the tag |
 
@@ -247,13 +250,39 @@ end)
 
 | Lua | Returns |
 |-----|---------|
-| `document:body()` | `<body>` element or nil |
-| `document:head()` | `<head>` element or nil |
-| `document:documentElement()` | `<html>` root element or nil |
+| `document.body` | `<body>` element or nil |
+| `document.head` | `<head>` element or nil |
+| `document.documentElement` | `<html>` root element or nil |
 | `document.title` (read/write) | document title string |
 | `document.activeElement` | currently focused element or nil |
 
-`document:body()`、`document:head()`、`document:documentElement()` 是方法，读取 `document.body` 等字段得到的是函数。`window` 是独立的 Lua table；当前 `window.innerWidth()`、`window.innerHeight()`、`window.devicePixelRatio()`、`window.document()` 同样需要调用，但使用点语法。前三者返回数字，最后一个返回绑定的 document。不要把这些函数写成浏览器式数值属性，也不要把这个约定套用到采用冒号的 `window:addEventListener(...)`。
+`document.body`、`document.head`、`document.documentElement` 与浏览器一样是只读属性（读值，不加括号；给它们赋值会报错）。
+> **版本差异：** 以前它们是方法——`document:body()`——写成 `document.body` 读到的是函数。新版里旧写法 `document:body()` 会报 `attempt to call a userdata value`，要改成 `document.body`；
+> 同一次修订把 `el.parentElement` / `el.ownerDocument` / `el.children` / `el.childNodes` / `el.attributes` / `sheet.cssRules` / `list.length` 也改成了属性，所有 DOM 集合改成 0 起始（§4.4）。
+> **升级时特别检查 `pcall`**：旧写法直接调用会报 `attempt to call …`，但写在 `pcall(function() ... end)` 里时不会报错——错误被 `pcall` 吞掉，变量只会静默得到 nil，功能悄悄失效（例如 `pcall(function() parent = el:parentElement() end)` 之后 `parent` 一直是 nil）。升级时把旧写法全搜一遍：`:parentElement()`、`:ownerDocument()`、`:children()`、`:childNodes()`、`:attributes()`、`:cssRules()`、`:body()`、`:head()`、`:documentElement()`、`:length()`，以及 `window.innerWidth()`、`window:isMaximized()` 这类把窗口属性当函数调的写法；包在 `pcall` 里的要逐个改。
+
+**`window` 是独立的 Lua table（不是 usertype）。窗口状态是只读属性——读值，不加括号**：
+
+| 属性 | 类型 | 说明 |
+|---|---|---|
+| `window.innerWidth` / `window.innerHeight` | number | 当前视口尺寸（CSS px）；每次读取取当前值，resize 之后再读就是新尺寸 |
+| `window.devicePixelRatio` | number | 设备像素比；没有关联原生窗口时为 1 |
+| `window.title` | string | 原生窗口标题（改标题用 `window.setTitle("x")`）；没有窗口时为空串 |
+| `window.document` | Document | 同全局 `document` |
+| `window.location.href` / `window.location.pathname` | string | 当前文档路径 |
+| `window.navigator` / `window.screen` / `window.scrollX` / `window.scrollY` / `window.self` … | table / number | 见 §4.7 |
+| `window.isMinimized` / `isMaximized` / `isVisible` / `isFullscreen` / `isFrameless` / `hasFocus` | boolean | 窗口状态；没有窗口时为 `false` |
+
+给这些名字赋值会抛 `window.xxx is read-only`；其它名字（脚本自己加的字段）照常读写。窗口动作是点调用函数：`window.setTitle("x")`、
+`window.scrollTo(x, y)`、`window.minimize()`、`window.toggleMaximize()`、`window.performance.now()`；窗口事件监听采用冒号：`window:addEventListener(...)`。
+
+> **版本差异：** 本次修订之前的 SDK（含 3.61.8）里这些属性在 Lua 中读到的是函数——`window.innerWidth()` 才是数字，`if window.isMaximized then` 因此恒为真；
+> 新版里 `window.innerWidth()` 会报 `attempt to call a number value`（写在 `pcall` 里时不报错、只会静默得到 nil，见上面 `document.body` 一段的版本差异）。需要同时兼容新旧 SDK 的脚本可以这样读：
+>
+> ```lua
+> local function prop(v) if type(v) == "function" then return v() end return v end
+> local width = prop(window.innerWidth)
+> ```
 
 ```lua
 document.title = "My App"
@@ -275,7 +304,7 @@ Created elements are kept alive by the engine until you attach them to the tree.
 local card = document:createElement("div")
 card.className = "card"
 card.innerHTML = "<h3>Title</h3><p>Body</p>"
-document:body():appendChild(card)
+document.body:appendChild(card)
 ```
 
 #### Stylesheet helpers
@@ -283,7 +312,7 @@ document:body():appendChild(card)
 | Lua | Effect |
 |-----|--------|
 | `document:addStylesheet(cssText)` | Append a new `<style>` block |
-| `document.styleSheets` | Table of all `Stylesheet` objects |
+| `document.styleSheets` | `NodeList` (0-based, snapshot at read time) of all `Stylesheet` objects |
 | `document:getComputedStyle(el)` | Read-only `ComputedStyle` accessor (see Section 7) |
 
 ```lua
@@ -299,8 +328,8 @@ document:addStylesheet([[
 |-----|--------|
 | `document:invalidate()` | Force a re-layout + re-paint on next frame |
 | `document:on("DOMContentLoaded", fn)` | Fires after `executeScripts()` completes |
-| `document:addEventListener(type, fn[, opts])` | 注册文档监听器，可传 `{once=true}`；当前不返回监听器 ID，不能使用下文 Element 的单个 ID 移除方式 |
-| `document:dispatchEvent(type[, opts])` | Fire a synthetic event |
+| `document:addEventListener(type, fn[, opts])` | 注册文档监听器，`opts` 可传 `{once = true, capture = true}`；返回数字监听器 ID，`document:removeEventListener(type, id)` 移除这一个，`document:removeEventListeners(type)` 移除该类型的全部（§5.1、§5.4） |
+| `document:dispatchEvent(type[, opts])` | Fire a synthetic event at the document-level listeners; same `opts` and return value as `el:dispatchEvent` (`detail`, `bubbles`, `cancelable`; returns `false` when a cancelable event was `preventDefault()`ed) |
 
 ```lua
 document:on("DOMContentLoaded", function()
@@ -310,7 +339,7 @@ end)
 
 ### 4.2 The `Element` usertype
 
-Every element in the DOM is a Lua `Element` usertype. 必须按注册形式调用：方法用 `el:foo()`，属性用 `el.foo`；两种形式不能互换。
+Every element in the DOM is a Lua `Element` usertype. 必须按注册形式调用：方法用 `el:foo()`，属性用 `el.foo`；两种形式不能互换（与浏览器一致：浏览器里是属性的，Lua 里也是属性）。
 
 #### Identity & attributes
 
@@ -370,7 +399,7 @@ print(el.classList.value)               -- "active expanded"
 | Lua | Behavior |
 |-----|----------|
 | `el.textContent` (rw) | Plain text. Reading returns concatenated descendant text. Writing replaces all children with a single text node. |
-| `el.innerHTML` (rw) | HTML markup. Reading serialises children. Writing re-parses and replaces children. |
+| `el.innerHTML` (rw) | HTML markup. Reading serialises children. Writing re-parses and replaces children, using the element as the fragment-parsing context: the content of `<textarea>` / `<title>` is RCDATA (one text node, character references decoded, tags kept as text), `<style>` / `<script>` / `<xmp>` / `<iframe>` / `<noembed>` / `<noframes>` / `<plaintext>` content is kept literally as one text node, everything else is parsed as HTML. `insertAdjacentHTML("beforebegin" / "afterend")` uses the parent as the context. |
 
 ```lua
 el.textContent = "Hello, world"
@@ -385,14 +414,28 @@ print(el.innerHTML)      -- "<b>Hello</b>, <em>world</em>"
 
 | Lua | Behavior |
 |-----|----------|
-| `el.value` (rw) | `input` / `select` / `textarea` 的当前值。checkbox/radio 使用 default/on 模式：缺少 `value` 属性时返回 `"on"`，显式空属性返回 `""`，写入会反射到该属性；普通文本输入的当前值与内容属性分离。Generic elements fall back to the attribute. |
+| `el.value` (rw) | `input` / `select` / `textarea` 的当前值。checkbox/radio 使用 default/on 模式：缺少 `value` 属性时返回 `"on"`，显式空属性返回 `""`，写入会反射到该属性；普通文本输入遵循 HTML 的 dirty value flag：脚本没设过 `value`、用户也没编辑过时，当前值跟随 `value` 内容属性（`setAttribute("value", …)` 会改它）；设过 `value` 或用户编辑之后与内容属性脱钩。`<textarea>` 没有 `value` 内容属性，它的值来自子文本：同样的规则下，`textContent` / 子节点 / 子文本节点的变化会让 `value` 跟随（光标与选区复位到 0），之后脱钩。表单重置（`<input type="reset">`、`HTMLFormElement::reset()`）把 `value` 复位到默认值并清 flag。赋的值与旧值不同（`<textarea>` 按规范成 LF 之后比较）时光标移到文字末尾并取消选区（`selectionStart` / `selectionEnd` 都是新值长度），赋同一个值不动选区；表单重置按同一规则（值因重置而变才移到末尾）。`<input>` 的 `value`（属性、脚本赋值、表单重置、type 切换）按 HTML 的 value sanitization algorithm 处理（各 type 一份，对照 Chrome）：text / search / tel / password 去掉 CR / LF，url / email 再去首尾空白（`email[multiple]` 按逗号拆开、每段去空白），number 不是有效浮点数就变空串（有效的原样保留），date / time / datetime-local 不是有效日期 / 时间串就变空串（datetime-local 规范成 `YYYY-MM-DDTHH:MM[:SS[.f]]`），color 把任何 CSS 颜色变成小写 `#rrggbb`、不是颜色变 `#000000`；**`maxlength` 只限制用户键入 / 粘贴，不截断程序赋值**；赋值前后比较的是 sanitize 之后的值。`<input type="range">` 的 `value`（属性、脚本赋值、重置、`stepUp` / `stepDown`）按 HTML 的 value sanitization 处理：clamp 到 `[min, max]`（`max < min` 时取 `min`，缺省 0 / 100）、非法或空取默认值（中点再按 step 对齐）、按 step 对齐到最近的合法值（基准：有效的 `min`，否则有效的 `value` 属性，否则 0；`step="any"` 不对齐）、按数字重新序列化；`min` / `max` / `step` 变化对**当前值**重新 sanitize，标签里属性的先后顺序不影响初值。Generic elements fall back to the attribute. |
+| `el.defaultValue` (rw) | HTML 的默认值：`<input>` 是 `value` 内容属性（写入即 `setAttribute("value", …)`）；`<textarea>` 是子文本内容（直接文本子节点的拼接，写入等同 `textContent = v`）；`<output>` 见表单关联元素。未弄脏的控件的 `value` 随它变化。 |
 | `el.checked` (rw) | input 的当前选中状态。脚本赋值不改 `checked` 内容属性，也不派发 `input` / `change`；radio 置 true 时取消同组当前选中项。 |
+| `el.selectedIndex` (rw) | `<select>` 的当前选项下标（`-1` 表示没有选中；越界赋值按无选项处理）。 |
 | `el.defaultChecked` (rw) | 反射 `checked` 内容属性是否存在。input 尚未经过当前态赋值或激活时，属性变化同步当前态；当前态已变脏后，默认态变化不覆盖它。 |
 | `el.disabled` (rw) | Mapped to the `disabled` attribute |
 | `el.selectionStart` (rw) | Selection start offset (input / textarea) |
 | `el.selectionEnd` (rw) | Selection end offset; the caret sits at `selectionEnd` |
 | `el:setSelectionRange(start, end)` | Set both ends at once; collapse with `start == end` to place the caret |
 | `el.selectedText` (ro) | Currently selected substring |
+
+**脚本赋值不派发事件**：和浏览器一样，`el.value = x`、`el.checked = x`、`sel.selectedIndex = n`、`sel.value = x` 只改控件的当前状态，**不会**派发 `input` / `change`（HTML 规范里这两个事件只在用户交互时派发）。页面逻辑依赖 `change` 时，赋值之后自己派发一次：
+
+```lua
+local sel = document:getElementById("size")
+sel.selectedIndex = 2
+sel:dispatchEvent("change", {bubbles = true})     -- 需要通知监听器时才写（bubbles = true：让 <form> 上的事件委托也收到，同用户操作）
+```
+
+**文本框 / 文本域的 `change`**：用户编辑过之后，在失焦（先于 `blur`）、窗口失活、或单行文本框按回车时，只要值与第一次编辑之前不同就派发一次 `change`（`<textarea>` 回车是换行，不提交；改回编辑前的值不派发；只有脚本赋值失焦不派发）。range 用键盘调节时每次值变化派 `input` 再 `change`。
+
+（原生 C++ 的 `HTMLSelectElement::setSelectedIndex` / `setValue` 是「用户选中」入口，会派发 `change` 并调用 `onChange`；脚本与 C ABI 的赋值走 `setSelectedIndexSilently` / `setValueSilently`。）
 
 ```lua
 local ta = document:getElementById("editor")
@@ -425,16 +468,21 @@ This is the same convention as `HTMLElement.dataset` in browsers.
 
 #### Tree navigation
 
-| Property | Returns |
+| Property / method | Returns |
 |----------|---------|
-| `el.parentElement` | Parent `Element` or `nil` (skips non-element parents) |
-| `el.parentNode` | Parent `Node` (any type) or `nil` |
+| `el.parentElement` | Parent `Element` or `nil` (skips non-element parents such as the document) |
+| `el.parentNode` | Parent node of any type — an `Element`, the `Document` (for `<html>`), a `DocumentFragment` — or `nil` |
+| `el.firstChild` / `el.lastChild` | First / last child **node** of any type (`Element`, or a text / comment `Node`) or `nil` — whitespace between tags counts |
+| `el.nextSibling` / `el.previousSibling` | Next / previous sibling node of any type, or `nil` |
+| `el.ownerDocument` | The `Document` the element belongs to |
 | `el.firstElementChild` | First child that is an `Element` |
 | `el.lastElementChild` | Last child element |
 | `el.nextElementSibling` | Next sibling element |
 | `el.previousElementSibling` | Previous sibling element |
 | `el.childElementCount` | Number of child elements |
-| `el.childNodes` | Lua table of all child nodes (mixed elements + text) |
+| `el.children` | **Live** `NodeList` (0-based) of the child elements only |
+| `el.childNodes` | **Live** `NodeList` (0-based) of all child nodes (elements, text, comments) |
+| `el.attributes` | `NodeList` (0-based) of `{name, value}` entries — a snapshot at read time |
 
 ```lua
 -- Iterate element children only:
@@ -444,8 +492,14 @@ while child do
     child = child.nextElementSibling
 end
 
+-- Iterate the child elements by index (0-based, like JS):
+local kids = root.children
+for i = 0, #kids - 1 do
+    print(i, kids[i].tagName)
+end
+
 -- Iterate all child nodes (elements + text):
-for i, c in ipairs(root.childNodes) do
+for i, c in pairs(root.childNodes) do     -- pairs: keys are 0, 1, 2 ... (ipairs does not apply, see §4.4)
     print(i, c.nodeType, c.nodeName)
 end
 ```
@@ -465,7 +519,7 @@ print(el:matches(".widget"))               -- selector test
 |-----|--------|
 | `parent:appendChild(child)` | Append; transfers ownership |
 | `parent:insertBefore(newChild, refChild)` | Insert before refChild (or at end if refChild is nil) |
-| `parent:replaceChild(newChild, oldChild)` | Replace |
+| `parent:replaceChild(newChild, oldChild)` | Replace (returns the replaced `oldChild`, like the browser) |
 | `parent:removeChild(child)` | Remove (returns the removed child) |
 | `el:remove()` | Remove `el` from its parent |
 | `el:cloneNode(deep)` | Shallow or deep clone |
@@ -478,7 +532,7 @@ for i = 1, 5 do
     li.textContent = "Item " .. i
     ul:appendChild(li)
 end
-document:body():appendChild(ul)
+document.body:appendChild(ul)
 
 -- Replacing the middle:
 local items = ul:querySelectorAll("li")
@@ -496,15 +550,15 @@ ul:replaceChild(replacement, items:item(2))
 | `node.nodeType` | 1 = ELEMENT, 3 = TEXT, 8 = COMMENT, 11 = FRAGMENT |
 | `node.nodeName` | Tag name for elements; `"#text"`, `"#comment"` for others |
 | `node.textContent` (rw) | Same semantics as `Element.textContent` |
-| `node.parentNode` / `node.firstChild` / `node.nextSibling` / etc. | Like Element but covers all node types |
-| `node.ownerDocument` | The Document the node belongs to |
+| `node.parentNode` / `node.firstChild` / `node.lastChild` / `node.nextSibling` / `node.previousSibling` | Same on `Element` and `Node`: any node type, each handed to Lua as its real type (`Element` for elements, `Document` / `DocumentFragment`, or `Node` for text / comments) |
+| `node.parentElement` / `node.ownerDocument` / `node.childNodes` | Properties, same as on `Element` (`childNodes` is a live 0-based `NodeList`) |
 | `node.isConnected` | true if reachable from document root |
 | `node:hasChildNodes()` | bool |
 | `node:contains(other)` | true if `other` is in `node`'s subtree |
 | `node:getRootNode()` | Walks up to the topmost ancestor |
 
 ```lua
-for i, child in ipairs(el.childNodes) do
+for _, child in pairs(el.childNodes) do
     if child.nodeType == 3 then           -- text node
         print("Text:", child.textContent)
     elseif child.nodeType == 1 then       -- element
@@ -513,31 +567,76 @@ for i, child in ipairs(el.childNodes) do
 end
 ```
 
-### 4.4 `NodeList`
+### 4.4 `NodeList` — the one collection type
 
-Returned by `querySelectorAll` and the `getElements*` methods. Iterable two ways:
+Every DOM collection in Lua is the same `NodeList` userdata, shaped like the browser's `NodeList` / `HTMLCollection` /
+`NamedNodeMap` / `CSSRuleList` / `StyleSheetList` / `DOMRectList` / `FileList`: **0-based**, with `length` as a **property**.
 
 ```lua
 local items = document:querySelectorAll(".item")
 
 -- Form 1: explicit indexing (0-based, like JS)
 for i = 0, #items - 1 do
-    print(items:item(i).textContent)
+    print(items[i].textContent)         -- or items:item(i)
 end
 
 -- Form 2: forEach
 items:forEach(function(el, i)
-    print(i, el.textContent)        -- i is 0-based to match JS
+    print(i, el.textContent)            -- i is 0-based to match JS
 end)
 
--- Form 3: numeric subscript (0-based)
-print(items[0].textContent)
-print(items[#items - 1].textContent)
+-- Form 3: pairs — the keys are 0, 1, 2 ...
+for i, el in pairs(items) do
+    print(i, el.textContent)
+end
 ```
 
-The `#list` operator returns the length (same as `list:length()`). `list.length` 是方法本身，不是长度数值。
+| Member | Meaning |
+|---|---|
+| `list.length` / `#list` | Number of items (a property, not a method: `list:length()` raises `attempt to call a number value`) |
+| `list[i]` / `list:item(i)` | The i-th item, **0-based**. Out of range, negative, fractional or non-numeric subscripts give `nil` |
+| `list:forEach(fn)` | `fn(item, index)`, `index` 0-based |
+| `pairs(list)` | Yields `(0, first)`, `(1, second)` ... |
+| `list[i] = x`, `list.length = n` | Raise an error — collections are read-only |
 
-> **Note:** `NodeList` is a *snapshot* at query time. Subsequent DOM mutations do not update it. If you need a live collection, re-query.
+**Which Lua value is a `NodeList`**
+
+| Where | Items | Live? |
+|---|---|---|
+| `querySelectorAll`, `getElementsByClassName`, `getElementsByTagName` | `Element` | No — a snapshot at query time (the browser's `querySelectorAll` is also static; its `getElementsBy*` are live, KUI's are not) |
+| `el.children`, `el.childNodes` | `Element` / `Node` | **Yes** — reads the tree at the time of every access, like the browser's |
+| `el.attributes` | `{name, value}` tables | Snapshot at read time (the browser's `NamedNodeMap` is live) |
+| `sheet.cssRules`, `document.styleSheets` | `CSSRule` / `Stylesheet` | Snapshot at read time — after `insertRule` / `deleteRule` / `addStylesheet`, read the property again |
+| `form.elements`, `output.htmlFor` | `Element` / id string | Snapshot at read time |
+| `select.options`, `datalist.options` | `Element` (`<option>`) | **Yes** — follows the tree (the array is cached while the tree is unchanged, so walking by index is O(n)) |
+| `e.dataTransfer.files` | absolute path strings | Snapshot taken when the property is read (safe to keep after the handler returns) |
+| `el:getClientRects()`, `el:getBoxQuads()` | rect / quad tables | Snapshot (these two stay methods, as in the browser) |
+
+Collections are not Lua arrays: `ipairs(list)` starts at index 1 and would skip the first item, and `table.insert` / `table.concat` / `table.unpack` do not
+accept them. Use `for i = 0, #list - 1`, `forEach` or `pairs`; to get a 1-based array (for `ipairs`, `table.sort`, …) copy it:
+
+```lua
+local arr = {}
+list:forEach(function(el) arr[#arr + 1] = el end)
+for i, el in ipairs(arr) do print(i, el.textContent) end
+```
+
+**Live collections and loops that change the tree.** `el.children` / `el.childNodes` follow the tree, exactly as in the browser, so removing items while walking
+them by index skips items — copy first when the loop removes or moves children:
+
+```lua
+local kids = {}
+el.children:forEach(function(c) kids[#kids + 1] = c end)   -- snapshot
+for _, c in ipairs(kids) do el:removeChild(c) end            -- now safe
+```
+
+Walking a live collection by index (`for i = 0, #c - 1 do local x = c[i] end`) is O(n): the node array is cached and only rebuilt after the tree changes.
+Each read of `el.children` returns a new collection object (`el.children == el.children` is `false`); hold the value in a local if you read it repeatedly.
+`el.firstChild` / `lastChild` / `nextSibling` / `previousSibling` on an `Element` return any node, exactly as in the browser (text and comment nodes included, whitespace
+between tags is a text node); use `firstElementChild` / `lastElementChild` / `nextElementSibling` / `previousElementSibling` when you only want elements.
+`insertBefore` / `replaceChild` / `removeChild` / `contains` accept any node you got that way, so `while el.firstChild do el:removeChild(el.firstChild) end` empties an element completely.
+*Behaviour change (releases after 3.61.8):* before, those four properties silently skipped non-element nodes and `el.parentNode` was `nil` whenever the parent was not an element (for `<html>`, the document);
+scripts that relied on `ul.firstChild` being the first `<li>` must switch to `ul.firstElementChild`.
 
 ### 4.5 Putting it together: a small CRUD demo
 
@@ -637,6 +736,40 @@ el:removeEventListener("click", id)
 el:dispatchEvent("custom-event", {detail = {foo = "bar"}})
 ```
 
+### 4.7 Browser members: what exists, what does not
+
+Every member below behaves like its browser namesake and reads engine data that already exists (attribute reflection, the engine's own select / form /
+drag / compat-mode state, window state). Collections are the `NodeList` of §4.4 — 0-based, `length` property, a snapshot at read time unless §4.4 says
+live. Names that the engine has no capability for are listed at the end instead of returning made-up values.
+
+| Object | Members |
+|---|---|
+| `Node` / `Element` / `Document` | `baseURI` — KUI has no document URL, so this is the document's base *path* (the loaded file's directory, empty for `loadHTML`), the same value as `window.location.href`, `document.URL` and `document.documentURI` |
+| `Element` | `localName` (lower-case tag), `namespaceURI` (XHTML, or SVG for `<svg>` and its descendants), `title`, `slot` (attribute reflection, read/write), `contentEditable` (`"true"` / `"false"` / `"plaintext-only"` / `"inherit"`; any other value throws `SyntaxError`) and read-only `isContentEditable` (an editing host's descendants inherit), `draggable` (`true` only for `draggable="true"` — the engine does not make `<img>` / `<a href>` draggable by default, so this is whether a drag will start) |
+| text / comment `Node` | `data`, `nodeValue` (read/write, same value), `length` (UTF-16 code units, like the browser — `("你好").length` is 2, one emoji is 2), `wholeText` (text nodes only: adjacent text nodes joined) |
+| `Document` | `URL`, `documentURI`, `baseURI`, `compatMode` (`"CSS1Compat"` / `"BackCompat"`, from the DOCTYPE), `characterSet` (`"UTF-8"`), `contentType` (`"text/html"`), `doctype` (a read-only table `{name, nodeName, nodeType = 10, publicId, systemId}`, `nil` without a DOCTYPE), `forms` / `images` / `links` (`<a href>` and `<area href>`) / `scripts` (snapshot `NodeList`s), `defaultView` (the `window` table), `location` (the same object as `window.location`), `hidden` / `visibilityState` (follow the native window: minimized or not visible = hidden; no window = visible), `referrer` (`""`), `cookie` (reads `""`, writes are ignored: there is no cookie jar, `navigator.cookieEnabled` is `false`), `readyState` (`"loading"` while `executeScripts` runs the `<script>`s, `"interactive"` while `DOMContentLoaded` listeners run, otherwise `"complete"`), `currentScript` (the `<script>` element being executed, otherwise `nil`) |
+| `DocumentFragment` | `childNodes` / `children` (live), `firstChild`, `lastChild`, `firstElementChild`, `lastElementChild`, `childElementCount`, `textContent` (read/write) |
+| `window` | `navigator` (`userAgent` = `KUI/<version> (<OS>)`, `platform`, `language` / `languages` from the UI language, `hardwareConcurrency`, `cookieEnabled` = `false`), `screen` (`width` / `height` / `availWidth` / `availHeight` in CSS px for the monitor the window is on, `colorDepth` / `pixelDepth` = 24), `scrollX` / `scrollY` (aliases `pageXOffset` / `pageYOffset`; read-only; the root scroll position `window.scrollTo` moves), `self` / `parent` / `top` / `window` (all `window` itself: a KUI window is a top-level context with no frames) |
+| `Event` | `eventPhase` (0 none / 1 capturing / 2 target / 3 bubbling), `defaultPrevented` (the browser name; `isDefaultPrevented` still works), `srcElement` (= `target`), `cancelBubble` (read = `stopPropagation()` was called; assigning `true` calls it), `composedPath()` (Lua array — target, its ancestors, the document; empty outside dispatch) |
+| `<select>` | `options` (a live collection of the `<option>` **elements** in tree order, including those inside `<optgroup>`; it used to be an always-empty collection. `<datalist>.options` has the same shape: every `<option>` descendant. *Behaviour change:* it used to be a snapshot of `{value, label, disabled}` row tables; the three row fields exist as properties on the element, so reading code keeps working — except that an option without a `value` attribute now gives its stripped-and-collapsed text), `selectedOptions` (a live collection of the selected `<option>`s in tree order: several under `multiple`, at most one otherwise; *behaviour change:* it used to hold at most one item under `multiple`), `selectedIndex` (the first selected option, -1 for none; assigning leaves only the target), `value` (the first selected option's value; assigning leaves only the first match), `multiple` (attribute reflection; toggling it at run time converts the selection like the browser: multiple → single keeps the first selected option, single → multiple keeps the current one), `size` (attribute reflection), `form`, `labels`, `length` (option count) |
+| `<option>` | `index`, `text` (stripped and collapsed text), `label` (the `label` attribute when present — even if empty — otherwise `text`; assigning writes the attribute), `value` (the `value` attribute, else the text — the same definition as `select.value`), `selected` (the *current* selection, not the HTML `selected` attribute. Under `multiple` every option is independent: assigning `true` adds it, assigning `false` removes only it, and disabled options can be selected by script; otherwise assigning `true` selects it and assigning `false` to the selected option re-selects the first enabled one like the browser's "reset") |
+| `<form>` | `length` (= `#form.elements`), `action`, `method` (normalised to `"get"` / `"post"` / `"dialog"`, default and invalid values are `"get"`) |
+| form controls | `form` (the owning `<form>` — `form="id"` first, then the nearest ancestor `<form>`; the control must be one of `form.elements`; else `nil`), `labels` (the `<label>` elements that label it: `for="id"` and wrapping labels; `nil` for non-labelable elements), `<input>.list` (the `<datalist>` named by `list`) |
+| `<table>` | `rows` (head rows, body rows in tree order, foot rows), `tBodies` |
+| `<audio>` / `<video>` | `error` — `nil` when there is no error, otherwise a table `{code, message}` (`HTMLMediaElement.error`; a fresh table on each read, so `el.error == el.error` is `false`). `code` is the HTML `MediaError.code`, and the global `MediaError` holds the browser's constants: `MEDIA_ERR_ABORTED` (1, reserved: a browser only reports it when the user aborts a download, KUI never does), `MEDIA_ERR_NETWORK` (2, the plugin reported a timeout), `MEDIA_ERR_DECODE` (3, decoding resources could not be created — player limit, out of memory, audio device — or the decoder failed while playing), `MEDIA_ERR_SRC_NOT_SUPPORTED` (4, the file is missing / unreadable / corrupt / has nothing playable, or the platform cannot play it — `<video>` before Windows 10 1703; a browser reports a failed first load the same way, 404 and corrupt files are both 4). `message` is diagnostic text starting with `MEDIA_ELEMENT_ERROR:`. A failed load sets `error` first, then fires exactly one `error` event (so `el.error` is readable inside the handler); `networkState` is 3 and `readyState` 0; `el:mediaLoad()` and every new `src` set it back to `nil` synchronously |
+
+**Not provided** (the engine has no capability behind them; reading them gives `nil`, the same as a browser's `null` / `undefined` where noted):
+
+| Name | Why |
+|---|---|
+| `window.history` | KUI has no navigation history in the page; the C++ `Router` is a separate SPA facility with no Lua binding |
+| `window.localStorage` / `window.sessionStorage` | no storage backend (DevTools' "DOM Storage" view is an in-memory debugging aid, not page storage); keep state in Lua tables or files |
+| `window.outerWidth` / `window.outerHeight` | the engine does not expose the native frame size; use `window.innerWidth` / `innerHeight` |
+| `Element.accessKey` / `Element.spellcheck` | no access-key activation or spell checking in the engine |
+| `Element.shadowRoot`, `Element.prefix`, `Element.nodeValue`, `Document.doctype` without a DOCTYPE | `null` in the browser too (no Shadow DOM, no XML namespaces prefixes) — `nil` is the equivalent |
+| `Event.composed` | only meaningful across shadow trees, which KUI does not have |
+| `<input>.files`, `<input>.validity` | the file input keeps a file *name* only (no `FileList`) and constraint validation exists at form level only (no per-control `ValidityState`) |
+
 ---
 
 ## 5. Events
@@ -666,15 +799,17 @@ el:removeEventListeners("click")
 
 Element 的 `addEventListener` / `on` 返回数字监听器 ID。移除单个监听器时，必须在同一个元素上传入原事件类型和该 ID：`el:removeEventListener(type, id)`，不能传回调函数。每次注册都有自己的 ID；ID 不是跨对象通用的句柄。
 
-`window:addEventListener(...)` / `window:removeEventListener(type, id)` 也使用数字 ID；没有关联原生窗口时，注册返回 0。`document:addEventListener(...)` / `document:on(...)` 当前不返回 ID，且没有对应的 `document:removeEventListener(type, id)` 绑定。不要把 Element 的移除示例直接用于 document。
+`window:addEventListener(...)` / `window:removeEventListener(type, id)` 也使用数字 ID；没有关联原生窗口时，注册返回 0。`document:addEventListener(...)` / `document:on(...)` 同样返回数字 ID：`document:removeEventListener(type, id)` 移除这一个文档监听器，`document:removeEventListeners(type)` 移除该类型的全部。ID 只在注册它的那个对象上有效，document 的 ID 交给 `document:removeEventListener`，不要交给元素或 window。（3.61.8 及更早的 SDK 里 `document:addEventListener` 不返回 ID，也没有 `document:removeEventListener`，只能用 `removeEventListeners(type)` 整类移除。）
 
 ### 5.2 Event types
 
 | Type | Subclass | Useful fields |
 |------|----------|---------------|
 | `"click"` / `"mousedown"` / `"mouseup"` / `"mousemove"` | `MouseEvent` | `clientX`, `clientY`, `button`, `ctrlKey`, `shiftKey`, `altKey`, `metaKey` |
-| `"keydown"` / `"keyup"` / `"keypress"` | `KeyboardEvent` | `key`, `code`, `keyCode`, `ctrlKey`, `shiftKey`, `altKey`, `metaKey`, `repeat` |
-| `"input"` / `"change"` | `InputEvent` | `data`, `inputType` |
+| `"keydown"` / `"keyup"` / `"keypress"` | `KeyboardEvent` | `key`, `code`, `keyCode`, `charCode`, `which`, `ctrlKey`, `shiftKey`, `altKey`, `metaKey`, `repeat`: like Chrome, `keypress` is dispatched only for keys that produce a character (printable keys, Space) and Enter (not with Ctrl / Alt / Meta, not for a link's Enter, not during IME composition, not when `keydown` was canceled); canceling `keypress` suppresses the text insertion / Enter's activation or line break. `keyCode` is the virtual key code on `keydown` / `keyup` (65 for the A key, 13 Enter, 186 for `;`), `charCode` is `0` there; on `keypress` `charCode` / `keyCode` / `which` are the character's UTF-16 code unit (13 for Enter) |
+| `"input"` (text box / textarea edits) | `InputEvent` | `data`, `inputType`, `isComposing` (typing `insertText`, `deleteContentBackward` / `deleteContentForward` / `deleteWordBackward` / `deleteWordForward`, cut `deleteByCut`, paste `insertFromPaste`, undo / redo `historyUndo` / `historyRedo`, textarea Enter `insertLineBreak`, IME `insertCompositionText` with `isComposing = true`; `data` is `""` for edits that insert nothing) |
+| `"beforeinput"` (text box / textarea) | `InputEvent` (bubbles, cancelable) | `data`, `inputType`, `isComposing`: dispatched before every user edit (typing, Backspace / Delete incl. Ctrl+ word delete, cut `deleteByCut`, paste `insertFromPaste`, undo / redo, textarea Enter `insertLineBreak`, IME `insertCompositionText`); `preventDefault()` cancels the edit and suppresses `input`. Like Chrome: dispatched even when a delete key has nothing to delete (no `input` follows), cut only with a selection (the clipboard is written before `beforeinput`), single-line Enter commits `change` only if not canceled, read-only controls dispatch only for typing; IME composition `beforeinput` is not cancelable |
+| `"input"` (range / checkbox / `<select>` / pickers) / `"change"` | `Event` | (plain event: `data` / `inputType` are `""`, `isComposing` is `false`) |
 | `"focus"` / `"blur"` | `FocusEvent` | `relatedTarget` |
 | `"pointerdown"` / `"pointermove"` / `"pointerup"` / `"pointercancel"` | `PointerEvent` | `pointerId`, `pressure`, `tiltX`, `tiltY`, `pointerType`, plus all MouseEvent fields |
 | `"wheel"` | `WheelEvent` | `deltaX`, `deltaY`, `deltaZ`, `deltaMode` |
@@ -691,8 +826,8 @@ Element 的 `addEventListener` / `on` 返回数字监听器 ID。移除单个监
 All events have:
 
 - `e.type` - event name
-- `e.target` - the element on which the listener was registered (more precisely, the dispatch target)
-- `e.currentTarget` - same as `target` in KUI's simplified bubbling model
+- `e.target` - the dispatch target (the element the event happened on, not necessarily the one whose listener runs); `nil` when the target is the document itself (root scroll, `document:dispatchEvent`, `DOMContentLoaded`)
+- `e.currentTarget` - the element whose listener is running now (an ancestor's listener sees that ancestor, like the browser); `nil` in `document` and `window` listeners — use the globals `document` / `window` there
 - `e.timeStamp` - high-resolution timestamp
 - `e:preventDefault()`
 - `e:stopPropagation()`
@@ -700,12 +835,17 @@ All events have:
 
 ### 5.3 Dispatching custom events
 
+`el:dispatchEvent(type[, opts])` is `el.dispatchEvent(new CustomEvent(type, {detail, bubbles, cancelable}))`: the event goes through the full capture → target → bubble path of the document's dispatcher (`stopPropagation` / `stopImmediatePropagation` work; `e.target` is the element, `e.isTrusted` is `false`) and the call returns `false` only when a **cancelable** event was `preventDefault()`ed. `opts.bubbles` and `opts.cancelable` default to `false`, like `new Event("x")`; ancestors' capture listeners always see the event, their bubble listeners only if `bubbles = true`. A detached element dispatches among itself and its detached ancestors. (Previously the event fired on the element only, with `bubbles` / `cancelable` fixed to `true` and no return value.)
+
 ```lua
--- Simple dispatch
+-- Simple dispatch: the element's own listeners (and ancestors' capture listeners)
 el:dispatchEvent("my-event")
 
--- With payload (accessed via the global `__kui_event_detail` in handler, or e.detail)
-el:dispatchEvent("status-changed", {detail = {oldStatus = "draft", newStatus = "published"}})
+-- With payload (e.detail, the same value for every listener on the path), bubbling to ancestors
+el:dispatchEvent("status-changed", {detail = {oldStatus = "draft", newStatus = "published"}, bubbles = true})
+
+-- Cancelable: the return value tells whether anyone prevented it
+if el:dispatchEvent("before-close", {cancelable = true}) then el:remove() end
 
 -- Listening:
 el:on("status-changed", function(e)
@@ -727,7 +867,9 @@ document:on("DOMContentLoaded", function()
 end)
 ```
 
-Document-level listeners are also registered on the `<body>` element internally, so OS-dispatched keyboard / focus events still fire.
+Document-level listeners live on the document itself, the root of the event path (only `window` is further out). Bubbling events from any element reach them after `<html>`'s bubble listeners (`e.eventPhase == 3`); listeners added with `{capture = true}` run before `<html>`'s capture listeners (`e.eventPhase == 1`) and also see events that do not bubble (`focus` / `blur`, an element's `scroll`), which plain document listeners do not. They also receive events whose target is `<html>` (a press in the empty area outside `<body>`), the page (root) scroll, and events fired at the document itself (`document:dispatchEvent`, `DOMContentLoaded`: capture listeners first, `e.eventPhase == 2`). A key press with no focused element targets `<body>` and bubbles up to the document. `e.currentTarget` is `nil` in these listeners; use the global `document`.
+
+*Behaviour change (3.62.0):* through 3.61.8 these listeners were registered on the `<body>` element internally: they missed the root scroll and events targeted at `<html>`, ran between `<body>`'s and `<html>`'s listeners, ignored `capture`, `e.currentTarget` was the `<body>` element and `e.eventPhase` was 2.
 
 ### 5.5 Pointer capture (drag-and-drop building block)
 
@@ -752,13 +894,34 @@ handle:on("pointerup", function(e)
 end)
 ```
 
-While a pointer is captured, `pointermove` / `pointerup` are delivered to the
-capturing element even after the cursor leaves it (and even when the button is
-released outside the window) — `e.clientX` / `e.clientY` carry the real cursor
-position throughout. Capture is **released implicitly on `pointerup`** (which
-fires `lostpointercapture`), so the explicit `releasePointerCapture` above is
-optional; calling it again is a safe no-op. Each platform event invokes a
-document/element listener exactly once.
+While a pointer is captured, `pointermove` / `pointerup` **and the matching
+compatibility `mousemove` / `mouseup`** are delivered to the capturing element
+even after the cursor leaves it (and even when the button is released outside
+the window) — `e.clientX` / `e.clientY` carry the real cursor position
+throughout. The order on release is `pointerup` → `mouseup` →
+`lostpointercapture` → `click`: capture is **released implicitly after the
+`mouseup`**, so the explicit `releasePointerCapture` above is optional; calling
+it again is a safe no-op. Each platform event invokes a document/element
+listener exactly once.
+
+Without a capture, a press that is dragged **out of the window** (or out of the
+viewport) keeps reporting to the document element: `pointermove` / `mousemove`
+carry the real out-of-window coordinates with `e.target` = `<html>`, and the
+release produces `pointerup` / `mouseup` / `click` on `<html>` (the release of a
+right button also fires `auxclick` / `contextmenu` there, but no built-in
+menu), so a drag implemented with `document` listeners ends instead of staying
+stuck. If the window loses the mouse capture while a button is held (Alt+Tab,
+another application grabbing the mouse on Windows) the release never arrives:
+the press is cancelled with `pointercancel` (and `lostpointercapture` for a
+captured pointer), with no `mouseup` / `click`, and scrollbar / slider / text
+selection / in-page drag state ends with it.
+
+`click` / `auxclick` follow the browser rule: their target is the nearest common
+ancestor of the element the button went down on and the element it came up on
+(the same element → that element itself), and a press that is captured clicks the
+capture target instead — so a button only activates when the click lands on it,
+and pressing on the page while another element holds the capture does not click
+what is under the cursor (the capture target gets the click and the capture ends).
 
 ### 5.6 External file drop (3.11.0+)
 
@@ -781,7 +944,9 @@ end)
 
 zone:on("drop", function(e)
     zone:setAttribute("class", "drop-zone")
-    for _, path in ipairs(e.dataTransfer.files) do   -- absolute paths, UTF-8
+    local files = e.dataTransfer.files                 -- NodeList of absolute paths, UTF-8 (0-based)
+    for i = 0, #files - 1 do
+        local path = files[i]
         print("dropped: " .. path)
         -- e.clientX / e.clientY give the drop position;
         -- use document:elementFromPoint(x, y) to route to a sub-target.
@@ -789,15 +954,13 @@ zone:on("drop", function(e)
 end)
 ```
 
-`e.dataTransfer` (a `DataTransfer`) also exposes `:getData(format)`,
-`.types`, and `.dropEffect`. The event sequence is
-`dragenter → dragover (repeated while hovering) → drop → dragleave`.
+`e.dataTransfer` (a `DataTransfer`) also exposes `:getData(format)`, `.types`, and `.dropEffect`. The event sequence is `dragenter → dragover (repeated while hovering, once more at the drop point) → drop`. Like the browser, a successful drop is **not** followed by `dragleave`, so clear the drop-zone highlight in the `drop` handler too (as above). `dragleave` fires when the pointer moves to another element or leaves the window, and in place of `drop` when the drop is refused (the last `dragover` was not `preventDefault()`ed). `e.dataTransfer.files` is empty during `dragenter` / `dragover` and filled on `drop`.
 
-> Platform note: on Windows the primary path is an OLE `IDropTarget`
-> (live `dragover` while hovering, for drop-zone highlighting). Processes
-> running **elevated** fall back to `WM_DROPFILES` (a synthesized
-> enter→drop→leave at release time) because UIPI blocks cross-integrity OLE
-> drag-and-drop; the `files` payload is identical on both paths.
+*Behaviour change (3.62.0):* through 3.61.8 `drop` fired whether or not `dragover` was canceled, and a `dragleave` followed every drop.
+
+> Platform note: on Windows the primary path is an OLE `IDropTarget` (live `dragover` while hovering, for drop-zone highlighting).
+> Processes running **elevated** fall back to `WM_DROPFILES` (a synthesized `dragenter → dragover → drop` at release time, or
+> `dragenter → dragover → dragleave` when that `dragover` is not canceled) because UIPI blocks cross-integrity OLE drag-and-drop; the `files` payload is identical on both paths.
 
 ---
 
@@ -827,7 +990,7 @@ The engine ticks timers inside `Document::updateIfNeeded()` on every animation f
 
 ```lua
 local function loop(timestamp)
-    -- timestamp is milliseconds since the engine started
+    -- timestamp is milliseconds since the document time origin (same origin as performance.now())
     local el = document:getElementById("ball")
     el.style:setProperty("left", math.floor(timestamp / 10) % 400 .. "px")
     requestAnimationFrame(loop)
@@ -836,7 +999,9 @@ end
 requestAnimationFrame(loop)
 ```
 
-The callback receives the current high-resolution timestamp. As long as you re-`requestAnimationFrame`, the loop continues. To stop: simply don't re-request.
+The callback receives the frame's high-resolution timestamp, in milliseconds since the **document time origin** — the moment the document was created or last `loadHTML()`-ed, so a freshly loaded page starts near 0 (like the browser's `DOMHighResTimeStamp`). `performance.now()` uses the same origin, so inside the callback `performance.now() - timestamp` is the time since the frame started, and two timestamps can be subtracted directly. As long as you re-`requestAnimationFrame`, the loop continues. To stop: simply don't re-request.
+
+> **Version difference:** SDKs before this revision (including 3.61.8) passed the platform monotonic clock to the callback (milliseconds since the machine started, e.g. `1152658371`), there was no global `performance`, and `window.performance.now()` counted from the first script engine created in the process. Code that only uses the *phase* (`math.sin(ts / 500)`) or differences between timestamps is unaffected; code that treated the timestamp as "milliseconds since boot" must switch to `performance.timeOrigin + performance.now()` (Unix-epoch milliseconds). If a host drives `ScriptEngine::tickTimers()` itself with its own clock, rAF callbacks get that clock's reading unchanged. The C++ `Renderer::requestAnimationFrame` callback uses the same document-origin timestamp.
 
 ### 6.3 Promises (built-in, pure Lua)
 
@@ -930,9 +1095,9 @@ The new sheet is added at the end of the cascade, so its rules win ties with sam
 ### 7.4 Reading & editing existing stylesheets
 
 ```lua
-for i, sheet in ipairs(document.styleSheets) do
+for i, sheet in pairs(document.styleSheets) do       -- 0-based NodeList
     print("Sheet " .. i .. ": " .. sheet.ruleCount .. " rules")
-    for j, rule in ipairs(sheet:cssRules()) do
+    for j, rule in pairs(sheet.cssRules) do
         if rule.type == 1 then   -- CSSRuleType::Style
             print("  " .. rule.selectorText .. " { " .. rule.cssText .. " }")
         end
@@ -1012,7 +1177,7 @@ local observer = MutationObserver.new(function(records)
     end
 end)
 
-observer:observe(document:body(), {
+observer:observe(document.body, {
     childList     = true,
     attributes    = true,
     subtree       = true,
@@ -1178,6 +1343,10 @@ document:on("DOMContentLoaded", function()
     initializeApp()
 end)
 ```
+
+While scripts run, `document.readyState` is `"loading"` and `document.currentScript` is the `<script>` element being executed; while the `DOMContentLoaded`
+listeners run it is `"interactive"`; afterwards (and for a document whose scripts were never run through `executeScripts`) `"complete"` and `nil`.
+So the usual `if document.readyState == "loading" then document:on("DOMContentLoaded", init) else init() end` works.
 
 ### 11.5 Hot-loading scripts at runtime
 
@@ -1403,7 +1572,7 @@ cmake --build build/lua02 --config Release
 build/lua02/Release/02_lua_dom.exe
 ```
 
-Plus the larger `examples/tank_game_lua/` showcases a complete game loop driven entirely from Lua with C++ providing only the entry point.
+Plus the larger `examples/apps/tank_game_lua/` showcases a complete game loop driven entirely from Lua with C++ providing only the entry point.
 
 ---
 
@@ -1453,7 +1622,7 @@ engine->setPrintHandler([](const std::string& msg) {
 
 ### 16.9 Memory grows with each event dispatch
 
-A reference cycle - your Lua callback captures the element, and the element holds the listener. KUI breaks the cycle via `weak_ptr` internally, but if your callback also captures other Lua tables that hold the element, you can leak. Use `el:removeEventListener(type, id)` explicitly when removing nodes that won't be garbage-collected.
+A reference cycle - your Lua callback captures the element, and the element holds the listener. KUI keeps the listener function on the element's single Lua wrapper, so a callback that captures its own element is collected together with the element once nothing else holds it (see §3.3). A longer cycle - the callback also captures other Lua tables that hold the element, or another element that holds this one - can still keep it alive until those references are dropped. Use `el:removeEventListener(type, id)` explicitly when removing nodes that must go away, and clear the tables that hold them.
 
 ---
 
@@ -1497,7 +1666,7 @@ A reference cycle - your Lua callback captures the element, and the element hold
 
 ### Q: Will my Lua scripts continue to work after a KUI minor upgrade?
 
-**A:** Yes within the v3.x series. The Lua binding surface is part of the same SameMajorVersion contract as the C++ API. Method names, event names, and global identifiers are stable.
+**A:** Yes within the v3.x series. The Lua binding surface is part of the same SameMajorVersion contract as the C++ API. Method names, event names, and global identifiers are stable. (One deliberate exception: the Lua DOM alignment with the browser — `document.body`, `el.parentElement`, `el.children`, `NodeList` 0-based collections and `list.length` — changed the old method spellings into properties; see the CHANGELOG entry "Lua 绑定与浏览器一致" and §4.1 / §4.4. An old spelling called directly raises `attempt to call …`, but inside `pcall` it raises nothing and the variable silently stays `nil`, so check the calls wrapped in `pcall` first when upgrading — §4.1 lists what to search for.)
 
 ---
 
@@ -1510,7 +1679,7 @@ A reference cycle - your Lua callback captures the element, and the element hold
 - [`features.md`](./features.md) - HTML & CSS feature matrix (what's available to manipulate from Lua)
 - `faq.md` - Cross-cutting FAQs
 - `../examples/native/script/` - Five runnable Lua + DOM example programs
-- `../examples/tank_game_lua/` - Complete game driven from Lua
+- `../examples/apps/tank_game_lua/` - Complete game driven from Lua
 - `<kui/script/script_engine.h>` - Public C++ header
 - [sol2 documentation](https://sol2.readthedocs.io/) - The C++ <-> Lua binding library under the hood
 - [Lua reference manuals](https://www.lua.org/manual/) - 选择与实际引擎 `_VERSION` 一致的版本

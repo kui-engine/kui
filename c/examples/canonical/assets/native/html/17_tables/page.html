@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tables</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：表格布局——colspan / rowspan / caption、border-collapse、border-spacing、caption-side、table-layout、单元格内边距。
+   #tbl 是一张带 caption、两行表头（Team 跨两行、Q1 / Q2 各跨两列）、三行正文的表；右边的控件把这几个属性写成 #tbl 的内联样式，
+   左下角的读数是引擎排好版之后的真实结果：表的整体尺寸、caption 的位置、跨行 / 跨列单元格的尺寸、五列的宽度、三行正文的高度。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.card-head .kx-card-title { margin: 0; }
+.tbl { width: 100%; --pad: 4px; line-height: 18px; border-collapse: separate; border-spacing: 2px; table-layout: auto; background: var(--kx-surface); font-size: var(--kx-text-sm); }
+.tbl caption { padding: 4px 0; line-height: 18px; font-weight: 600; text-align: left; color: var(--kx-text); }
+.tbl th, .tbl td { padding: var(--pad) 8px; border: 1px solid var(--kx-border-strong); text-align: left; color: var(--kx-muted); }
+.tbl th { background: var(--kx-raised); font-weight: 600; color: var(--kx-text); }
+.tbl.zebra tbody tr:nth-child(even) td { background: var(--kx-inset); }
+.tbl tbody tr:hover td { background: var(--kx-accent-soft); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-2); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 190px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tables</h1>
+    <p class="kx-subtitle">colspan, rowspan, caption, collapse, spacing and layout.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Sales by team</h2>
+      <span id="css" class="kx-tag kx-tag-accent">separate</span>
+    </div>
+    <table id="tbl" class="tbl">
+      <caption id="cap">Quarterly sales (thousands)</caption>
+      <thead>
+        <tr><th id="hTeam" rowspan="2">Team</th><th id="hQ1" colspan="2">Q1</th><th id="hQ2" colspan="2">Q2</th></tr>
+        <tr><th id="hQ1p">Plan</th><th id="hQ1a">Actual</th><th id="hQ2p">Plan</th><th id="hQ2a">Actual</th></tr>
+      </thead>
+      <tbody>
+        <tr id="r1"><td id="c1">Alpha</td><td>120</td><td>134</td><td>140</td><td>152</td></tr>
+        <tr id="r2"><td id="c2">Beta</td><td>98</td><td>91</td><td>105</td><td>118</td></tr>
+        <tr id="r3"><td>Delta (long team name)</td><td>64</td><td>70</td><td>72</td><td>79</td></tr>
+      </tbody>
+    </table>
+    <div class="read">
+      <div class="read-row"><span class="c-name">table (w × h)</span><span id="rTable" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">caption (y, h)</span><span id="rCaption" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Team header, rowspan 2 (h)</span><span id="rRowspan" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Q1 header, colspan 2 (w)</span><span id="rColspan" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">five column widths</span><span id="rCols" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">three body row heights</span><span id="rRows" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Table properties</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="collapse">border-collapse</label>
+          <select id="collapse" class="kx-select sm">
+            <option value="separate" selected>separate</option>
+            <option value="collapse">collapse</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="spacing">border-spacing: <span id="spacingValue" class="kx-mono">2px</span></label>
+          <input id="spacing" class="kx-range" type="range" min="0" max="6" step="2" value="2">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="side">caption-side</label>
+          <select id="side" class="kx-select sm">
+            <option value="top" selected>top</option>
+            <option value="bottom">bottom</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="layout">table-layout</label>
+          <select id="layout" class="kx-select sm">
+            <option value="auto" selected>auto</option>
+            <option value="fixed">fixed</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="pad">cell padding: <span id="padValue" class="kx-mono">4px</span></label>
+          <input id="pad" class="kx-range" type="range" min="2" max="6" step="2" value="4">
+        </div>
+        <label class="kx-check"><input id="zebra" type="checkbox"> Zebra rows</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

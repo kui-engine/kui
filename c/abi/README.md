@@ -1,7 +1,7 @@
 # KUI C ABI 冻结契约
 
 `kui_c_3.exports` 是 product major 3 的公共导出基线；当前 Windows x64
-Full Profile 共 492 个导出。`kui_c_3.signature.sha256` 冻结规范化后的全部
+Full Profile 的导出个数以该清单现读为准（3.62.0 起第 20 节 Canvas 2D 追加 93 个——首期 74 个、二期 19 个，第 21 节原生 GL 画布追加 11 个，既有 512 个原样不动）。`kui_c_3.signature.sha256` 冻结规范化后的全部
 函数签名。二者必须与 `include/kui_c.h` 声明、`src/*.cpp` 实现和实际 PE
 export table 完全一致。
 

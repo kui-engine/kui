@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Themed Select</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 本例演示 <select> 的下拉弹层怎么跟着主题走：弹层每次打开都按 select 的计算样式取字体与字号（行高 = max(28, 字号 + 14)），
+   作者给 select 上了色（背景不是白、文字不是黑）或写了 --kui-popup-* 自定义属性时，弹层配色由它们决定；
+   --kui-popup-* 和任何 CSS 变量一样会继承，所以写在 body 上就能给页面里所有下拉换肤。
+   暗色主题用 Catppuccin Mocha、亮色用 Latte 的弹层配色；宿主切 html 的 data-theme，弹层不用宿主再做任何事。
+   右边对照的 select 没上色，保持经典的浅色弹层，不受主题影响。 */
+:root[data-theme="dark"] body {
+  --kui-popup-bg: #313244;
+  --kui-popup-fg: #cdd6f4;
+  --kui-popup-hover-bg: #45475a;
+  --kui-popup-selected-fg: #a6e3a1;
+  --kui-popup-border: #585b70;
+  --kui-popup-radius: 6px;
+}
+:root[data-theme="light"] body {
+  --kui-popup-bg: #e6e9ef;
+  --kui-popup-fg: #4c4f69;
+  --kui-popup-hover-bg: #ccd0da;
+  --kui-popup-selected-fg: #40a02b;
+  --kui-popup-border: #9ca0b0;
+  --kui-popup-radius: 6px;
+}
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.right { width: 300px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.field { display: flex; flex-direction: column; gap: var(--kx-space-1); }
+.kx-card > .field, .kx-card > .controls { margin-top: var(--kx-space-3); }
+.controls { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.controls .field { flex: 1 1 0; min-width: 0; }
+select { width: 100%; padding: 4px 8px; border-radius: var(--kx-radius-sm); font-family: var(--kx-font); font-size: 14px; }
+select.themed { background-color: var(--kui-popup-bg); color: var(--kui-popup-fg); border: 1px solid var(--kui-popup-border); }
+select.plain { background-color: #ffffff; color: #000000; border: 1px solid #767676; }
+#readout { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre; }
+#log { height: 104px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Themed Select</h1>
+    <p class="kx-subtitle">The dropdown popup follows the select's style and the inherited --kui-popup-* tokens.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="left">
+    <section class="kx-card" aria-label="Themed select">
+      <h2 class="kx-card-title">Themed select</h2>
+      <p class="kx-card-hint">Switch the theme, then open it: the popup follows with no host code. The two selects below override one token inline.</p>
+      <div class="field">
+        <label class="kx-label" for="selPlanet">Planet</label>
+        <select id="selPlanet" class="themed">
+          <option value="mercury">Mercury</option>
+          <option value="venus">Venus</option>
+          <option value="earth" selected>Earth</option>
+          <option value="mars">Mars</option>
+          <option value="jupiter">Jupiter</option>
+          <option value="saturn">Saturn</option>
+        </select>
+      </div>
+      <div class="controls">
+        <div class="field">
+          <label class="kx-label" for="accentSel">Selected row color</label>
+          <select id="accentSel" class="themed">
+            <option value="" selected>Theme default</option>
+            <option value="#f38ba8">Pink</option>
+            <option value="#89b4fa">Blue</option>
+            <option value="#fab387">Peach</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="kx-label" for="sizeSel">Font size</label>
+          <select id="sizeSel" class="themed">
+            <option value="12px">12px</option>
+            <option value="14px" selected>14px</option>
+            <option value="18px">18px</option>
+            <option value="22px">22px</option>
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card" aria-label="Untouched select">
+      <h2 class="kx-card-title">Untouched select</h2>
+      <p class="kx-card-hint">No colors, no tokens: the classic light popup in both themes.</p>
+      <div class="field">
+      <select id="selPlain" class="plain">
+        <option value="alpha" selected>Alpha</option>
+        <option value="beta">Beta</option>
+        <option value="gamma">Gamma</option>
+      </select>
+      </div>
+    </section>
+  </div>
+  <div class="right">
+    <section class="kx-card" aria-label="Read back">
+      <h2 class="kx-card-title">Read back</h2>
+      <pre id="readout">-</pre>
+    </section>
+    <section class="kx-card" aria-label="Change events">
+      <h2 class="kx-card-title">change events</h2>
+      <div id="log" class="kx-log"></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

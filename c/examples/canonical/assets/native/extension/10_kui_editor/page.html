@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — KUI Editor</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器是一个扩展提供的自定义元素 <kui-editor>：宿主只要先装 kui_ext_editor，页面里写一个标签就有了完整的代码编辑器；
+   语言、主题、字号都是它的 Lua 方法（setLanguage / setTheme / setFontSize），右边的语法树是它用 tree-sitter 解析出来的真实结果（getAstSummary）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-3) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.bar .grp { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.bar .lab { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.bar .kx-select { width: 150px; }
+.bar .size { min-width: 52px; text-align: center; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.ast-card { flex: 0 0 280px; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); gap: var(--kx-space-2); }
+.ast-head { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.ast-head .kx-card-title { margin: 0; }
+#ast { flex: 1 1 0; min-height: 0; overflow: auto; white-space: pre; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+.status { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2) var(--kx-space-5); margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.status b { color: var(--kx-text); font-weight: 600; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Editor</h1>
+    <p class="kx-subtitle">A code editor embedded as a custom element: seven languages, three themes, and the syntax tree it parsed.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Editor settings">
+  <div class="grp"><label class="lab" for="lang">Language</label>
+    <select id="lang" class="kx-select">
+      <option value="js">JavaScript</option>
+      <option value="ts" selected>TypeScript</option>
+      <option value="tsx">TSX (React)</option>
+      <option value="c">C</option>
+      <option value="cpp">C++</option>
+      <option value="py">Python</option>
+      <option value="lua">Lua</option>
+    </select></div>
+  <div class="grp"><label class="lab" for="theme">Theme</label>
+    <select id="theme" class="kx-select">
+      <option value="mocha" selected>Mocha (dark)</option>
+      <option value="latte">Latte (light)</option>
+      <option value="hc">High contrast</option>
+    </select></div>
+  <div class="grp"><span class="lab">Font size</span>
+    <button id="fontDec" class="kx-btn kx-btn-sm" type="button">A−</button>
+    <span id="fontSize" class="size">14 px</span>
+    <button id="fontInc" class="kx-btn kx-btn-sm" type="button">A+</button></div>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="ast-card kx-card" aria-label="Syntax tree">
+    <div class="ast-head"><h2 class="kx-card-title">Syntax tree</h2><span id="astMeta" class="kx-tag kx-tag-info">— nodes</span></div>
+    <div id="ast"></div>
+  </aside>
+</main>
+<footer class="status kx-card" aria-label="Editor status">
+  <span>Lines <b id="lines">0</b></span>
+  <span>Version <b id="version">0</b></span>
+  <span>Caret <b id="caret">0:0</b></span>
+  <span>Selected <b id="selected">0</b></span>
+  <span>Language <b id="langName">—</b></span>
+  <span>Theme <b id="themeName">—</b></span>
+</footer>
+
+<script type="text/lua">
+local samples = {}
+
+samples.js = [[// JavaScript example
+function fibonacci(n) {
+    if (n < 2) return n;
+    return fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+const memo = new Map();
+function fib(n) {
+    if (memo.has(n)) return memo.get(n);
+    const v = n < 2 ? n : fib(n - 1) + fib(n - 2);
+    memo.set(n, v);
+    return v;
+}
+
+console.log(fib(40));
+]]
+
+samples.ts = [[// TypeScript example
+import { useState, useEffect } from 'react';
+
+interface Greeting { name: string; }
+
+export function Hello({ name }: Greeting) {
+    // Simple state hook demo
+    const [count, setCount] = useState(0);
+
+    useEffect(() => {
+        const id = setInterval(() => setCount(c => c + 1), 1000);
+        return () => clearInterval(id);
+    }, []);
+
+    return `Hello, ${name}!  count = ${count}`;
+}
+]]
+
+samples.tsx = [[// TSX (React JSX + TypeScript) example
+import React from "react";
+
+interface Props { items: string[]; }
+
+export const ItemList: React.FC<Props> = ({ items }) => (
+    <ul className="items">
+        {items.map((it, idx) => (
+            <li key={idx} data-idx={idx}>
+                <span>{it}</span>
+            </li>
+        ))}
+    </ul>
+);
+]]
+
+samples.c = [[// C example
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    char* data;
+    size_t len;
+} Buf;
+
+int main(int argc, char** argv) {
+    Buf b = { .data = NULL, .len = 0 };
+    for (int i = 1; i < argc; ++i) {
+        b.len += strlen(argv[i]);
+    }
+    b.data = malloc(b.len + 1);
+    printf("total = %zu\n", b.len);
+    free(b.data);
+    return 0;
+}
+]]
+
+samples.cpp = [[// C++ example
+#include <iostream>
+#include <vector>
+#include <algorithm>
+
+class Editor {
+public:
+    Editor() = default;
+
+    void insert(const std::string& s) {
+        // Append to the buffer; O(1) amortised.
+        lines_.push_back(s);
+    }
+
+    size_t lineCount() const noexcept { return lines_.size(); }
+
+private:
+    std::vector<std::string> lines_;
+};
+
+int main() {
+    Editor e;
+    e.insert("hello");
+    e.insert("world");
+    std::cout << e.lineCount() << "\n";   // 2
+    return 0;
+}
+]]
+
+samples.py = [[# Python example
+import math
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: float
+    y: float
+
+    def distance(self, other: "Point") -> float:
+        # Euclidean distance
+        dx = self.x - other.x
+        dy = self.y - other.y
+        return math.sqrt(dx * dx + dy * dy)
+
+if __name__ == "__main__":
+    p, q = Point(0, 0), Point(3, 4)
+    print(f"d = {p.distance(q):.2f}")  # 5.00
+]]
+
+samples.lua = [[-- Lua example
+local function fib(n, memo)
+    memo = memo or {}
+    if memo[n] then return memo[n] end
+    if n < 2 then return n end
+    local v = fib(n - 1, memo) + fib(n - 2, memo)
+    memo[n] = v
+    return v
+end
+
+for i = 1, 10 do
+    io.write(string.format("fib(%d) = %d\n", i, fib(i)))
+end
+]]
+
+-- 下拉框的值 → 编辑器认的语法名
+local grammar = { js = "javascript", ts = "typescript", tsx = "tsx", c = "c", cpp = "cpp", py = "python", lua = "lua" }
+
+local function byId(id) return document:getElementById(id) end
+
+local ed = byId("ed")
+local fontSize = 14
+
+local function applyLanguage(key)
+  if not samples[key] then return end
+  ed:setValue(samples[key])
+  ed:setLanguage(grammar[key])
+  ed:focus()
+end
+
+local function applyTheme(name)
+  ed:setTheme(name)
+  ed:focus()
+end
+
+byId("lang"):addEventListener("change", function() applyLanguage(byId("lang").value) end)
+byId("theme"):addEventListener("change", function() applyTheme(byId("theme").value) end)
+
+local function bumpFont(delta)
+  fontSize = math.max(10, math.min(24, fontSize + delta))
+  ed:setFontSize(fontSize)
+  byId("fontSize").textContent = fontSize .. " px"
+  ed:focus()
+end
+byId("fontDec"):addEventListener("click", function() bumpFont(-2) end)
+byId("fontInc"):addEventListener("click", function() bumpFont(2) end)
+
+-- 页面的明暗主题只管页面本身；编辑器的主题由上面的 Theme 下拉框决定。
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+end)
+
+-- 状态栏与语法树：只在内容变了才写回，避免无谓的重排。
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then
+    shown[id] = text
+    byId(id).textContent = text
+  end
+end
+
+local function refresh()
+  show("lines", tostring(ed:getLineCount()))
+  show("version", tostring(ed:getVersion()))
+  show("caret", ed:getCaretLine() .. ":" .. ed:getCaretCol())
+  show("selected", tostring(#ed:getSelectedText()))
+  show("langName", ed:getLanguage())
+  show("themeName", ed:getTheme())
+  local dump = ed:getAstSummary(80)
+  if shown.dump ~= dump then
+    shown.dump = dump
+    byId("ast").textContent = dump
+    local n = 0
+    for _ in dump:gmatch("\n") do n = n + 1 end
+    show("astMeta", n .. (n == 1 and " node" or " nodes"))
+  end
+end
+
+applyLanguage("ts")
+applyTheme("mocha")
+refresh()
+setInterval(refresh, 100)
+</script>
+</body>
+</html>

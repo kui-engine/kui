@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Modal Dialog</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个模态对话框组件：三种对话框（确认 / 删除 / 提示）共用一个 #overlay，可以用按钮、Esc、点遮罩三种方式关闭；
+   打开时焦点移进对话框、Tab / Shift+Tab 在对话框内循环（焦点陷阱），关闭后焦点回到打开它的按钮。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.status { margin: 0; padding: var(--kx-space-3) var(--kx-space-4); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-md); color: var(--kx-text); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-6); margin-top: var(--kx-space-4); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: 0; font-size: var(--kx-text-sm); line-height: 1.6; color: var(--kx-muted); }
+.overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 10, 20, 0.62); }
+.overlay[hidden], .kx-field[hidden], .kx-btn[hidden] { display: none; }
+.dialog { width: 380px; padding: var(--kx-space-5); background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-lg); box-shadow: var(--kx-shadow); }
+.dlg-msg { margin: 0 0 var(--kx-space-4) 0; font-size: var(--kx-text-md); line-height: 1.6; color: var(--kx-muted); }
+.dlg-actions { display: flex; flex-direction: row; justify-content: flex-end; gap: var(--kx-space-2); margin-top: var(--kx-space-5); }
+</style>
+</head>
+<body class="kx-page">
+<div id="app">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Modal Dialog</h1>
+    <p class="kx-subtitle">Modal dialogs with Esc, backdrop click and a focus trap.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Dialogs</h2>
+      <p class="kx-card-hint">Open one, then close it with a button, Esc or a click on the backdrop.</p>
+      <div class="kx-row">
+        <button id="openConfirm" class="kx-btn kx-btn-primary" type="button">Confirm dialog</button>
+        <button id="openDelete" class="kx-btn kx-btn-danger" type="button">Delete item</button>
+        <button id="openInfo" class="kx-btn" type="button">Show info</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Result</h2>
+      <p id="status" class="status">No action taken yet.</p>
+      <div class="stats">
+        <div class="kx-stat"><span id="accepted" class="kx-stat-value">0</span><span class="kx-stat-label">Accepted</span></div>
+        <div class="kx-stat"><span id="cancelled" class="kx-stat-value">0</span><span class="kx-stat-label">Cancelled</span></div>
+        <div class="kx-stat"><span id="dismissed" class="kx-stat-value">0</span><span class="kx-stat-label">Dismissed (Esc / backdrop)</span></div>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Dialog state</h2>
+      <div class="row-kv"><span class="row-key">Dialog</span><span id="dialogState" class="row-val">closed</span></div>
+      <div class="row-kv"><span class="row-key">Focused</span><span id="focused" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Closed by</span><span id="closedBy" class="row-val">-</span></div>
+      <div class="row-kv"><span class="row-key">Returns to</span><span id="returnsTo" class="row-val">-</span></div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">How it behaves</h2>
+      <p class="hint">Focus moves into the dialog on open and Tab wraps inside it. Delete stays disabled until you type DELETE. Closing gives focus back to the button that opened it.</p>
+    </section>
+  </aside>
+</main>
+</div>
+<div id="overlay" class="overlay" hidden>
+  <div id="dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" aria-describedby="dlgMsg">
+    <h2 id="dlgTitle" class="kx-card-title">Confirm action</h2>
+    <p id="dlgMsg" class="dlg-msg">Are you sure you want to proceed?</p>
+    <label id="dlgField" class="kx-field" hidden><span class="kx-label">Type DELETE to confirm</span><input id="dlgInput" class="kx-input" type="text" aria-label="Confirmation"></label>
+    <div class="dlg-actions">
+      <button id="canBtn" class="kx-btn kx-btn-sm" type="button">Cancel</button>
+      <button id="okBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Confirm</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

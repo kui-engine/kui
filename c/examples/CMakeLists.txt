@@ -3,35 +3,16 @@ project(kui_c_full_profile_examples LANGUAGES C)
 
 find_package(KuiC CONFIG REQUIRED)
 
-set(_kui_c_examples
-    hello_world.c
-    window_demo.c
-    lua_dom_demo.c
-    http_client_demo.c
-    platform_services_demo.c
-    custom_element_demo.c
-    media_lottie_demo.c
-    extension_3d_demo.c
-    canvas_webgl_demo.c
-    pdf_export_demo.c
-    devtools_demo.c
-)
-
-set(KUI_C_PACKAGE_EXAMPLE_TARGETS "")
-foreach(_source IN LISTS _kui_c_examples)
-    get_filename_component(_name "${_source}" NAME_WE)
-    set(_target "kui_c_example_${_name}")
-    add_executable(${_target} "${_source}")
-    target_link_libraries(${_target} PRIVATE KuiC::C)
+# The quickstart list (and its size) comes from quickstart.json beside this file;
+# see kui_c_quickstart.cmake. Every program is kui_c_example_<name>.
+include("${CMAKE_CURRENT_LIST_DIR}/kui_c_quickstart.cmake")
+kui_c_add_quickstart_examples("${CMAKE_CURRENT_LIST_DIR}" KuiC::C KUI_C_PACKAGE_EXAMPLE_TARGETS)
+foreach(_target IN LISTS KUI_C_PACKAGE_EXAMPLE_TARGETS)
     kui_c_copy_runtime_dlls(${_target})
     if(MSVC)
         target_compile_options(${_target} PRIVATE /utf-8 /W4)
     endif()
-    list(APPEND KUI_C_PACKAGE_EXAMPLE_TARGETS ${_target})
 endforeach()
 
 list(LENGTH KUI_C_PACKAGE_EXAMPLE_TARGETS _count)
-if(NOT _count EQUAL 11)
-    message(FATAL_ERROR "Expected exactly 11 packaged C examples, got ${_count}")
-endif()
-message(STATUS "KuiC package: ${_count} pure-C Full Profile examples")
+message(STATUS "KuiC package: ${_count} pure-C quickstart examples")

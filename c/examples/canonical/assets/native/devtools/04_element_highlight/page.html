@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Element Highlight</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 元素高亮：DevTools 的 DOM.highlight 让引擎在窗口里把一个元素的盒模型画出来（橙 = margin、黄 = border、绿 = padding、蓝 = content，外加尺寸与标签名的小牌子）。
+   左边是被检查的页面（各元素的外边距 / 边框 / 内边距各不相同，四层才分得清），右边是元素列表：鼠标移到哪一行，窗口里就高亮哪个元素；点一行把它钉住。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 520px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.left { flex: 1 1 0; min-width: 0; padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.right { flex: none; width: 300px; min-height: 0; padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.kx-card-title { margin: 0; font-size: var(--kx-text-md); }
+
+/* 被检查的页面 */
+#lab { flex: 1 1 0; min-height: 0; padding: 14px; background: var(--kx-inset); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); overflow: hidden; }
+#panel { margin: 8px; padding: 12px; border: 2px solid var(--kx-border-strong); border-radius: 8px; background: var(--kx-surface); }
+#heading { margin: 0 0 10px 0; font-size: 15px; font-weight: 700; color: var(--kx-text); }
+#tiles { display: flex; flex-direction: row; align-items: flex-start; padding: 6px; background: var(--kx-raised); }
+.tile { margin: 14px; padding: 10px; border: 4px solid var(--kx-demo-1); background: var(--kx-surface); color: var(--kx-text); font-size: 13px; font-weight: 700; text-align: center; width: 76px; height: 70px; }
+#tileB { margin: 22px 10px 6px 20px; border-color: var(--kx-demo-2); padding: 16px 6px; width: 84px; height: 56px; }
+#tileC { margin: 6px 8px 26px 8px; border-color: var(--kx-demo-3); border-width: 8px; padding: 6px 10px; width: 72px; height: 76px; }
+#note { margin: 10px 0 0 0; font-size: 12px; color: var(--kx-muted); }
+
+/* 图例 */
+.legend { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px 12px; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.lg-margin i { background: rgb(255, 155, 0); }
+.lg-border i { background: rgb(255, 230, 0); }
+.lg-padding i { background: rgb(0, 200, 0); }
+.lg-content i { background: rgb(0, 120, 255); }
+
+/* 元素列表 */
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row { display: block; width: 100%; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--kx-text); font-family: var(--kx-font-mono); font-size: 12px; text-align: left; cursor: pointer; }
+.row:hover { background: var(--kx-raised); }
+.row.is-on { background: var(--kx-accent-soft); border-color: var(--kx-accent); }
+.row.is-pinned { border-color: var(--kx-warning); }
+.row.d1 { padding-left: 20px; }
+.row.d2 { padding-left: 32px; }
+.row.d3 { padding-left: 44px; }
+.state { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.state b { color: var(--kx-text); font-family: var(--kx-font-mono); font-weight: 600; }
+.tools { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">Element Highlight</h1>
+    <p class="lead">Ask the engine to paint an element's box model in the window: hover a row on the right, or turn on Pick mode and move the mouse over the sample page.</p>
+  </div>
+  <div class="top-actions">
+    <span id="devState" class="kx-tag kx-tag-warning">DevTools starting…</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="cols">
+  <section class="left kx-card" aria-label="Sample page">
+    <h2 class="kx-card-title">Sample page</h2>
+    <div id="lab">
+      <section id="panel">
+        <h3 id="heading">Quarterly report</h3>
+        <div id="tiles">
+          <div id="tileA" class="tile">A</div>
+          <div id="tileB" class="tile">B</div>
+          <div id="tileC" class="tile">C</div>
+        </div>
+        <p id="note">Three tiles with different margins, borders and padding.</p>
+      </section>
+    </div>
+    <div class="legend">
+      <span class="lg-margin"><i></i>margin</span>
+      <span class="lg-border"><i></i>border</span>
+      <span class="lg-padding"><i></i>padding</span>
+      <span class="lg-content"><i></i>content</span>
+    </div>
+  </section>
+  <section class="right kx-card" aria-label="Elements">
+    <h2 class="kx-card-title">Elements</h2>
+    <div class="rows" role="list">
+      <button id="row-lab" class="row d0" type="button">div#lab</button>
+      <button id="row-panel" class="row d1" type="button">section#panel</button>
+      <button id="row-heading" class="row d2" type="button">h3#heading</button>
+      <button id="row-tiles" class="row d2" type="button">div#tiles</button>
+      <button id="row-tileA" class="row d3" type="button">div#tileA</button>
+      <button id="row-tileB" class="row d3" type="button">div#tileB</button>
+      <button id="row-tileC" class="row d3" type="button">div#tileC</button>
+      <button id="row-note" class="row d2" type="button">p#note</button>
+    </div>
+    <p id="hlState" class="state">Nothing highlighted</p>
+    <p id="pinState" class="state">Nothing pinned: click a row to pin it</p>
+    <label class="kx-check"><input id="pickToggle" type="checkbox"> Pick mode</label>
+    <div class="tools">
+      <button id="clearBtn" class="kx-btn kx-btn-sm" type="button">Clear highlight</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>

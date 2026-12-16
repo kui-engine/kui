@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — HTTP Client</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 07：没有窗口；命令行给了 URL 程序才发一次同步 GET，回应写进下面几行（默认不联网）。 */
+.facts { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--kx-space-2) var(--kx-space-4); max-width: 720px; }
+.facts dt { color: var(--kx-muted); font-size: var(--kx-text-sm); }
+.facts dd { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — HTTP Client</h1>
+    <p class="kx-subtitle">One synchronous GET with the HTTP client. Without a URL argument nothing goes online.</p>
+  </div>
+</header>
+<section class="kx-card" aria-label="HTTP response">
+  <dl class="facts">
+    <dt>URL</dt><dd id="url">(none — pass one on the command line)</dd>
+    <dt>Status</dt><dd id="status">?</dd>
+    <dt>Content-Type</dt><dd id="type">—</dd>
+    <dt>Body starts with</dt><dd id="body">—</dd>
+  </dl>
+</section>
+</body>
+</html>

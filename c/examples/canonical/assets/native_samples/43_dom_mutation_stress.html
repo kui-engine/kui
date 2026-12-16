@@ -446,9 +446,10 @@ if btnRcChain then
     if not container then return end
 
     -- Replace ALL children in a loop
-    local children = container:children()
+    -- children 是活集合（0 起始）；replaceChild 原位替换，条数与位置不变，所以按下标逐个替换成立
+    local children = container.children
     local count = 0
-    for i = 1, #children do
+    for i = 0, #children - 1 do
       rcCounter = rcCounter + 1
       count = count + 1
       local newItem = document:createElement("div")
@@ -757,7 +758,7 @@ if btnRunAll then
     c2:setAttribute("id", "auto-c2")
     testDiv:appendChild(c1)
     testDiv:appendChild(c2)
-    document:body():appendChild(testDiv)
+    document.body:appendChild(testDiv)
 
     assert_eq("childElementCount before", testDiv.childElementCount, 2)
     testDiv.textContent = "replaced"
@@ -774,7 +775,7 @@ if btnRunAll then
     oldKid:setAttribute("id", "auto-old-kid")
     oldKid.textContent = "old"
     testDiv2:appendChild(oldKid)
-    document:body():appendChild(testDiv2)
+    document.body:appendChild(testDiv2)
 
     testDiv2.innerHTML = '<span id="auto-new-kid">new</span>'
     assert_nil("auto-old-kid after innerHTML", document:getElementById("auto-old-kid"))
@@ -793,7 +794,7 @@ if btnRunAll then
     origChild:setAttribute("id", "auto-orig")
     origChild.textContent = "original"
     testDiv3:appendChild(origChild)
-    document:body():appendChild(testDiv3)
+    document.body:appendChild(testDiv3)
 
     local replacement = document:createElement("span")
     replacement:setAttribute("id", "auto-replacement")
@@ -816,7 +817,7 @@ if btnRunAll then
       item.textContent = "item-" .. i
       testDiv4:appendChild(item)
     end
-    document:body():appendChild(testDiv4)
+    document.body:appendChild(testDiv4)
     assert_eq("childElementCount before removeChild loop", testDiv4.childElementCount, 5)
 
     while testDiv4.firstElementChild do
@@ -833,7 +834,7 @@ if btnRunAll then
       item.textContent = "x"
       testDiv5:appendChild(item)
     end
-    document:body():appendChild(testDiv5)
+    document.body:appendChild(testDiv5)
     testDiv5.innerHTML = ""
     assert_eq("childElementCount after innerHTML clear", testDiv5.childElementCount, 0)
     testDiv5:remove()
@@ -841,7 +842,7 @@ if btnRunAll then
     -- Test F: rapid create-replace-remove cycle
     logInfo("--- Test F: rapid cycle ---")
     local testDiv6 = document:createElement("div")
-    document:body():appendChild(testDiv6)
+    document.body:appendChild(testDiv6)
     for i = 1, 50 do
       local el = document:createElement("div")
       el.textContent = "cycle-" .. i

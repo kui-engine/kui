@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — Canvas &amp; WebGL</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 04：Lua 从两块画布取 2d 与 webgl 上下文各画一笔（2d 填矩形、webgl 清屏），是否取到写进两个格子；「Change colors」由宿主再调一次脚本里的 paint。
+   画布的内容是程序画的，不随主题变；画布外框与底色用共享样式的主题色。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.panel { display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-4); padding: var(--kx-space-6) var(--kx-space-5); }
+.surfaces { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--kx-space-5); }
+.surface { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.surface canvas { display: block; width: 240px; height: 140px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.answer { font-family: var(--kx-font-mono); font-weight: 700; color: var(--kx-accent); }
+.round { font-size: var(--kx-text-sm); color: var(--kx-muted); font-family: var(--kx-font-mono); }
+.panel .kx-btn { white-space: nowrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — Canvas &amp; WebGL</h1>
+    <p class="kx-subtitle">Lua gets a 2d and a webgl context from the two canvases and draws once on each.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="panel kx-card" aria-label="Canvases">
+    <div class="surfaces">
+      <div class="surface">
+        <span class="kx-label">Canvas 2D — context: <span id="ctx2d" class="answer">?</span></span>
+        <canvas id="canvas2d" width="240" height="140"></canvas>
+      </div>
+      <div class="surface">
+        <span class="kx-label">WebGL — context: <span id="ctxgl" class="answer">?</span></span>
+        <canvas id="webgl" width="240" height="140"></canvas>
+      </div>
+    </div>
+    <button id="colorBtn" class="kx-btn kx-btn-primary" type="button">Change colors</button>
+    <div id="round" class="round">Colors: first set</div>
+  </section>
+</div>
+</body>
+</html>

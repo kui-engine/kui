@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lua Animation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的是 Lua 的 requestAnimationFrame：每一帧回调拿到一个时间戳，Lua 用它改 DOM 样式（transform）。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.stage-card { display: flex; flex-direction: column; }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.stage-head .kx-card-title { margin: 0; }
+#stage { position: relative; height: 250px; overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+#box { position: absolute; left: 0; top: 0; width: 46px; height: 46px; border-radius: 9px; background: linear-gradient(135deg, #38bdf8, #8b5cf6); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lua Animation</h1>
+    <p class="kx-subtitle">A requestAnimationFrame loop in Lua moves one box. Pause, step or change the speed.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Stage</h2>
+      <span id="state" class="kx-tag kx-tag-success">Running</span>
+    </div>
+    <div id="stage"><div id="box"></div></div>
+    <div class="stats">
+      <div class="kx-stat"><span id="frame" class="kx-stat-value">Frame 0</span><span class="kx-stat-label">Animation frames</span></div>
+      <div class="kx-stat"><span id="sim" class="kx-stat-value">0.0 s</span><span class="kx-stat-label">Animation time</span></div>
+      <div class="kx-stat"><span id="stamp" class="kx-stat-value">– ms</span><span class="kx-stat-label">rAF timestamp</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <button id="action" class="kx-btn kx-btn-primary" type="button">Pause / resume</button>
+        <div class="btn-row">
+          <button id="step" class="kx-btn" type="button" disabled>Step</button>
+          <button id="reset" class="kx-btn" type="button">Reset</button>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="speed">Speed</label>
+          <select id="speed" class="kx-select">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Motion</h2>
+      <div class="kx-stack kx-mono kx-muted">
+        <span>x = 203 + 170 sin(t / 500)</span>
+        <span>y = 102 + 80 cos(t / 700)</span>
+        <span>angle = t / 12°</span>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 动画由「动画时间 t」决定：播放时每个 requestAnimationFrame 回调把「这一帧与上一帧的间隔 × 速度」加进 t，再按公式摆放方块；
+-- 暂停就是不再请求下一帧，Step 手动把 t 推进 100 ms × 速度，Reset 回到 t = 0。回调收到的时间戳（文档时间原点之后的毫秒）单独显示。
+local box = document:getElementById("box")
+local state = { playing = true, t = 0, frame = 0, speed = 1 }
+local rafId, lastStamp = nil, nil
+
+local function byId(id) return document:getElementById(id) end
+
+local function place()
+  local t = state.t
+  local x = 203 + math.sin(t / 500) * 170
+  local y = 102 + math.cos(t / 700) * 80
+  box.style:setProperty("transform", string.format("translate(%.1fpx, %.1fpx) rotate(%.1fdeg)", x, y, t / 12))
+  byId("frame").textContent = "Frame " .. state.frame
+  byId("sim").textContent = string.format("%.1f s", t / 1000)
+end
+
+local function showState()
+  local tag = byId("state")
+  tag.textContent = state.playing and "Running" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+    byId("step"):setAttribute("disabled", "disabled")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+    byId("step"):removeAttribute("disabled")
+  end
+end
+
+local function tick(now)
+  rafId = nil
+  if not state.playing then return end
+  if lastStamp then state.t = state.t + (now - lastStamp) * state.speed end
+  lastStamp = now
+  state.frame = state.frame + 1
+  place()
+  byId("stamp").textContent = math.floor(now) .. " ms"
+  rafId = requestAnimationFrame(tick)
+end
+
+local function resume()
+  state.playing = true
+  lastStamp = nil
+  showState()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showState()
+end
+
+byId("action"):addEventListener("click", function() if state.playing then pause() else resume() end end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  state.t = state.t + 100 * state.speed
+  state.frame = state.frame + 1
+  place()
+end)
+byId("reset"):addEventListener("click", function()
+  state.t, state.frame = 0, 0
+  lastStamp = nil
+  byId("stamp").textContent = "– ms"
+  place()
+end)
+byId("speed"):addEventListener("change", function(e) state.speed = tonumber(e.target.value) end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+place()
+resume()
+</script>
+</body>
+</html>

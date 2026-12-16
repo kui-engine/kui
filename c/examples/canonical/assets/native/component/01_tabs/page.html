@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tabs</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个标签页组件：role=tablist / tab / tabpanel、roving tabindex、方向键 / Home / End 在标签之间移动（跳过禁用的），
+   自动激活（焦点到哪选中到哪）与手动激活（方向键只移焦点，回车 / 空格才选中）两种模式。选中态只看 aria-selected，不另加类名。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tablist { display: flex; flex-direction: row; gap: 2px; border-bottom: 2px solid var(--kx-border); }
+.tab { padding: 10px 16px; margin-bottom: -2px; background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; font-family: inherit; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); cursor: pointer; }
+.tab:hover { color: var(--kx-text); background: var(--kx-raised); }
+.tab[aria-selected="true"] { color: var(--kx-accent); border-bottom-color: var(--kx-accent); }
+.tab[aria-disabled="true"] { color: var(--kx-faint); cursor: default; opacity: 0.6; }
+.tab[aria-disabled="true"]:hover { color: var(--kx-faint); background: none; }
+.tab:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: -3px; border-radius: 6px; }
+.panel { height: 214px; padding: var(--kx-space-4) var(--kx-space-1) 0 var(--kx-space-1); font-size: var(--kx-text-md); line-height: 1.6; color: var(--kx-muted); }
+.panel[hidden] { display: none; }
+.panel:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 2px; border-radius: 6px; }
+.panel h3 { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); color: var(--kx-text); }
+.panel p { margin: 0; }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-6); margin-top: var(--kx-space-4); }
+.tags { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.spec { display: flex; flex-direction: row; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.spec-key { color: var(--kx-muted); }
+.spec-val { font-weight: 600; color: var(--kx-text); }
+.quote { margin: 0 0 var(--kx-space-3) 0; padding: 8px 12px; border-left: 3px solid var(--kx-accent); background: var(--kx-inset); border-radius: 0 var(--kx-radius-sm) var(--kx-radius-sm) 0; color: var(--kx-text); }
+.quote-by { display: block; margin-top: 2px; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tabs</h1>
+    <p class="kx-subtitle">Tab component: ARIA roles, arrow keys and manual activation.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div id="tablist" class="tablist" role="tablist" aria-label="Product information">
+      <button id="tab0" class="tab" role="tab" type="button" aria-selected="true" aria-controls="panel0" tabindex="0">Overview</button>
+      <button id="tab1" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel1" tabindex="-1">Features</button>
+      <button id="tab2" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel2" tabindex="-1">Specs</button>
+      <button id="tab3" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel3" tabindex="-1">Reviews</button>
+      <button id="tab4" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel4" aria-disabled="true" tabindex="-1">Pricing</button>
+    </div>
+    <div id="panel0" class="panel" role="tabpanel" aria-labelledby="tab0" tabindex="0">
+      <h3>Product overview</h3>
+      <p>KUI is a native C++ UI engine: HTML and CSS describe the interface, the engine lays it out, paints it with Skia and runs it in a real window. Scripting is optional and embedded.</p>
+      <div class="stats">
+        <div class="kx-stat"><span class="kx-stat-value">4</span><span class="kx-stat-label">Language bindings</span></div>
+        <div class="kx-stat"><span class="kx-stat-value">3</span><span class="kx-stat-label">Desktop platforms</span></div>
+        <div class="kx-stat"><span class="kx-stat-value">1</span><span class="kx-stat-label">Renderer: Skia</span></div>
+      </div>
+    </div>
+    <div id="panel1" class="panel" role="tabpanel" aria-labelledby="tab1" tabindex="0" hidden>
+      <h3>Key features</h3>
+      <p>Everything below is drawn by the same engine, from the same DOM.</p>
+      <div class="tags">
+        <span class="kx-tag kx-tag-accent">HTML / CSS</span>
+        <span class="kx-tag kx-tag-success">Flexbox</span>
+        <span class="kx-tag kx-tag-warning">Grid</span>
+        <span class="kx-tag kx-tag-info">Canvas 2D</span>
+        <span class="kx-tag kx-tag-danger">WebGL</span>
+        <span class="kx-tag">Lua</span>
+      </div>
+    </div>
+    <div id="panel2" class="panel" role="tabpanel" aria-labelledby="tab2" tabindex="0" hidden>
+      <h3>Specifications</h3>
+      <div class="spec"><span class="spec-key">Renderer</span><span class="spec-val">Skia</span></div>
+      <div class="spec"><span class="spec-key">Layout</span><span class="spec-val">CSS box model, Flex, Grid</span></div>
+      <div class="spec"><span class="spec-key">Scripting</span><span class="spec-val">Embedded Lua (optional)</span></div>
+      <div class="spec"><span class="spec-key">Platforms</span><span class="spec-val">Windows, macOS, Linux</span></div>
+    </div>
+    <div id="panel3" class="panel" role="tabpanel" aria-labelledby="tab3" tabindex="0" hidden>
+      <h3>Reviews</h3>
+      <p class="quote">Fast and lightweight.<span class="quote-by">Dev A</span></p>
+      <p class="quote">The best way to build a native UI with web skills.<span class="quote-by">Dev B</span></p>
+    </div>
+    <div id="panel4" class="panel" role="tabpanel" aria-labelledby="tab4" tabindex="0" hidden>
+      <h3>Pricing</h3>
+      <p>This tab is disabled, so it never gets a panel on screen.</p>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Selected</span><span id="selected" class="row-val">Overview</span></div>
+      <div class="row-kv"><span class="row-key">Focused</span><span id="focused" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Tab stop</span><span id="stop" class="row-val">Overview</span></div>
+      <div class="row-kv"><span class="row-key">Activation</span><span id="mode" class="row-val">Automatic</span></div>
+      <p class="hint">Tab stop is the one tab with tabindex 0: Tab enters the list there and leaves it again.</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Options</h2>
+      <label class="kx-check"><input id="manual" type="checkbox"><span>Manual activation</span></label>
+      <p class="hint">Off: arrow keys select as they move. On: they only move focus; Enter or Space selects. Pricing is disabled and skipped.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

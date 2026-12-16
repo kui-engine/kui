@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Minimap and Scrolling</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器自己画的滚动条有四种形态：minimap（缩略图，点哪里滚到哪里，可以拖里面的视口框）、classic（普通滚动条）、both（普通滚动条 + 左边的缩略图，和 VS Code 一样）、none（没有）；
+   另有一组程序化滚动接口：scrollToLine(行, "top" / "center" / "bottom")、getFirstVisibleLine、getScrollTop / setScrollTop。这页的按钮与滑块都只调这些接口，
+   上方的读数是编辑器里真实的滚动状态；用鼠标滚轮、拖滚动条、点缩略图滚动，读数同样会变。文件是运行时生成的一份 24 个函数的长文本。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.grp { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-1); }
+.grp .lab { margin-right: var(--kx-space-1); font-size: var(--kx-text-xs); color: var(--kx-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.grp .kx-input { width: 64px; }
+.grp .kx-select { width: 96px; }
+.grp .kx-range { width: 84px; }
+.grp .val { min-width: 28px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.editor-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.status { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2) var(--kx-space-5); margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.status b { color: var(--kx-text); font-weight: 600; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Minimap and Scrolling</h1>
+    <p class="kx-subtitle">Four scrollbar forms, a minimap you can click and drag, and scrolling by line number.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Scrolling controls">
+  <div class="grp"><span class="lab">Scrollbar</span>
+    <button id="sbMinimap" class="kx-btn kx-btn-sm" type="button" data-style="minimap">minimap</button>
+    <button id="sbClassic" class="kx-btn kx-btn-sm" type="button" data-style="classic">classic</button>
+    <button id="sbBoth" class="kx-btn kx-btn-sm" type="button" data-style="both">both</button>
+    <button id="sbNone" class="kx-btn kx-btn-sm" type="button" data-style="none">none</button></div>
+  <div class="grp"><span class="lab">Minimap</span>
+    <input id="mmWidth" class="kx-range" type="range" min="40" max="160" step="20" value="80"><span id="mmWidthVal" class="val">80</span></div>
+  <div class="grp"><span class="lab">Bar</span>
+    <input id="sbWidth" class="kx-range" type="range" min="6" max="20" step="2" value="12"><span id="sbWidthVal" class="val">12</span></div>
+  <div class="grp"><span class="lab">Go to line</span>
+    <input id="gotoLine" class="kx-input" type="text" value="60">
+    <select id="gotoPos" class="kx-select"><option value="top">top</option><option value="center" selected>center</option><option value="bottom">bottom</option></select>
+    <button id="jump" class="kx-btn kx-btn-sm" type="button">Jump</button>
+    <button id="toTop" class="kx-btn kx-btn-sm" type="button">Top</button>
+    <button id="toBottom" class="kx-btn kx-btn-sm" type="button">Bottom</button></div>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+</main>
+<footer class="status kx-card" aria-label="Scroll state">
+  <span>Style <b id="style">minimap</b></span>
+  <span>Lines <b id="lines">0</b></span>
+  <span>First visible <b id="first">0</b></span>
+  <span>Scroll top <b id="top">0</b></span>
+  <span>Caret <b id="caret">0:0</b></span>
+</footer>
+
+<script type="text/lua">
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+-- 运行时生成的长文本：一行注释 + 24 个函数，每个 9 行（含前面的空行），共 217 行。
+local parts = { "// A long generated file so scrolling and the minimap have something to show." }
+for i = 1, 24 do
+  parts[#parts + 1] = ""
+  parts[#parts + 1] = string.format("function task%02d(input) {", i)
+  parts[#parts + 1] = string.format("    // section %02d of the generated sample", i)
+  parts[#parts + 1] = "    const acc = [];"
+  parts[#parts + 1] = "    for (let i = 0; i < input.length; i++) {"
+  parts[#parts + 1] = string.format("        acc.push(input[i] * %d);", i)
+  parts[#parts + 1] = "    }"
+  parts[#parts + 1] = "    return acc;"
+  parts[#parts + 1] = "}"
+end
+
+for _, id in ipairs({ "sbMinimap", "sbClassic", "sbBoth", "sbNone" }) do
+  byId(id):addEventListener("click", function()
+    ed:setScrollbarStyle(byId(id):getAttribute("data-style"))
+    ed:focus()
+  end)
+end
+
+byId("mmWidth"):addEventListener("input", function()
+  local w = tonumber(byId("mmWidth").value)
+  byId("mmWidthVal").textContent = tostring(math.floor(w))
+  ed:setMinimapWidth(w)
+end)
+byId("sbWidth"):addEventListener("input", function()
+  local w = tonumber(byId("sbWidth").value)
+  byId("sbWidthVal").textContent = tostring(math.floor(w))
+  ed:setScrollbarWidth(w)
+end)
+
+local function jumpTo(line, where)
+  local last = ed:getLineCount() - 1
+  if line < 0 then line = 0 end
+  if line > last then line = last end
+  ed:scrollToLine(line, where)
+  ed:setCaret(line, 0)
+  ed:focus()
+end
+byId("jump"):addEventListener("click", function()
+  local line = tonumber(byId("gotoLine").value)
+  -- 输入框里是从 1 开始的行号（和行号栏一致），编辑器的接口从 0 开始。
+  if line then jumpTo(math.floor(line) - 1, byId("gotoPos").value) end
+end)
+byId("toTop"):addEventListener("click", function() jumpTo(0, "top") end)
+byId("toBottom"):addEventListener("click", function() jumpTo(ed:getLineCount() - 1, "bottom") end)
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then shown[id] = text; byId(id).textContent = text end
+end
+local function refresh()
+  local style = ed:getScrollbarStyle()
+  show("style", style)
+  show("lines", tostring(ed:getLineCount()))
+  show("first", tostring(ed:getFirstVisibleLine()))
+  show("top", string.format("%.0f", ed:getScrollTop()))
+  show("caret", ed:getCaretLine() .. ":" .. ed:getCaretCol())
+  for _, id in ipairs({ "sbMinimap", "sbClassic", "sbBoth", "sbNone" }) do
+    local btn = byId(id)
+    local on = btn:getAttribute("data-style") == style
+    local want = on and "on" or "off"
+    if shown["cls" .. id] ~= want then
+      shown["cls" .. id] = want
+      if on then btn.classList:add("kx-btn-primary") else btn.classList:remove("kx-btn-primary") end
+    end
+  end
+end
+
+ed:setValue(table.concat(parts, "\n"))
+ed:setLanguage("javascript")
+syncTheme()
+ed:setMinimapVisible(true)
+ed:focus()
+refresh()
+setInterval(refresh, 100)
+</script>
+</body>
+</html>

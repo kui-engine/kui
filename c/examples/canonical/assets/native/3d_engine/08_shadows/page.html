@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Shadows</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一盏方向光照着一个盒子和一个球，地面接收它们的影子。整个视图的阴影开关（setShadowsEnabled）、阴影贴图分辨率与类型（configureShadows：PCF / VSM / DPCF / PCSS）、
+   柔和度，以及每个物体各自「投影 / 接收」（setEntityShadow）都能改；光的方位角与仰角经 setLightProperties 原地更新，影子随之移动、变长变短。
+   页面上的 Shadows / Map size / Type / Settings / Light 是向扩展读回的真实状态（getShadowSettings / getLightInfo），不是宿主记的账。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 62px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Shadows</h1>
+    <p class="kx-subtitle">A directional light casting real shadows onto the ground.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="stEnabled" class="kx-stat-value">—</span><span class="kx-stat-label">Shadows</span></div>
+      <div class="kx-stat"><span id="stMap" class="kx-stat-value">—</span><span class="kx-stat-label">Map size</span></div>
+      <div class="kx-stat"><span id="stType" class="kx-stat-value">—</span><span class="kx-stat-label">Type</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Settings</dt><dd id="softInfo">—</dd>
+      <dt>Light</dt><dd id="lightInfo">—</dd>
+      <dt>Frames</dt><dd id="frames">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Shadow settings">
+      <h2 class="card-title">Shadow settings</h2>
+      <label class="kx-check"><input id="shadows" type="checkbox" checked> Shadows on</label>
+      <div class="line"><span class="lab">Map size</span>
+        <select id="mapSize" class="kx-select" aria-label="Shadow map size">
+          <option value="512">512</option>
+          <option value="1024" selected>1024</option>
+          <option value="2048">2048</option>
+          <option value="4096">4096</option>
+        </select></div>
+      <div class="line"><span class="lab">Type</span>
+        <select id="type" class="kx-select" aria-label="Shadow type">
+          <option value="pcf" selected>PCF</option>
+          <option value="vsm">VSM</option>
+          <option value="dpcf">DPCF</option>
+          <option value="pcss">PCSS</option>
+        </select></div>
+      <div class="line"><span class="lab">Softness</span><input id="softness" class="kx-range" type="range" min="0" max="8" step="1" value="0"><span id="softnessVal" class="val">0.0</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Objects">
+      <h2 class="card-title">Objects</h2>
+      <label class="kx-check"><input id="boxCasts" type="checkbox" checked> Box casts a shadow</label>
+      <label class="kx-check"><input id="sphereCasts" type="checkbox" checked> Sphere casts a shadow</label>
+      <label class="kx-check"><input id="groundReceives" type="checkbox" checked> Ground receives shadows</label>
+    </section>
+    <section class="panel kx-card" aria-label="Light">
+      <h2 class="card-title">Light</h2>
+      <div class="line"><span class="lab">Azimuth</span><input id="lightAz" class="kx-range" type="range" min="0" max="345" step="15" value="90"><span id="lightAzVal" class="val">90°</span></div>
+      <div class="line"><span class="lab">Elevation</span><input id="lightEl" class="kx-range" type="range" min="20" max="80" step="10" value="40"><span id="lightElVal" class="val">40°</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

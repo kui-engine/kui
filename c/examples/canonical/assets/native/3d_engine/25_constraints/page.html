@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Constraints</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 物理约束：三个工位并排，每个工位一个静态锚 + 一个动态刚体，用 createConstraintAxis 按轴连起来——Hinge（摆，绕 Z 轴转，可限位）、Slider（滑块挂在横杆下，只能沿 X 滑，限位 ±1.0 / ±1.5 米）、
+   Spring（弹簧挂重物，沿 Y 伸缩，刚度可调，静止时停在平衡伸长 -m g / k）。帧循环归宿主：物理一直暂停，运行时每一拍 stepPhysics(1)，Step / Step x10 精确走 1 / 10 步。
+   每个工位 Kick 给动态刚体一个冲量（applyImpulse），Break 拆掉约束（destroyConstraint，刚体从此自由落体），Rejoin 把刚体放回初始位置再建一次约束。
+   读数全是向扩展读回的：铰链角 / 滑块位移 / 弹簧伸长 getConstraintInfo、刚体位置 getRigidbodyPosition、速度 getLinearVelocity、刚体数与约束数 getSceneStats。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 44px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.line .kx-btn { flex: none; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Constraints</h1>
+    <p class="kx-subtitle">A hinge, a slider and a spring joining bodies to fixed anchors.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="bodies" class="kx-stat-value">—</span><span class="kx-stat-label">Bodies</span></div>
+      <div class="kx-stat"><span id="joints" class="kx-stat-value">—</span><span class="kx-stat-label">Constraints</span></div>
+      <div class="kx-stat"><span id="frame" class="kx-stat-value">—</span><span class="kx-stat-label">Step</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Hinge</dt><dd id="hingeInfo">—</dd>
+      <dt>Slider</dt><dd id="sliderInfo">—</dd>
+      <dt>Spring</dt><dd id="springInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation</h2>
+      <div class="btn-row">
+        <button id="play" class="kx-btn kx-btn-sm" type="button">Play</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        <button id="step1" class="kx-btn kx-btn-sm" type="button">Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button">x10</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Hinge">
+      <h2 class="card-title">Hinge</h2>
+      <div class="line">
+        <select id="hingeLimit" class="kx-select" aria-label="Hinge limit">
+          <option value="0" selected>No limit</option>
+          <option value="30">Limit ±30°</option>
+          <option value="60">Limit ±60°</option>
+        </select>
+        <button id="hingeKick" class="kx-btn kx-btn-sm" type="button">Kick</button>
+        <button id="hingeBreak" class="kx-btn kx-btn-sm" type="button">Break</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Slider">
+      <h2 class="card-title">Slider</h2>
+      <div class="line">
+        <select id="sliderLimit" class="kx-select" aria-label="Slider limit">
+          <option value="10" selected>Limit ±1.0 m</option>
+          <option value="15">Limit ±1.5 m</option>
+        </select>
+        <button id="sliderKick" class="kx-btn kx-btn-sm" type="button">Kick</button>
+        <button id="sliderBreak" class="kx-btn kx-btn-sm" type="button">Break</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Spring">
+      <h2 class="card-title">Spring</h2>
+      <div class="line">
+        <select id="springK" class="kx-select" aria-label="Spring stiffness">
+          <option value="25">25 N/m</option>
+          <option value="50" selected>50 N/m</option>
+          <option value="100">100 N/m</option>
+        </select>
+        <button id="springKick" class="kx-btn kx-btn-sm" type="button">Kick</button>
+        <button id="springBreak" class="kx-btn kx-btn-sm" type="button">Break</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

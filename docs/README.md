@@ -19,5 +19,5 @@
 - [`kui-editor.md`](kui-editor.md)：`<kui-editor>` - Code Editor Component
 - [`adr/ADR-001-out-of-scope-features.md`](adr/ADR-001-out-of-scope-features.md)：ADR-001: OUT_OF_SCOPE 特性取舍（GUI 子集边界）
 
-> 这些文档是 3.61.8 发布时的文档，只做了两类修正（SDK 包与源码仓库里的一样）：①指向这里没有的文件（原生 C++ SDK 才有的教程 / FAQ / API 导航、核心源码路径、内部工作日志）的链接，去掉了链接、只留文字；②多列 / CSS Shapes / subgrid 的说明改成与源码一致（它们不是编译期禁用）。
-> These documents are the 3.61.8 documents with two kinds of corrections (the same in the SDK packages and the source repositories): links to files that are not here (tutorial / FAQ / API index of the native C++ SDK, core source paths, internal work logs) are plain text, and the notes on multi-column / CSS Shapes / subgrid now match the source (they are not disabled at compile time).
+> 这些文档是 3.62.0 发布时的文档，只做了两类修正（SDK 包与源码仓库里的一样）：①指向这里没有的文件（原生 C++ SDK 才有的教程 / FAQ / API 导航、源码与原生示例的路径、内部工作日志）的链接，这里有同一份文档的改为指向这里，其余去掉链接、只留文字；②完整的 CSS 支持地图（可浏览的清单、数据文件与生成脚本）不随包提供，`css_feature_matrix.md` 里指向它们的说明改为写明这一点。
+> These documents are the 3.62.0 documents with two kinds of corrections (the same in the SDK packages and the source repositories): links to files that are not here (tutorial / FAQ / API index of the native C++ SDK, source and native-example paths, internal work logs) point to the copy here where there is one, otherwise they are plain text; `css_feature_matrix.md` now says that the full CSS support map (the browsable list, its data file and generator) is not shipped, instead of linking to it.

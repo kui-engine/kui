@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Canvas 2D Animation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 里的 requestAnimationFrame 动画。画面只由「第几帧」决定（与墙钟无关），所以暂停后可以单步、重置、定格取值。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.scene-card { display: flex; flex-direction: column; }
+.scene-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.scene-head .kx-card-title { margin: 0; }
+#scene { display: block; width: 448px; height: 300px; background: #0f172a; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Canvas 2D Animation</h1>
+    <p class="kx-subtitle">A requestAnimationFrame loop redraws two orbits. Pause, step, rewind or leave a trail.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow scene-card">
+    <div class="kx-row scene-head">
+      <h2 class="kx-card-title">Orbits</h2>
+      <span id="state" class="kx-tag kx-tag-success">Playing</span>
+    </div>
+    <canvas id="scene" width="448" height="300"></canvas>
+    <div class="stats">
+      <div class="kx-stat"><span id="frame" class="kx-stat-value">Frame 0</span><span class="kx-stat-label">Simulation frame</span></div>
+      <div class="kx-stat"><span id="dt" class="kx-stat-value">– ms</span><span class="kx-stat-label">Frame time</span></div>
+      <div class="kx-stat"><span id="fps" class="kx-stat-value">– fps</span><span class="kx-stat-label">Frame rate</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Transport</h2>
+      <div class="kx-stack">
+        <div class="btn-row">
+          <button id="play" class="kx-btn kx-btn-primary" type="button">Pause</button>
+          <button id="step" class="kx-btn" type="button" disabled>Step</button>
+        </div>
+        <button id="reset" class="kx-btn" type="button">Reset</button>
+        <div class="kx-field">
+          <label class="kx-label" for="speed">Speed</label>
+          <select id="speed" class="kx-select">
+            <option value="1" selected>1× (1 frame per tick)</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="trail" type="checkbox"> Leave a trail</label>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Scene</h2>
+      <div class="kx-stack kx-mono">
+        <span class="kx-muted">Blue: 120-frame orbit</span>
+        <span class="kx-muted">Amber: 300-frame orbit</span>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 动画只由帧号决定：行星的位置 = 帧号 × 角速度。播放时每个 requestAnimationFrame 回调把帧号加上「速度」再重画；
+-- 暂停就是不再请求下一帧（窗口真的空闲下来），「Step」手动推进「速度」帧，「Reset」回到第 0 帧。
+-- 页面上的帧耗时与帧率是用回调收到的时间戳实测的，只在播放时有值。
+local W, H = 448, 300
+local CX, CY = 224, 150
+local canvas = document:getElementById("scene")
+local ctx = canvas:getContext("2d")
+local BODIES = {
+  { orbit = 70, period = 120, radius = 9, color = "#3b82f6" },
+  { orbit = 110, period = 300, radius = 7, color = "#f59e0b" },
+}
+local state = { frame = 0, playing = true, speed = 1, trail = false }
+local rafId = nil
+local lastStamp = nil
+local windowStart, windowFrames = nil, 0
+
+local function byId(id) return document:getElementById(id) end
+
+local function draw()
+  if state.trail then
+    ctx.fillStyle = "rgba(15, 23, 42, 0.12)"
+    ctx:fillRect(0, 0, W, H)
+  else
+    ctx:clearRect(0, 0, W, H)
+  end
+  ctx.strokeStyle = "#1e293b"
+  ctx.lineWidth = 1
+  for _, body in ipairs(BODIES) do
+    ctx:beginPath(); ctx:arc(CX, CY, body.orbit, 0, math.pi * 2); ctx:stroke()
+  end
+  local sun = ctx:createRadialGradient(CX, CY, 0, CX, CY, 18)
+  sun:addColorStop(0, "#fef08a")
+  sun:addColorStop(1, "#f59e0b")
+  ctx.fillStyle = sun
+  ctx:beginPath(); ctx:arc(CX, CY, 18, 0, math.pi * 2); ctx:fill()
+  for _, body in ipairs(BODIES) do
+    local theta = math.pi * 2 * state.frame / body.period
+    ctx.fillStyle = body.color
+    ctx:beginPath()
+    ctx:arc(CX + body.orbit * math.sin(theta), CY - body.orbit * math.cos(theta), body.radius, 0, math.pi * 2)
+    ctx:fill()
+  end
+  byId("frame").textContent = "Frame " .. state.frame
+end
+
+local function clearAll() ctx:clearRect(0, 0, W, H) end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+  local tag = byId("state")
+  tag.textContent = state.playing and "Playing" or "Paused"
+  if state.playing then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-warning")
+  else
+    tag.classList:add("kx-tag-warning"); tag.classList:remove("kx-tag-success")
+    byId("dt").textContent = "– ms"
+    byId("fps").textContent = "– fps"
+  end
+end
+
+local function tick(now)
+  rafId = nil
+  if not state.playing then return end
+  state.frame = state.frame + state.speed
+  draw()
+  if lastStamp then byId("dt").textContent = string.format("%.1f ms", now - lastStamp) end
+  lastStamp = now
+  windowStart = windowStart or now
+  windowFrames = windowFrames + 1
+  if now - windowStart >= 500 then
+    byId("fps").textContent = string.format("%d fps", math.floor(windowFrames * 1000 / (now - windowStart) + 0.5))
+    windowStart, windowFrames = now, 0
+  end
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  lastStamp, windowStart, windowFrames = nil, nil, 0
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  state.frame = state.frame + state.speed
+  draw()
+end)
+byId("reset"):addEventListener("click", function()
+  state.frame = 0
+  clearAll()
+  draw()
+end)
+byId("speed"):addEventListener("change", function(e) state.speed = tonumber(e.target.value) end)
+byId("trail"):addEventListener("change", function(e)
+  state.trail = e.target.checked
+  if not state.trail then clearAll(); draw() end
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+draw()
+play()
+</script>
+</body>
+</html>

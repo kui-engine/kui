@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Reading Computed Styles</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例读的是 #target 的计算样式：它的 CSS 用相对单位、百分比和 var() 写，计算后全部变成具体值（px、rgb）。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.sample {
+    width: 60%;
+    padding: 16px;
+    margin: 0;
+    border: 2px solid var(--kx-accent);
+    border-radius: 12px;
+    background: var(--kx-accent-soft);
+    color: var(--kx-accent);
+    font-size: 1.5rem;
+    line-height: 1.4;
+    font-weight: 600;
+}
+.tbl { display: flex; flex-direction: column; font-size: var(--kx-text-sm); }
+.tbl-row { display: flex; flex-direction: row; gap: var(--kx-space-3); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.tbl-row:last-child { border-bottom: none; }
+.c-prop { width: 170px; color: var(--kx-text); }
+.c-calc { flex: 1; color: var(--kx-text); font-weight: 700; }
+.card-head { justify-content: space-between; align-items: center; margin-bottom: var(--kx-space-2); }
+.card-head .kx-card-title { margin: 0; }
+.written { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.pair { gap: var(--kx-space-3); flex-wrap: nowrap; }
+.pair .kx-field { flex: 1; }
+#log { height: 84px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Reading Computed Styles</h1>
+    <p class="kx-subtitle">Write rem, % and var(); read back what the engine computes.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Target</h2>
+      <div class="stage"><div id="target" class="sample">Sample box</div></div>
+      <p id="written" class="written kx-mono">width: 60%; height: auto; font-size: 1.5rem; padding: 16px; color: var(--kx-accent);</p>
+    </section>
+    <section class="kx-card">
+      <div class="kx-row card-head">
+        <h2 class="kx-card-title">Computed style</h2>
+        <button id="readBtn" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Read again</button>
+      </div>
+      <div class="tbl">
+        <div class="tbl-row"><span class="c-prop kx-mono">width</span><span id="cpWidth" class="c-calc kx-mono"></span></div>
+        <div class="tbl-row"><span class="c-prop kx-mono">height</span><span id="cpHeight" class="c-calc kx-mono"></span></div>
+        <div class="tbl-row"><span class="c-prop kx-mono">font-size</span><span id="cpFont" class="c-calc kx-mono"></span></div>
+        <div class="tbl-row"><span class="c-prop kx-mono">padding-left</span><span id="cpPad" class="c-calc kx-mono"></span></div>
+        <div class="tbl-row"><span class="c-prop kx-mono">color</span><span id="cpColor" class="c-calc kx-mono"></span></div>
+        <div class="tbl-row"><span class="c-prop kx-mono">background-color</span><span id="cpBg" class="c-calc kx-mono"></span></div>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Change the style</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="width">width: <span id="widthValue" class="kx-mono">60%</span></label>
+          <input id="width" class="kx-range" type="range" min="20" max="100" step="10" value="60">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="fontSize">font-size</label>
+          <select id="fontSize" class="kx-select">
+            <option value="1rem">1rem</option>
+            <option value="1.5rem" selected>1.5rem</option>
+            <option value="2em">2em</option>
+          </select>
+        </div>
+        <div class="kx-row pair">
+          <div class="kx-field">
+            <label class="kx-label" for="padding">padding</label>
+            <select id="padding" class="kx-select">
+              <option value="8px">8px</option>
+              <option value="16px" selected>16px</option>
+              <option value="24px">24px</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="tint">tint</label>
+            <select id="tint" class="kx-select">
+              <option value="accent" selected>accent</option>
+              <option value="success">success</option>
+              <option value="warning">warning</option>
+              <option value="danger">danger</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

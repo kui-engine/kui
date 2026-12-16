@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — WebGL Shader Editor</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的 WebGL 上下文里用户写的片段着色器（编译 / 链接 / 报错）。画布固定 352 x 256 像素。 */
+.side { width: 340px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.gl-card { display: flex; flex-direction: column; }
+.gl-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.gl-head .kx-card-title { margin: 0; }
+#gl { display: block; width: 352px; height: 256px; background: #020617; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.transport { display: flex; flex-direction: row; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.transport .kx-btn { flex: 1 1 0; }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.stats .kx-stat-value { font-size: var(--kx-text-lg); }
+.bar { display: flex; flex-direction: row; align-items: flex-end; gap: var(--kx-space-3); }
+.bar .kx-field { flex: 1 1 0; min-width: 0; }
+#source { height: 164px; min-height: 164px; font-family: var(--kx-font-mono); font-size: 12px; line-height: 1.4; white-space: pre; }
+#log { height: 60px; font-size: 11px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">WebGL Shader Editor</h1>
+    <p class="kx-subtitle">Edit the fragment shader and compile it. A broken shader reports the driver's log and the last good one keeps drawing.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow gl-card">
+    <div class="kx-row gl-head">
+      <h2 class="kx-card-title">Output</h2>
+      <span id="status" class="kx-tag kx-tag-success">Compiled</span>
+    </div>
+    <canvas id="gl" width="352" height="256"></canvas>
+    <div class="transport">
+      <button id="play" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+      <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+      <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+    </div>
+    <div class="stats">
+      <div class="kx-stat"><span id="revision" class="kx-stat-value">Revision 0</span><span class="kx-stat-label">successful compiles</span></div>
+      <div class="kx-stat"><span id="time" class="kx-stat-value">0.00 s</span><span class="kx-stat-label">uTime (frame / 60)</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Fragment shader</h2>
+      <p class="kx-card-hint">vUV, uTime and uResolution are declared for you.</p>
+      <div class="kx-stack">
+        <div class="bar">
+          <div class="kx-field">
+            <label class="kx-label" for="preset">Preset</label>
+            <select id="preset" class="kx-select">
+              <option value="rings" selected>Rings</option>
+              <option value="plasma">Plasma</option>
+              <option value="checker">Checker</option>
+              <option value="gradient">Gradient</option>
+              <option value="solid">Solid colour</option>
+            </select>
+          </div>
+          <button id="compile" class="kx-btn kx-btn-primary" type="button">Compile</button>
+        </div>
+        <textarea id="source" class="kx-textarea" spellcheck="false"></textarea>
+        <div class="kx-field">
+          <span class="kx-label">Compiler log</span>
+          <div id="log" class="kx-log"></div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 顶点着色器是固定的（全屏四边形，vUV = 位置 * 0.5 + 0.5，原点在画布左下角）；片段着色器就是文本框里的文字，可以用 vUV、uTime（秒）、uResolution（画布像素）。
+-- 「Compile」用当前文字编译 + 链接：成功就换上新程序（Revision 加一，状态变绿）；失败就把驱动给的日志列在下面、状态变红，上一个能用的程序继续画。
+-- uTime = 帧号 / 60 秒（与墙钟无关）：播放时每个 requestAnimationFrame 回调加一帧，Step 一次加 10 帧，Reset 回到第 0 帧；暂停就是不再请求下一帧（窗口真的空闲）。
+local W, H = 352, 256
+local canvas = document:getElementById("gl")
+local function byId(id) return document:getElementById(id) end
+local gl = canvas:getContext("webgl")
+local state = { frame = 0, playing = true, revision = 0 }
+local rafId = nil
+if not gl then
+  local tag = byId("status")
+  tag.textContent = "WebGL not available"
+  tag.classList:remove("kx-tag-success"); tag.classList:add("kx-tag-danger")
+  byId("play"):setAttribute("disabled", "disabled")
+  byId("compile"):setAttribute("disabled", "disabled")
+  return
+end
+
+-- 页面替用户声明的几个名字放在同一行里、不换行地接在文本框的第一行前面：驱动报错里的行号就是文本框里的行号（不依赖各家驱动对 #line 的不同理解）。
+local HEADER = "precision mediump float; varying vec2 vUV; uniform float uTime; uniform vec2 uResolution; "
+local PRESETS = {
+  rings = [[void main() {
+  vec2 p = vUV * 2.0 - 1.0;
+  float rings = sin(length(p) * 18.0 - uTime * 3.0);
+  vec3 color = vec3(0.25 + 0.25 * rings,
+                    0.45 + 0.35 * sin(uTime + p.x * 4.0),
+                    0.8 - 0.25 * rings);
+  gl_FragColor = vec4(color, 1.0);
+}]],
+  plasma = [[void main() {
+  vec2 p = vUV * 6.0;
+  float v = sin(p.x + uTime) + sin(p.y * 1.3 + uTime * 0.7) + sin((p.x + p.y) * 0.8 + uTime * 0.5);
+  gl_FragColor = vec4(0.5 + 0.5 * sin(v), 0.5 + 0.5 * sin(v + 2.1), 0.5 + 0.5 * sin(v + 4.2), 1.0);
+}]],
+  checker = [[void main() {
+  vec2 cell = floor(vUV * 8.0);
+  float odd = mod(cell.x + cell.y, 2.0);
+  gl_FragColor = vec4(mix(vec3(0.15, 0.2, 0.3), vec3(0.9, 0.8, 0.3), odd), 1.0);
+}]],
+  gradient = [[void main() {
+  gl_FragColor = vec4(vUV.x, vUV.y, 0.5, 1.0);
+}]],
+  solid = [[void main() {
+  gl_FragColor = vec4(0.9, 0.3, 0.1, 1.0);
+}]],
+}
+
+local VS = [[
+  attribute vec2 aPos;
+  varying vec2 vUV;
+  void main() { gl_Position = vec4(aPos, 0.0, 1.0); vUV = aPos * 0.5 + 0.5; }
+]]
+local function compileShader(kind, text)
+  local shader = gl:createShader(kind)
+  gl:shaderSource(shader, text)
+  gl:compileShader(shader)
+  if gl:getShaderParameter(shader, gl.COMPILE_STATUS) == 0 then return nil, gl:getShaderInfoLog(shader) end
+  return shader, ""
+end
+
+local vbo = gl:createBuffer()
+gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+gl:bufferDataFloat(gl.ARRAY_BUFFER, { -1, -1,  1, -1,  -1, 1,  1, 1 }, gl.STATIC_DRAW)
+
+local current = nil            -- 当前在画的程序（编译失败时保持上一个）
+
+local function setStatus(ok, text)
+  local tag = byId("status")
+  tag.textContent = text
+  if ok then
+    tag.classList:add("kx-tag-success"); tag.classList:remove("kx-tag-danger")
+  else
+    tag.classList:add("kx-tag-danger"); tag.classList:remove("kx-tag-success")
+  end
+end
+
+local function draw()
+  if current then
+    gl:beginFrame()
+    gl:useProgram(current)
+    gl:bindBuffer(gl.ARRAY_BUFFER, vbo)
+    local pos = gl:getAttribLocation(current, "aPos")
+    gl:enableVertexAttribArray(pos)
+    gl:vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0)
+    gl:uniform1f(gl:getUniformLocation(current, "uTime"), state.frame / 60)
+    gl:uniform2f(gl:getUniformLocation(current, "uResolution"), W, H)
+    gl:drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl:endFrame()
+  end
+  byId("time").textContent = string.format("%.2f s", state.frame / 60)
+end
+
+-- 驱动的日志里常夹着警告（例如 NVIDIA 对 varying 的「已弃用」），把含 error 的行排到前面，免得报错被挤出只有几行高的日志框。
+local function errorsFirst(text)
+  local errors, others = {}, {}
+  for line in string.gmatch(text, "[^\n]+") do
+    if string.find(string.lower(line), "error", 1, true) then errors[#errors + 1] = line else others[#others + 1] = line end
+  end
+  for _, line in ipairs(others) do errors[#errors + 1] = line end
+  return table.concat(errors, "\n")
+end
+
+local function rebuild()
+  local body = byId("source").value
+  local vs, vsLog = compileShader(gl.VERTEX_SHADER, VS)
+  local fs, fsLog = compileShader(gl.FRAGMENT_SHADER, HEADER .. body)
+  if not vs or not fs then
+    setStatus(false, "Compile error")
+    byId("log").textContent = "Fragment shader error - the previous shader keeps drawing.\n" .. errorsFirst((vsLog or "") .. (fsLog or ""))
+    return
+  end
+  local program = gl:createProgram()
+  gl:attachShader(program, vs)
+  gl:attachShader(program, fs)
+  gl:linkProgram(program)
+  if gl:getProgramParameter(program, gl.LINK_STATUS) == 0 then
+    setStatus(false, "Link error")
+    byId("log").textContent = "Link error - the previous shader keeps drawing.\n" .. errorsFirst(gl:getProgramInfoLog(program))
+    return
+  end
+  if current then gl:deleteProgram(current) end
+  current = program
+  state.revision = state.revision + 1
+  setStatus(true, "Compiled")
+  byId("revision").textContent = "Revision " .. state.revision
+  byId("log").textContent = "OK: compiled and linked. Revision " .. state.revision .. "."
+  draw()
+end
+
+local function showPlaying()
+  byId("play").textContent = state.playing and "Pause" or "Play"
+  if state.playing then byId("step"):setAttribute("disabled", "disabled") else byId("step"):removeAttribute("disabled") end
+end
+
+local function tick()
+  rafId = nil
+  if not state.playing then return end
+  state.frame = state.frame + 1
+  draw()
+  rafId = requestAnimationFrame(tick)
+end
+
+local function play()
+  state.playing = true
+  showPlaying()
+  if not rafId then rafId = requestAnimationFrame(tick) end
+end
+
+local function pause()
+  state.playing = false
+  if rafId then cancelAnimationFrame(rafId); rafId = nil end
+  showPlaying()
+end
+
+byId("play"):addEventListener("click", function()
+  if state.playing then pause() else play() end
+end)
+byId("step"):addEventListener("click", function()
+  if state.playing then return end
+  state.frame = state.frame + 10
+  draw()
+end)
+byId("reset"):addEventListener("click", function()
+  state.frame = 0
+  draw()
+end)
+byId("compile"):addEventListener("click", function() rebuild() end)
+byId("preset"):addEventListener("change", function(e)
+  byId("source").value = PRESETS[e.target.value]
+  rebuild()
+end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+byId("source").value = PRESETS.rings
+rebuild()
+play()
+</script>
+</body>
+</html>

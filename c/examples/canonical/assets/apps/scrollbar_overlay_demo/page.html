@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Scrollbar Overlay Demo</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 本例演示滚动条占不占版面：KUI 的扩展属性 -kui-scrollbar-overlay（overlay = 8px 滚动条浮在内容上、内容保持全宽；auto = 滚动条预留 8px、内容变窄），
+   flex 列的 overflow:auto 同样预留，scrollbar-gutter: stable 在内容不溢出时也预留；以及程序里的 scrollTo / scroll-behavior: smooth / 动量滚动。
+   每个盒子下面的读数是宿主读回的 clientWidth / offsetWidth（滚动条占掉的宽度 = offsetWidth - clientWidth - 左右边框）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.right { width: 250px; flex: none; display: flex; flex-direction: column; }
+.boxes { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-1); }
+.cap { font-size: var(--kx-text-xs); color: var(--kx-muted); font-family: var(--kx-font-mono); white-space: nowrap; }
+.box { height: 70px; overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+/* 每一行最右 10px 是一条琥珀色边界：内容被滚动条压住时，滚动条正好盖在这条边界上 */
+.line { box-sizing: border-box; height: 24px; display: flex; align-items: center; padding-left: var(--kx-space-2); font-size: var(--kx-text-xs); color: var(--kx-text);
+        background: linear-gradient(to right, var(--kx-raised) 0, var(--kx-raised) calc(100% - 10px), var(--kx-demo-3) calc(100% - 10px), var(--kx-demo-3) 100%); }
+.overlay { -kui-scrollbar-overlay: overlay; }
+.reserve { -kui-scrollbar-overlay: auto; }
+.flexcol { display: flex; flex-direction: column; }
+.flexcol .line { flex: none; }
+.gutter { scrollbar-gutter: stable; }
+.read { font-size: var(--kx-text-xs); color: var(--kx-text); white-space: pre; line-height: 1.4; }
+.toggle-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-top: var(--kx-space-2); }
+.right .kx-card { flex: none; display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.zone { box-sizing: border-box; height: 132px; flex: none; overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.zone.smooth { scroll-behavior: smooth; }
+.zline { box-sizing: border-box; height: 26px; display: flex; align-items: center; padding-left: var(--kx-space-2); font-size: var(--kx-text-xs); color: var(--kx-text); border-bottom: 1px solid var(--kx-border); }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btns .kx-btn { flex: 1 1 0; white-space: nowrap; }
+.go { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.go input { width: 56px; }
+.go .kx-btn { white-space: nowrap; }
+.fling { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.fling .kx-range { flex: 1 1 0; min-width: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Scrollbar Overlay Demo</h1>
+    <p class="kx-subtitle">Does the scrollbar take layout space? The numbers are read back from the boxes.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="left">
+    <section class="kx-card" aria-label="Overlay versus auto">
+      <h2 class="kx-card-title">-kui-scrollbar-overlay</h2>
+      <div class="boxes">
+        <div class="col">
+          <span class="cap">overlay</span>
+          <div id="boxOverlay" class="box overlay">
+            <div class="line">1</div><div class="line">2</div><div class="line">3</div><div class="line">4</div>
+            <div class="line">5</div><div class="line">6</div><div class="line">7</div><div class="line">8</div>
+          </div>
+          <span id="readOverlay" class="read">-</span>
+        </div>
+        <div class="col">
+          <span class="cap">auto (default)</span>
+          <div id="boxAuto" class="box reserve">
+            <div class="line">1</div><div class="line">2</div><div class="line">3</div><div class="line">4</div>
+            <div class="line">5</div><div class="line">6</div><div class="line">7</div><div class="line">8</div>
+          </div>
+          <span id="readAuto" class="read">-</span>
+        </div>
+        <div class="col">
+          <span id="toggleCap" class="cap">runtime: overlay</span>
+          <div id="boxToggle" class="box">
+            <div class="line">1</div><div class="line">2</div><div class="line">3</div><div class="line">4</div>
+            <div class="line">5</div><div class="line">6</div><div class="line">7</div><div class="line">8</div>
+          </div>
+          <span id="readToggle" class="read">-</span>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <button id="toggleBtn" class="kx-btn kx-btn-sm" type="button">Switch to auto</button>
+        <span id="toggleState" class="kx-tag kx-tag-accent">Scrollbar overlays content</span>
+      </div>
+    </section>
+    <section class="kx-card" aria-label="Flex column and gutter">
+      <h2 class="kx-card-title">Flex column and scrollbar-gutter</h2>
+      <div class="boxes">
+        <div class="col">
+          <span class="cap">flex column, overflow:auto</span>
+          <div id="boxFlex" class="box flexcol">
+            <div class="line">1</div><div class="line">2</div><div class="line">3</div><div class="line">4</div>
+            <div class="line">5</div><div class="line">6</div><div class="line">7</div><div class="line">8</div>
+          </div>
+          <span id="readFlex" class="read">-</span>
+        </div>
+        <div class="col">
+          <span class="cap">scrollbar-gutter: stable</span>
+          <div id="boxGutter" class="box gutter">
+            <div class="line">1</div><div class="line">2</div>
+          </div>
+          <span id="readGutter" class="read">-</span>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="right">
+    <section class="kx-card" aria-label="Programmatic scrolling">
+      <h2 class="kx-card-title">Programmatic scrolling</h2>
+      <div id="zone" class="zone smooth">
+        <div class="zline">Row 1</div><div class="zline">Row 2</div><div class="zline">Row 3</div><div class="zline">Row 4</div><div class="zline">Row 5</div>
+        <div class="zline">Row 6</div><div class="zline">Row 7</div><div class="zline">Row 8</div><div class="zline">Row 9</div><div class="zline">Row 10</div>
+        <div class="zline">Row 11</div><div class="zline">Row 12</div><div class="zline">Row 13</div><div class="zline">Row 14</div><div class="zline">Row 15</div>
+        <div class="zline">Row 16</div><div class="zline">Row 17</div><div class="zline">Row 18</div><div class="zline">Row 19</div><div class="zline">Row 20</div>
+        <div class="zline">Row 21</div><div class="zline">Row 22</div><div class="zline">Row 23</div><div class="zline">Row 24</div><div class="zline">Row 25</div>
+        <div class="zline">Row 26</div><div class="zline">Row 27</div><div class="zline">Row 28</div><div class="zline">Row 29</div><div class="zline">Row 30</div>
+      </div>
+      <span id="readZone" class="read">-</span>
+      <div class="btns">
+        <button id="topBtn" class="kx-btn kx-btn-sm" type="button">Top</button>
+        <button id="bottomBtn" class="kx-btn kx-btn-sm" type="button">Bottom</button>
+      </div>
+      <div class="go">
+        <label class="kx-label" for="rowInput">Row</label>
+        <input id="rowInput" class="kx-input" type="text" value="15">
+        <button id="goBtn" class="kx-btn kx-btn-sm" type="button">Go</button>
+      </div>
+      <label class="kx-check"><input id="smoothBox" type="checkbox" checked> Smooth (scroll-behavior)</label>
+      <div class="fling">
+        <button id="flingBtn" class="kx-btn kx-btn-sm" type="button">Fling</button>
+        <input id="speed" class="kx-range" type="range" min="1" max="6" value="3" aria-label="Fling speed">
+        <span id="speedRead" class="read">1.5 px/ms</span>
+      </div>
+      <span id="zoneMsg" class="cap">Smooth scrolling is on</span>
+    </section>
+  </div>
+</div>
+</body>
+</html>

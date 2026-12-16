@@ -37,10 +37,13 @@ int main(void) {
 
     /* The window owns its document; this hands back a counted reference. */
     kui_window_get_document(win, &doc);
-    /* A relative path is resolved against the current directory. */
-    kui_document_load_html_file(doc, "app.html", 0);
-    if (kui_document_get_element_by_id(doc, "count", 0, &app.count) != KUI_OK) {
+    /* A relative path is resolved against the current directory. KUI_ERR_IO: the file cannot be
+     * opened (the document is left as it was). */
+    if (kui_document_load_html_file(doc, "app.html", 0) != KUI_OK) {
         fprintf(stderr, "app.html not found in the current directory\n");
+        exit_code = 1;
+    } else if (kui_document_get_element_by_id(doc, "count", 0, &app.count) != KUI_OK) {
+        fprintf(stderr, "app.html has no #count\n");
         exit_code = 1;
     } else {
         kui_document_get_element_by_id(doc, "inc", 0, &button);

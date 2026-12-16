@@ -246,6 +246,12 @@ KuiStatus kui_platform_get_primary_monitor(KuiCMonitorInfo* out_monitor) {
     KUI_C_END
 }
 
+KuiStatus kui_platform_get_primary_monitor_name(char* buf, size_t capacity, size_t* out_len) {
+    KUI_C_BEGIN
+        return writeString(kui::Platform::primaryMonitor().name, buf, capacity, out_len);
+    KUI_C_END
+}
+
 // --- Window ------------------------------------------------------------------
 
 KuiStatus kui_window_create(const KuiWindowProps* props, KuiWindow** out) {
@@ -439,6 +445,15 @@ KuiStatus kui_window_close(KuiWindow* w) {
     KUI_C_END
 }
 
+KuiStatus kui_window_request_close(KuiWindow* w, int* out_closed) {
+    if (!w) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        const bool closed = win(w)->requestClose();
+        if (out_closed) *out_closed = closed ? 1 : 0;
+        return KUI_OK;
+    KUI_C_END
+}
+
 KuiStatus kui_window_should_close(KuiWindow* w, int* out_should_close) {
     if (!w || !out_should_close) return KUI_ERR_INVALID_ARG;
     KUI_C_BEGIN
@@ -486,6 +501,27 @@ KuiStatus kui_window_get_devtools_state(KuiWindow* w, int* out_running, uint16_t
         if (out_running) *out_running = running ? 1 : 0;
         if (out_port) *out_port = running ? server->port() : 0;
         if (out_clients) *out_clients = running ? server->clientCount() : 0;
+        return KUI_OK;
+    KUI_C_END
+}
+
+// Inspect Element 的两个 DevTools 动作：服务器必须在运行（kui_window_start_devtools），否则 NOT_FOUND。
+KuiStatus kui_window_devtools_push_inspect_element(KuiWindow* w, KuiElement* element) {
+    if (!w || !element) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::DevToolsServer* server = win(w)->devToolsServer();
+        if (!server || !server->isRunning()) return KUI_ERR_NOT_FOUND;
+        server->pushInspectElement(fromHandle<kui::Element>(element));
+        return KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_window_devtools_launch_browser(KuiWindow* w) {
+    if (!w) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::DevToolsServer* server = win(w)->devToolsServer();
+        if (!server || !server->isRunning()) return KUI_ERR_NOT_FOUND;
+        server->launchBrowser();
         return KUI_OK;
     KUI_C_END
 }

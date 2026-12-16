@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Multiple Objects</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个场景里管理多个物体：宿主维护一张物体清单（盒 / 球 / 圆柱），每个物体是扩展里的一个渲染实体。
+   Add 新建一个并放进第一个空位，Remove 销毁选中的，Visible 对应 addToScene / removeFromScene，Colour / Scale / Lift 改材质与变换。
+   选中的物体脚下有一个黄色的圆盘作标记。页面上的数目（Renderables / In scene）与 Kind / Position / Colour 都是向扩展读回的真实状态：
+   Renderables = 物体数 + 地面 + 标记，所以全部删光后是 2。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 62px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+.btn-row .sel { flex: none; width: 72px; text-align: center; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Multiple Objects</h1>
+    <p class="kx-subtitle">A scene of boxes, spheres and cylinders you can add, remove and edit.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="objects" class="kx-stat-value">—</span><span class="kx-stat-label">Objects</span></div>
+      <div class="kx-stat"><span id="renderables" class="kx-stat-value">—</span><span class="kx-stat-label">Renderables</span></div>
+      <div class="kx-stat"><span id="inScene" class="kx-stat-value">—</span><span class="kx-stat-label">In scene</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Kind</dt><dd id="kindInfo">—</dd>
+      <dt>Position</dt><dd id="posInfo">—</dd>
+      <dt>Colour</dt><dd id="colInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Objects">
+      <h2 class="card-title">Objects</h2>
+      <div class="btn-row">
+        <button id="prev" class="kx-btn kx-btn-sm" type="button">Previous</button>
+        <span id="selLabel" class="sel">1 / 9</span>
+        <button id="next" class="kx-btn kx-btn-sm" type="button">Next</button>
+      </div>
+      <div class="line"><span class="lab">Shape</span>
+        <select id="shape" class="kx-select" aria-label="Shape of the next object">
+          <option value="box" selected>Box</option>
+          <option value="sphere">Sphere</option>
+          <option value="cylinder">Cylinder</option>
+        </select></div>
+      <div class="btn-row">
+        <button id="add" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Add object</button>
+        <button id="remove" class="kx-btn kx-btn-sm" type="button">Remove selected</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Selected object">
+      <h2 class="card-title">Selected object</h2>
+      <label class="kx-check"><input id="visible" type="checkbox" checked> Visible</label>
+      <div class="line"><span class="lab">Colour</span>
+        <select id="colour" class="kx-select" aria-label="Colour">
+          <option value="red" selected>Red</option>
+          <option value="orange">Orange</option>
+          <option value="yellow">Yellow</option>
+          <option value="green">Green</option>
+          <option value="blue">Blue</option>
+          <option value="purple">Purple</option>
+        </select></div>
+      <div class="line"><span class="lab">Scale</span><input id="scale" class="kx-range" type="range" min="50" max="150" step="25" value="100"><span id="scaleVal" class="val">1.00</span></div>
+      <div class="line"><span class="lab">Lift</span><input id="lift" class="kx-range" type="range" min="0" max="4" step="1" value="0"><span id="liftVal" class="val">0.0</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

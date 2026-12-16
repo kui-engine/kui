@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — System Info</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例把平台能告诉应用的事实摆出来：操作系统、KUI 版本、窗口（标题 / 尺寸 / 位置 / 状态 / DPR）、主显示器与全部显示器。
+   页面里没有任何写死的硬件或版本值——全部由宿主在运行时问平台，再用 textContent 写进页面（显示器表格也是逐元素创建的，值里即使有 < & 也只是文字）；
+   点 Refresh 或窗口重新获得焦点（多半刚改过显示设置）时重新查询。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.top { display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.top .kx-card { flex: 1 1 0; min-width: 0; }
+.facts { display: flex; flex-direction: column; }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-4); padding: 5px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { flex: none; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.fact-val { min-width: 0; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); word-break: break-all; }
+.mon-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--kx-text-sm); }
+.mon-table th { padding: 6px var(--kx-space-3); text-align: left; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); border-bottom: 1px solid var(--kx-border-strong); }
+.mon-table td { padding: 6px var(--kx-space-3); color: var(--kx-text); font-family: var(--kx-font-mono); border-bottom: 1px solid var(--kx-border); }
+.mon-table tr.primary td { color: var(--kx-accent); }
+.card-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-4); margin-bottom: var(--kx-space-2); }
+.card-head .kx-card-title { margin-bottom: 0; }
+.foot { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.foot-note { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">System Info</h1>
+    <p class="kx-subtitle">Everything below is asked of the platform at run time; nothing is hard-coded.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="top">
+    <section class="kx-card" aria-label="System and window">
+      <h2 class="kx-card-title">System and window</h2>
+      <div id="sysFacts" class="facts">
+        <div class="fact"><span class="fact-key">Operating system</span><span id="osName" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">KUI version</span><span id="kuiVersion" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Window title</span><span id="winTitle" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Window size (CSS px)</span><span id="winSize" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Window position</span><span id="winPos" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Window state</span><span id="winState" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Window DPR</span><span id="winDpr" class="fact-val"></span></div>
+      </div>
+    </section>
+    <section class="kx-card" aria-label="Primary display">
+      <h2 class="kx-card-title">Primary display</h2>
+      <div id="displayFacts" class="facts">
+        <div class="fact"><span class="fact-key">Name</span><span id="priName" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Logical resolution</span><span id="priLogical" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Physical resolution</span><span id="priPhysical" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">DPI scale</span><span id="priScale" class="fact-val"></span></div>
+        <div class="fact"><span class="fact-key">Monitor count</span><span id="monCount" class="fact-val"></span></div>
+      </div>
+    </section>
+  </div>
+  <section class="kx-card" aria-label="All displays">
+    <div class="card-head">
+      <h2 class="kx-card-title">All displays</h2>
+      <div class="foot">
+        <span class="foot-note">Queried <b id="queried">0</b> times · also when the window regains focus</span>
+        <button id="refreshBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Refresh</button>
+      </div>
+    </div>
+    <table class="mon-table">
+      <thead><tr><th>Name</th><th>Position</th><th>Size</th><th>Scale</th><th>Primary</th></tr></thead>
+      <tbody id="monitors"></tbody>
+    </table>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Video Player</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个真的在播放的视频播放器：页面里一个 <video src="clip.mp4">（13 秒的 H.264，和页面放在同一个目录），控件都是宿主用 <video> 自己的接口做的。
+   和音频播放器不同的是它有画面与键盘：点画面（或居中的大按钮）播放 / 暂停，焦点在播放器上时 空格 播放 / 暂停、← → 后退 / 前进 10 秒、↑ ↓ 音量 ±10%、M 静音、Home 回到开头。
+   控制条下面一行是从元素读回的真实状态（宿主每 200 毫秒读一次）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.player { width: 100%; max-width: 520px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-4); outline: none; }
+.player:focus-visible { box-shadow: 0 0 0 2px var(--kx-focus-ring); }
+.screen { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--kx-radius); overflow: hidden; background: #000; cursor: pointer; }
+.screen video { display: block; width: 100%; height: 100%; background: #000; }
+.big-play { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 32px; background: rgba(15, 23, 42, 0.72); border: 2px solid rgba(255, 255, 255, 0.85); color: #fff; font-size: 26px; line-height: 60px; text-align: center; }
+.big-play.hidden { display: none; }
+.seekbar { width: 100%; }
+.times { display: flex; flex-direction: row; justify-content: space-between; margin-top: 2px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.bar { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.bar .kx-range { flex: 1 1 0; min-width: 0; width: auto; }
+.bar .kx-btn { flex: none; }
+.vol { flex: none; width: 40px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-btn.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.status { margin: 0; padding-top: var(--kx-space-2); border-top: 1px solid var(--kx-border); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.keys { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.keys kbd { font-family: var(--kx-font-mono); padding: 0 5px; border: 1px solid var(--kx-border-strong); border-radius: 4px; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Video Player</h1>
+    <p class="kx-subtitle">A real &lt;video&gt; element with its own controls, click-to-play and keyboard shortcuts.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section id="player" class="player kx-card" aria-label="Video player" tabindex="0">
+    <div id="screen" class="screen">
+      <video id="media" src="clip.mp4" preload="auto"></video>
+      <div id="bigPlay" class="big-play" aria-hidden="true">▶</div>
+    </div>
+    <div class="seekbar">
+      <input id="seek" class="kx-range" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
+      <div class="times"><span id="curTime">0:00</span><span id="durTime">0:00</span></div>
+    </div>
+    <div class="bar">
+      <button id="backBtn" class="kx-btn kx-btn-sm" type="button" aria-label="Back 10 seconds">-10s</button>
+      <button id="playBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button" aria-label="Play">Play</button>
+      <button id="fwdBtn" class="kx-btn kx-btn-sm" type="button" aria-label="Forward 10 seconds">+10s</button>
+      <button id="muteBtn" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">Mute</button>
+      <input id="volume" class="kx-range" type="range" min="0" max="100" step="5" value="75" aria-label="Volume">
+      <span id="volumeVal" class="vol">75%</span>
+    </div>
+    <p id="status" class="status">Checking the media backend…</p>
+    <p class="keys"><kbd>Space</kbd> play / pause · <kbd>←</kbd> <kbd>→</kbd> 10 s · <kbd>↑</kbd> <kbd>↓</kbd> volume · <kbd>M</kbd> mute · <kbd>Home</kbd> restart</p>
+  </section>
+</div>
+</body>
+</html>

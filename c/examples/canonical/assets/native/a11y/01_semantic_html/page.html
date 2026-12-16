@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Semantic HTML</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示语义 HTML 与无障碍树：同一页示例页面写了两遍——一遍用 header / nav / main / article / section / aside / footer / h1～h3 / a / ul / li，
+   一遍全用没有语义的 div / span，两遍用同一套样式、版面一样（div 版的列表没有项目符号）。宿主用引擎自己建的可访问性树（Accessibility.getFullAXTree，进程内）读出
+   示例页面（#stage）里每个节点的角色与名称，列在右边：语义那一版有地标、标题、链接、列表；div 那一版什么都没有。切换用 hidden 属性——
+   隐藏的子树不进无障碍树。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 344px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tabs { gap: 6px; margin-bottom: var(--kx-space-3); }
+.stage { height: 322px; overflow-y: auto; background: var(--kx-bg); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.s-head { padding: 10px 14px; background: var(--kx-raised); border-bottom: 1px solid var(--kx-border); }
+.s-title { margin: 0; font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.s-nav { display: flex; flex-direction: row; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--kx-border); }
+.s-link { color: var(--kx-accent); font-size: var(--kx-text-sm); text-decoration: underline; cursor: pointer; }
+.s-main { display: flex; flex-direction: row; gap: 12px; padding: 12px 14px; }
+.s-article { flex: 1 1 0; min-width: 0; }
+.s-aside { width: 96px; padding: 8px 10px; background: var(--kx-info-soft); border-radius: var(--kx-radius-sm); }
+.s-h2 { margin: 0 0 4px 0; font-size: var(--kx-text-md); font-weight: 700; color: var(--kx-text); }
+.s-h3 { margin: 8px 0 2px 0; font-size: var(--kx-text-sm); font-weight: 700; color: var(--kx-text); }
+.s-p { margin: 0 0 6px 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.s-list { margin: 0; padding-left: 18px; }
+.s-li { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.s-foot { padding: 8px 14px; border-top: 1px solid var(--kx-border); color: var(--kx-faint); font-size: var(--kx-text-xs); }
+.tree { margin: 0; height: 300px; padding: var(--kx-space-2) var(--kx-space-3); overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: 11px; line-height: 1.5; color: var(--kx-text); white-space: pre; }
+.sum { margin: 0 0 var(--kx-space-2) 0; font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-text); }
+.note { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Semantic HTML</h1>
+    <p class="kx-subtitle">The same page as semantic elements and as plain divs, and the tree KUI builds.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Sample page</h2>
+      <div class="kx-row tabs">
+        <button id="semanticBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Semantic elements</button>
+        <button id="plainBtn" class="kx-btn kx-btn-sm" type="button">Plain divs</button>
+      </div>
+      <div id="stage" class="stage" role="region" aria-label="Sample page">
+        <div id="semantic">
+          <header class="s-head" aria-label="Site header"><h1 class="s-title">Garden Notes</h1></header>
+          <nav class="s-nav" aria-label="Primary"><a class="s-link" href="#">Home</a><a class="s-link" href="#">Articles</a><a class="s-link" href="#">About</a></nav>
+          <main class="s-main" aria-label="Main content">
+            <article class="s-article" aria-label="Article">
+              <h2 class="s-h2">Why semantics matter</h2>
+              <p class="s-p">Screen readers read the structure, not the look.</p>
+              <section aria-label="Key points"><h3 class="s-h3">Key points</h3><ul class="s-list"><li class="s-li">Landmarks</li><li class="s-li">Headings</li></ul></section>
+            </article>
+            <aside class="s-aside" aria-label="Related"><p class="s-p">See also: forms</p></aside>
+          </main>
+          <footer class="s-foot" aria-label="Footer"><p class="s-p">Garden Notes</p></footer>
+        </div>
+        <div id="plain" hidden>
+          <div class="s-head"><div class="s-title">Garden Notes</div></div>
+          <div class="s-nav"><span class="s-link">Home</span><span class="s-link">Articles</span><span class="s-link">About</span></div>
+          <div class="s-main">
+            <div class="s-article">
+              <div class="s-h2">Why semantics matter</div>
+              <div class="s-p">Screen readers read the structure, not the look.</div>
+              <div><div class="s-h3">Key points</div><div class="s-list"><div class="s-li">Landmarks</div><div class="s-li">Headings</div></div></div>
+            </div>
+            <div class="s-aside"><div class="s-p">See also: forms</div></div>
+          </div>
+          <div class="s-foot"><div class="s-p">Garden Notes</div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Accessibility tree</h2>
+      <p id="axSummary" class="sum">0 nodes</p>
+      <pre id="axTree" class="tree"></pre>
+      <p id="axNote" class="note"></p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

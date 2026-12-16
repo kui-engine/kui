@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — Custom Element</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 05：没有窗口，程序先注册 <x-counter> 再把这张页面加载进文档；元素接入与属性变化的回调由宿主写进下面的日志。 */
+.panel { max-width: 640px; }
+x-counter { display: block; padding: var(--kx-space-4); border: 2px dashed var(--kx-accent); border-radius: var(--kx-radius);
+            font-family: var(--kx-font-mono); font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-accent); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — Custom Element</h1>
+    <p class="kx-subtitle">The host defines &lt;x-counter&gt; before the page loads and observes its lifecycle callbacks.</p>
+  </div>
+</header>
+<section class="panel kx-card kx-stack" aria-label="Custom element">
+  <x-counter id="counter">not defined yet</x-counter>
+  <div class="kx-field">
+    <span class="kx-label">Callbacks the host received</span>
+    <div id="log" class="kx-log">(none)</div>
+  </div>
+</section>
+</body>
+</html>

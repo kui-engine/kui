@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — Lua Script</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例：程序不开窗口，把这张页面载进文档，脚本引擎绑到文档后用 Lua 改 #output，宿主再把它读回来。 */
+.panel { max-width: 640px; }
+.code { margin: 0; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border);
+        border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm);
+        color: var(--kx-text); white-space: pre-wrap; }
+.output { font-family: var(--kx-font-mono); font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-accent); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — Lua Script</h1>
+    <p class="kx-subtitle">The host binds a Lua engine to this document; the script changes the page and the host reads it back.</p>
+  </div>
+</header>
+<section class="panel kx-card kx-stack" aria-label="Lua script">
+  <div class="kx-field">
+    <span class="kx-label">Script the host runs</span>
+    <pre id="script" class="code">(not run yet)</pre>
+  </div>
+  <div class="kx-field">
+    <span class="kx-label">#output</span>
+    <div id="output" class="output">waiting</div>
+  </div>
+</section>
+</body>
+</html>

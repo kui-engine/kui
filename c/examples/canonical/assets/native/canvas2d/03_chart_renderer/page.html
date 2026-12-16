@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Canvas 2D Chart Renderer</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 里画的图表（柱状、折线、饼图）与页面上的 DOM 图例 / 读数。画布固定 448 x 300 像素，鼠标坐标就是画布坐标。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.chart-card { display: flex; flex-direction: column; }
+.chart-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.chart-head .kx-card-title { margin: 0; }
+#chart { display: block; width: 448px; height: 300px; background: #0f172a; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); cursor: pointer; }
+.legend { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); margin-top: var(--kx-space-2); }
+.item { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px var(--kx-space-2); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-xs); }
+.item.on { border-color: var(--kx-text); background: var(--kx-raised); }
+.chip { width: 10px; height: 10px; border-radius: 2px; }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-2); }
+.types { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-2); }
+.types .kx-btn { padding-left: 0; padding-right: 0; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Canvas 2D Chart Renderer</h1>
+    <p class="kx-subtitle">Bar, line and pie charts from one data table. Hover or click a mark to read it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow chart-card">
+    <div class="kx-row chart-head">
+      <h2 id="title" class="kx-card-title">Monthly revenue (k$)</h2>
+      <span id="typeTag" class="kx-tag kx-tag-accent">Bar chart</span>
+    </div>
+    <canvas id="chart" width="448" height="300"></canvas>
+    <div id="legend" class="legend"></div>
+    <div class="stats">
+      <div class="kx-stat"><span id="total" class="kx-stat-value">0</span><span class="kx-stat-label">Total</span></div>
+      <div class="kx-stat"><span id="average" class="kx-stat-value">0</span><span class="kx-stat-label">Average</span></div>
+      <div class="kx-stat"><span id="peak" class="kx-stat-value">–</span><span class="kx-stat-label">Peak</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Chart</h2>
+      <div class="kx-stack">
+        <div class="types">
+          <button class="kx-btn kx-btn-sm kx-btn-primary type" data-type="bar" type="button">Bar</button>
+          <button class="kx-btn kx-btn-sm type" data-type="line" type="button">Line</button>
+          <button class="kx-btn kx-btn-sm type" data-type="pie" type="button">Pie</button>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="dataset">Data</label>
+          <select id="dataset" class="kx-select">
+            <option value="revenue" selected>Monthly revenue</option>
+            <option value="signups">Weekly signups</option>
+            <option value="latency">Service latency</option>
+          </select>
+        </div>
+        <button id="shuffle" class="kx-btn kx-btn-sm" type="button">Shuffle values</button>
+        <label class="kx-check"><input id="values" type="checkbox"> Value labels</label>
+        <label class="kx-check"><input id="grid" type="checkbox" checked> Grid lines</label>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Readout</h2>
+      <div class="kx-stack">
+        <span id="hover" class="kx-mono">Hover: –</span>
+        <span id="picked" class="kx-mono">Selected: –</span>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 图表：一张数据表（五个类目）画成柱状 / 折线 / 饼图。数据表只有一份，三种图共用同一套几何：
+--   柱状与折线的横轴按五个等宽的格子排，纵轴 0 ～ 刻度上限（向上取整到 20 的倍数）；饼图按占比从 12 点钟方向顺时针切。
+-- 鼠标移到图形上会提亮它并在右侧读出数值，点一下选中（白色描边）；选中与悬停都由同一个命中函数决定。
+local W, H = 448, 300
+local canvas = document:getElementById("chart")
+local ctx = canvas:getContext("2d")
+local COLORS = { "#3b82f6", "#22c55e", "#f59e0b", "#ec4899", "#8b5cf6" }
+local DATASETS = {
+  revenue = { title = "Monthly revenue (k$)", labels = { "Jan", "Feb", "Mar", "Apr", "May" }, values = { 42, 58, 74, 66, 90 } },
+  signups = { title = "Weekly signups", labels = { "Mon", "Tue", "Wed", "Thu", "Fri" }, values = { 120, 95, 160, 140, 110 } },
+  latency = { title = "Service latency (ms)", labels = { "API", "DB", "Cache", "Queue", "Auth" }, values = { 80, 55, 120, 40, 70 } },
+}
+local TYPE_NAMES = { bar = "Bar chart", line = "Line chart", pie = "Pie chart" }
+local PLOT = { left = 48, right = 428, top = 20, bottom = 252 }
+local BAND = (PLOT.right - PLOT.left) / 5          -- 每个类目 76 像素宽
+local PIE = { x = 224, y = 136, r = 100 }
+local state = { dataset = "revenue", type = "bar", values = false, grid = true, hover = nil, picked = nil }
+local refresh
+local data = {}
+local seed = 12345
+
+local function byId(id) return document:getElementById(id) end
+local function round(v) return math.floor(v + 0.5) end
+
+local function loadDataset(name)
+  local src = DATASETS[name]
+  data = { title = src.title, labels = src.labels, values = {} }
+  for i = 1, 5 do data.values[i] = src.values[i] end
+end
+
+local function axisMax()
+  local m = 0
+  for i = 1, 5 do m = math.max(m, data.values[i]) end
+  return math.ceil(m / 20) * 20
+end
+local function valueY(v) return PLOT.bottom - v / axisMax() * (PLOT.bottom - PLOT.top) end
+local function bandCenter(i) return PLOT.left + BAND * (i - 0.5) end
+
+local function lighten(hex)
+  local r, g, b = tonumber(hex:sub(2, 3), 16), tonumber(hex:sub(4, 5), 16), tonumber(hex:sub(6, 7), 16)
+  return string.format("#%02x%02x%02x", round(r + (255 - r) * 0.35), round(g + (255 - g) * 0.35), round(b + (255 - b) * 0.35))
+end
+
+-- ---- 命中：返回鼠标下面是第几个类目 ------------------------------------------------------------
+local function hit(x, y)
+  if state.type == "bar" then
+    for i = 1, 5 do
+      local left = bandCenter(i) - 22
+      if x >= left and x <= left + 44 and y >= valueY(data.values[i]) and y <= PLOT.bottom then return i end
+    end
+  elseif state.type == "line" then
+    for i = 1, 5 do
+      local dx, dy = x - bandCenter(i), y - valueY(data.values[i])
+      if dx * dx + dy * dy <= 12 * 12 then return i end
+    end
+  else
+    local dx, dy = x - PIE.x, y - PIE.y
+    if dx * dx + dy * dy <= PIE.r * PIE.r then
+      local total = 0
+      for i = 1, 5 do total = total + data.values[i] end
+      local turn = (math.atan(dy, dx) + math.pi / 2) / (2 * math.pi)     -- 从 12 点钟方向顺时针转了多少圈
+      if turn < 0 then turn = turn + 1 end
+      local acc = 0
+      for i = 1, 5 do
+        acc = acc + data.values[i] / total
+        if turn < acc then return i end
+      end
+      return 5
+    end
+  end
+  return nil
+end
+
+-- ---- 画图 ------------------------------------------------------------------------------------
+local function fillFor(i)
+  return (state.hover == i) and lighten(COLORS[i]) or COLORS[i]
+end
+
+local function drawAxes()
+  ctx.font = "11px sans-serif"
+  ctx.fillStyle = "#94a3b8"
+  ctx.strokeStyle = "#334155"
+  ctx.lineWidth = 1
+  local top = axisMax()
+  for step = 0, 4 do
+    local v = top * step / 4
+    local y = round(valueY(v)) + 0.5
+    if state.grid then
+      ctx:beginPath(); ctx:moveTo(PLOT.left, y); ctx:lineTo(PLOT.right, y); ctx:stroke()
+    end
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"
+    ctx:fillText(tostring(round(v)), PLOT.left - 6, y)
+  end
+  ctx.textAlign = "center"; ctx.textBaseline = "top"
+  for i = 1, 5 do ctx:fillText(data.labels[i], bandCenter(i), PLOT.bottom + 8) end
+end
+
+local function drawBars()
+  for i = 1, 5 do
+    local x, top = bandCenter(i) - 22, valueY(data.values[i])
+    ctx.fillStyle = fillFor(i)
+    ctx:fillRect(x, top, 44, PLOT.bottom - top)
+    if state.picked == i then
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2
+      ctx:strokeRect(x, top, 44, PLOT.bottom - top)
+    end
+    if state.values then
+      ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom"
+      ctx:fillText(tostring(data.values[i]), bandCenter(i), top - 4)
+    end
+  end
+end
+
+local function drawLine()
+  ctx.strokeStyle = "#60a5fa"; ctx.lineWidth = 3; ctx.lineJoin = "round"
+  ctx:beginPath()
+  for i = 1, 5 do
+    local x, y = bandCenter(i), valueY(data.values[i])
+    if i == 1 then ctx:moveTo(x, y) else ctx:lineTo(x, y) end
+  end
+  ctx:stroke()
+  for i = 1, 5 do
+    local x, y = bandCenter(i), valueY(data.values[i])
+    local r = (state.picked == i) and 8 or 5
+    ctx:beginPath(); ctx:arc(x, y, r, 0, math.pi * 2)
+    ctx.fillStyle = fillFor(i); ctx:fill()
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx:stroke()
+    if state.values then
+      ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom"
+      ctx:fillText(tostring(data.values[i]), x, y - 12)
+    end
+  end
+end
+
+local function drawPie()
+  local total = 0
+  for i = 1, 5 do total = total + data.values[i] end
+  local from = -math.pi / 2
+  for i = 1, 5 do
+    local to = from + data.values[i] / total * math.pi * 2
+    ctx:beginPath(); ctx:moveTo(PIE.x, PIE.y); ctx:arc(PIE.x, PIE.y, PIE.r, from, to); ctx:closePath()
+    ctx.fillStyle = fillFor(i); ctx:fill()
+    ctx.strokeStyle = (state.picked == i) and "#ffffff" or "#0f172a"
+    ctx.lineWidth = (state.picked == i) and 3 or 2
+    ctx:stroke()
+    if state.values then
+      local mid = (from + to) / 2
+      ctx.fillStyle = "#ffffff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
+      ctx:fillText(tostring(data.values[i]), PIE.x + math.cos(mid) * PIE.r * 0.72, PIE.y + math.sin(mid) * PIE.r * 0.72)
+    end
+    from = to
+  end
+end
+
+local function redraw()
+  ctx:clearRect(0, 0, W, H)
+  if state.type ~= "pie" then drawAxes() end
+  if state.type == "bar" then drawBars() elseif state.type == "line" then drawLine() else drawPie() end
+end
+
+-- ---- DOM：图例、统计、读数 ----------------------------------------------------------------------
+local legend = byId("legend")
+local function rebuildLegend()
+  legend.textContent = ""
+  for i = 1, 5 do
+    local item = document:createElement("div")
+    item.className = "item"
+    item:setAttribute("data-index", tostring(i))
+    local chip = document:createElement("span"); chip.className = "chip"; chip.style:setProperty("background", COLORS[i])
+    local name = document:createElement("span"); name.className = "name"; name.textContent = data.labels[i]
+    local val = document:createElement("span"); val.className = "val kx-mono"; val.textContent = tostring(data.values[i])
+    item:appendChild(chip); item:appendChild(name); item:appendChild(val)
+    item:addEventListener("click", function() state.picked = i; refresh() end)
+    legend:appendChild(item)
+  end
+end
+
+local function describe(i) return data.labels[i] .. " · " .. data.values[i] end
+
+refresh = function()
+  redraw()
+  local items = legend:querySelectorAll(".item")
+  for i = 0, items.length - 1 do
+    if state.picked == i + 1 then items[i].classList:add("on") else items[i].classList:remove("on") end
+  end
+  byId("hover").textContent = "Hover: " .. (state.hover and describe(state.hover) or "–")
+  byId("picked").textContent = "Selected: " .. (state.picked and describe(state.picked) or "–")
+end
+
+local function rebuildAll()
+  local total, peak = 0, 1
+  for i = 1, 5 do
+    total = total + data.values[i]
+    if data.values[i] > data.values[peak] then peak = i end
+  end
+  byId("title").textContent = data.title
+  byId("typeTag").textContent = TYPE_NAMES[state.type]
+  byId("total").textContent = tostring(total)
+  byId("average").textContent = tostring(round(total / 5))
+  byId("peak").textContent = data.labels[peak]
+  rebuildLegend()
+  refresh()
+end
+
+-- ---- 事件 ------------------------------------------------------------------------------------
+canvas:addEventListener("mousemove", function(e)
+  local i = hit(e.offsetX, e.offsetY)
+  if i ~= state.hover then state.hover = i; refresh() end
+end)
+canvas:addEventListener("mouseleave", function()
+  if state.hover then state.hover = nil; refresh() end
+end)
+canvas:addEventListener("click", function(e)
+  state.picked = hit(e.offsetX, e.offsetY)
+  refresh()
+end)
+
+local function mark(list, attr, value)
+  for i = 0, list.length - 1 do
+    local el = list[i]
+    if el:getAttribute(attr) == value then el.classList:add("kx-btn-primary") else el.classList:remove("kx-btn-primary") end
+  end
+end
+local typeButtons = document:querySelectorAll(".type")
+for i = 0, typeButtons.length - 1 do
+  local btn = typeButtons[i]
+  btn:addEventListener("click", function()
+    state.type = btn:getAttribute("data-type")
+    state.hover = nil
+    mark(typeButtons, "data-type", state.type)
+    byId("typeTag").textContent = TYPE_NAMES[state.type]
+    refresh()
+  end)
+end
+byId("dataset"):addEventListener("change", function(e)
+  state.dataset = e.target.value
+  state.hover, state.picked = nil, nil
+  loadDataset(state.dataset)
+  rebuildAll()
+end)
+-- 「Shuffle values」：一个固定种子的线性同余发生器给当前数据换五个 20 ～ 99 的数，每次结果都一样（用例按同一个公式算期望值）。
+byId("shuffle"):addEventListener("click", function()
+  for i = 1, 5 do
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    data.values[i] = 20 + (seed // 65536) % 80
+  end
+  rebuildAll()
+end)
+byId("values"):addEventListener("change", function(e) state.values = e.target.checked; refresh() end)
+byId("grid"):addEventListener("change", function(e) state.grid = e.target.checked; refresh() end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+loadDataset(state.dataset)
+rebuildAll()
+</script>
+</body>
+</html>

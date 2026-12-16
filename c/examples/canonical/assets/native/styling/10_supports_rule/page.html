@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — @supports</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：@supports——浏览器 / 引擎认识括号里的写法时，里面的规则才生效；不认识（属性名不存在、值不合法）就整条跳过。
+   左边「这个页面自己的八条 @supports」写在下面的样式表里：每一条成立时把对应那一行的小圆点 #d0…#d7 从 0.35 变成 1；宿主读引擎算出来的 opacity，
+   写出 Supported / Not supported，所以这一栏是引擎真实求值的，不是写死的字。
+   右边「试一个条件」：下拉或输入框给出一个完整的条件，宿主把它写成 <style id="supRule"> 里的一条 @supports 规则（成立时让 #supProbe 的 opacity 变成 1），再读回来。
+   条件可以用 and / or / not 组合，也可以写 selector(…) 测选择器。 */
+.col { display: flex; flex-direction: column; min-width: 0; }
+.side { width: 340px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.frow { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 7px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.frow:last-child { border-bottom: none; }
+.dot { flex: none; width: 12px; height: 12px; border-radius: 6px; background: var(--kx-success); opacity: 0.35; }
+.fname { flex: 1; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); white-space: nowrap; }
+.fstate { flex: none; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.try { display: flex; flex-direction: row; gap: var(--kx-space-3); align-items: flex-end; }
+.try .kx-field { flex: 1; min-width: 0; }
+.probe { flex: none; width: 14px; height: 14px; margin-bottom: 11px; border-radius: 7px; background: var(--kx-success); opacity: 0.35; }
+.kx-select.sm, .kx-input.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; font-size: var(--kx-text-sm); line-height: 16px; }
+.c-name { width: 110px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.code { margin-top: var(--kx-space-3); padding: 10px 12px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 18px; color: var(--kx-muted); white-space: pre; }
+@supports (display: flex) { #d0 { opacity: 1; } }
+@supports (display: grid) { #d1 { opacity: 1; } }
+@supports (aspect-ratio: 1 / 1) { #d2 { opacity: 1; } }
+@supports (gap: 8px) { #d3 { opacity: 1; } }
+@supports (position: sticky) { #d4 { opacity: 1; } }
+@supports (backdrop-filter: blur(4px)) { #d5 { opacity: 1; } }
+@supports selector(:has(a)) { #d6 { opacity: 1; } }
+@supports (display: subgrid) { #d7 { opacity: 1; } }
+</style>
+<style id="supRule"></style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">@supports</h1>
+    <p class="kx-subtitle">Ask the engine whether it understands a CSS feature before relying on it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow col">
+    <h2 class="kx-card-title">This page's own @supports rules</h2>
+    <div class="frow"><span id="d0" class="dot"></span><span class="fname">(display: flex)</span><span id="s0" class="fstate">-</span></div>
+    <div class="frow"><span id="d1" class="dot"></span><span class="fname">(display: grid)</span><span id="s1" class="fstate">-</span></div>
+    <div class="frow"><span id="d2" class="dot"></span><span class="fname">(aspect-ratio: 1 / 1)</span><span id="s2" class="fstate">-</span></div>
+    <div class="frow"><span id="d3" class="dot"></span><span class="fname">(gap: 8px)</span><span id="s3" class="fstate">-</span></div>
+    <div class="frow"><span id="d4" class="dot"></span><span class="fname">(position: sticky)</span><span id="s4" class="fstate">-</span></div>
+    <div class="frow"><span id="d5" class="dot"></span><span class="fname">(backdrop-filter: blur(4px))</span><span id="s5" class="fstate">-</span></div>
+    <div class="frow"><span id="d6" class="dot"></span><span class="fname">selector(:has(a))</span><span id="s6" class="fstate">-</span></div>
+    <div class="frow"><span id="d7" class="dot"></span><span class="fname">(display: subgrid)</span><span id="s7" class="fstate">-</span></div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Try a condition</h2>
+      <div class="try">
+        <div class="kx-field">
+          <label class="kx-label" for="preset">Examples</label>
+          <select id="preset" class="kx-select sm">
+            <option value="(display: grid)" selected>(display: grid)</option>
+            <option value="(display: subgrid)">(display: subgrid)</option>
+            <option value="(aspect-ratio: 1 / 1)">(aspect-ratio: 1 / 1)</option>
+            <option value="(not-a-property: 1)">(not-a-property: 1)</option>
+            <option value="(color: notacolor)">(color: notacolor)</option>
+            <option value="(display: grid) and (gap: 4px)">(display: grid) and (gap: 4px)</option>
+            <option value="(display: grid) or (not-a-property: 1)">(display: grid) or (not-a-property: 1)</option>
+            <option value="not (not-a-property: 1)">not (not-a-property: 1)</option>
+            <option value="selector(:has(a))">selector(:has(a))</option>
+            <option value="(display: flex) and (display: grid)">(display: flex) and (display: grid)</option>
+          </select>
+        </div>
+        <div id="supProbe" class="probe"></div>
+      </div>
+      <div class="kx-field" style="margin-top: 12px">
+        <label class="kx-label" for="sup">Or type your own</label>
+        <input id="sup" class="kx-input sm" type="text" value="(display: grid)">
+      </div>
+      <div class="read">
+        <div class="read-row"><span class="c-name">The engine says</span><span id="rResult" class="c-val kx-mono">-</span></div>
+      </div>
+      <div class="code">@supports (display: grid) {
+  .layout { display: grid; }
+}
+@supports not (display: grid) {
+  .layout { display: flex; }
+}</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

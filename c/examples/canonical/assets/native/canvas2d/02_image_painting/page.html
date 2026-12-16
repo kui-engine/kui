@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Canvas 2D Image Painting</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<img> 里的 badge.png（与页面放在同一个目录）画进 <canvas>：画法（三种 drawImage）、平铺的「画笔」（pattern）、逐像素处理。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.view-card { display: flex; flex-direction: column; }
+.view-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.view-head .kx-card-title { margin: 0; }
+#view { display: block; width: 448px; height: 300px; background: #0f172a; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.source { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+#badge { display: block; width: 64px; height: 64px; border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+.source-text { display: flex; flex-direction: column; gap: var(--kx-space-1); min-width: 0; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.modes .kx-btn { width: 100%; }
+.quads { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: var(--kx-space-1); }
+.quads .kx-btn { padding-left: 0; padding-right: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Canvas 2D Image Painting</h1>
+    <p class="kx-subtitle">Paint an image into a canvas, tile it as a pattern brush, or rewrite its pixels.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow view-card">
+    <div class="kx-row view-head">
+      <h2 class="kx-card-title">Canvas</h2>
+      <span id="modeTag" class="kx-tag kx-tag-accent">Natural size</span>
+    </div>
+    <canvas id="view" width="448" height="300"></canvas>
+    <div class="source">
+      <img id="badge" src="badge.png" alt="badge.png">
+      <div class="source-text">
+        <span class="kx-muted">badge.png · 96 × 96</span>
+        <span id="call" class="kx-mono">Loading…</span>
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Paint</h2>
+      <div class="modes">
+        <button class="kx-btn kx-btn-sm kx-btn-primary mode" data-mode="natural" type="button">Natural</button>
+        <button class="kx-btn kx-btn-sm mode" data-mode="scaled" type="button">Scaled</button>
+        <button class="kx-btn kx-btn-sm mode" data-mode="crop" type="button">Crop</button>
+        <button class="kx-btn kx-btn-sm mode" data-mode="tile" type="button">Pattern</button>
+        <button class="kx-btn kx-btn-sm mode" data-mode="filter" type="button">Pixels</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Options</h2>
+      <div class="kx-stack">
+        <div class="kx-field opt kx-hidden" data-for="scaled crop">
+          <label class="kx-label" for="scale">Scale: <span id="scaleValue" class="kx-mono">1×</span></label>
+          <input id="scale" class="kx-range" type="range" min="1" max="3" step="1" value="1">
+        </div>
+        <label class="kx-check opt kx-hidden" data-for="scaled crop"><input id="smooth" type="checkbox" checked> Smoothing</label>
+        <div class="kx-field opt" data-for="natural scaled crop">
+          <label class="kx-label" for="alpha">Alpha: <span id="alphaValue" class="kx-mono">100 %</span></label>
+          <input id="alpha" class="kx-range" type="range" min="25" max="100" step="25" value="100">
+        </div>
+        <div class="kx-field opt kx-hidden" data-for="crop">
+          <span class="kx-label">Quadrant</span>
+          <div class="quads">
+            <button class="kx-btn kx-btn-sm kx-btn-primary quad" data-quad="tl" type="button">TL</button>
+            <button class="kx-btn kx-btn-sm quad" data-quad="tr" type="button">TR</button>
+            <button class="kx-btn kx-btn-sm quad" data-quad="bl" type="button">BL</button>
+            <button class="kx-btn kx-btn-sm quad" data-quad="br" type="button">BR</button>
+          </div>
+        </div>
+        <div class="kx-field opt kx-hidden" data-for="tile">
+          <label class="kx-label" for="repeat">Repetition</label>
+          <select id="repeat" class="kx-select">
+            <option value="repeat" selected>repeat</option>
+            <option value="repeat-x">repeat-x</option>
+            <option value="repeat-y">repeat-y</option>
+            <option value="no-repeat">no-repeat</option>
+          </select>
+        </div>
+        <div class="kx-field opt kx-hidden" data-for="filter">
+          <label class="kx-label" for="filter">Pixel filter</label>
+          <select id="filter" class="kx-select">
+            <option value="grayscale" selected>grayscale</option>
+            <option value="invert">invert</option>
+            <option value="sepia">sepia</option>
+            <option value="threshold">threshold</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 一张图（<img id="badge">，来自同目录的 badge.png）用四种方式画进同一块画布。KUI 的 Lua 里 <img> 用 drawImageElement 画
+-- （drawImage 接受的是 <canvas>）；平铺用 createPatternBitmap（图要先变成 ImageBitmap）；逐像素用 getImageData / putImageData。
+local W, H = 448, 300
+local view = document:getElementById("view")
+local ctx = view:getContext("2d")
+local img = document:getElementById("badge")
+local state = { mode = "natural", scale = 1, alpha = 100, smooth = true, quad = "tl", repeatMode = "repeat", filter = "grayscale" }
+local TAGS = { natural = "Natural size", scaled = "Scaled", crop = "Crop one quadrant", tile = "Pattern brush", filter = "Pixel filter" }
+
+local function byId(id) return document:getElementById(id) end
+local function clamp(v) return math.max(0, math.min(255, math.floor(v + 0.5))) end
+
+-- 逐像素的四种处理：ImageData 的下标从 1 起，每个像素 4 个值（R G B A）。
+local FILTERS = {
+  grayscale = function(r, g, b) local y = 0.299 * r + 0.587 * g + 0.114 * b; return y, y, y end,
+  invert = function(r, g, b) return 255 - r, 255 - g, 255 - b end,
+  sepia = function(r, g, b)
+    return 0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b
+  end,
+  threshold = function(r, g, b) local on = (0.299 * r + 0.587 * g + 0.114 * b) >= 128 and 255 or 0; return on, on, on end,
+}
+
+local function filtered()
+  local scratch = OffscreenCanvas.new(96, 96)
+  local sctx = scratch:getContext("2d")
+  sctx:drawImageElement(img, 0, 0)
+  local data = sctx:getImageData(0, 0, 96, 96)
+  local apply = FILTERS[state.filter]
+  for i = 1, data.length, 4 do
+    local r, g, b = apply(data:get(i), data:get(i + 1), data:get(i + 2))
+    data:set(i, clamp(r)); data:set(i + 1, clamp(g)); data:set(i + 2, clamp(b))
+  end
+  local result = OffscreenCanvas.new(96, 96)
+  result:getContext("2d"):putImageData(data, 0, 0)
+  return result:transferToImageBitmap()
+end
+
+local function render()
+  ctx:clearRect(0, 0, W, H)
+  ctx.globalAlpha = 1
+  ctx.imageSmoothingEnabled = state.smooth
+  local call
+  if state.mode == "natural" then
+    ctx.globalAlpha = state.alpha / 100
+    ctx:drawImageElement(img, 12, 12)
+    call = "drawImageElement(img, 12, 12)"
+  elseif state.mode == "scaled" then
+    local size = 96 * state.scale
+    ctx.globalAlpha = state.alpha / 100
+    ctx:drawImageElement(img, 12, 12, size, size)
+    call = string.format("drawImageElement(img, 12, 12, %d, %d)", size, size)
+  elseif state.mode == "crop" then
+    local size = 96 * state.scale
+    local sx = (state.quad == "tr" or state.quad == "br") and 48 or 0
+    local sy = (state.quad == "bl" or state.quad == "br") and 48 or 0
+    ctx.globalAlpha = state.alpha / 100
+    ctx:drawImageElement(img, sx, sy, 48, 48, 12, 12, size, size)
+    call = string.format("drawImageElement(img, %d, %d, 48, 48, 12, 12, %d, %d)", sx, sy, size, size)
+  elseif state.mode == "tile" then
+    local tile = OffscreenCanvas.new(96, 96)
+    tile:getContext("2d"):drawImageElement(img, 0, 0)
+    ctx.fillStyle = ctx:createPatternBitmap(tile:transferToImageBitmap(), state.repeatMode)
+    ctx:save()
+    ctx:translate(24, 24)
+    ctx:fillRect(0, 0, W - 48, H - 48)
+    ctx:restore()
+    call = string.format("createPatternBitmap(bmp, \"%s\") + fillRect()", state.repeatMode)
+  else
+    ctx:drawImageElement(img, 12, 54, 192, 192)
+    ctx:drawImageBitmap(filtered(), 244, 54, 192, 192)
+    call = string.format("getImageData() · %s · putImageData()", state.filter)
+  end
+  ctx.globalAlpha = 1
+  byId("call").textContent = call
+  byId("modeTag").textContent = TAGS[state.mode]
+end
+
+-- 图片是异步解码的：解码完成之前 drawImageElement 什么也不画，所以等到有了自然尺寸再画第一遍。
+local function whenReady()
+  if img.naturalWidth > 0 then render() else setTimeout(whenReady, 50) end
+end
+whenReady()
+
+-- ---- 控件 ------------------------------------------------------------------------------------
+local function mark(list, attr, value)
+  for i = 0, list.length - 1 do
+    local el = list[i]
+    if el:getAttribute(attr) == value then el.classList:add("kx-btn-primary") else el.classList:remove("kx-btn-primary") end
+  end
+end
+
+local opts = document:querySelectorAll(".opt")
+local function showOptions()
+  for i = 0, opts.length - 1 do
+    local el = opts[i]
+    local applies = false
+    for m in string.gmatch(el:getAttribute("data-for"), "%S+") do
+      if m == state.mode then applies = true end
+    end
+    if applies then el.classList:remove("kx-hidden") else el.classList:add("kx-hidden") end
+  end
+end
+
+local modes = document:querySelectorAll(".mode")
+for i = 0, modes.length - 1 do
+  local btn = modes[i]
+  btn:addEventListener("click", function()
+    state.mode = btn:getAttribute("data-mode")
+    mark(modes, "data-mode", state.mode)
+    showOptions()
+    render()
+  end)
+end
+local quads = document:querySelectorAll(".quad")
+for i = 0, quads.length - 1 do
+  local btn = quads[i]
+  btn:addEventListener("click", function()
+    state.quad = btn:getAttribute("data-quad")
+    mark(quads, "data-quad", state.quad)
+    render()
+  end)
+end
+byId("scale"):addEventListener("input", function(e)
+  state.scale = tonumber(e.target.value)
+  byId("scaleValue").textContent = state.scale .. "×"
+  render()
+end)
+byId("alpha"):addEventListener("input", function(e)
+  state.alpha = tonumber(e.target.value)
+  byId("alphaValue").textContent = state.alpha .. " %"
+  render()
+end)
+byId("smooth"):addEventListener("change", function(e) state.smooth = e.target.checked; render() end)
+byId("repeat"):addEventListener("change", function(e) state.repeatMode = e.target.value; render() end)
+byId("filter"):addEventListener("change", function(e) state.filter = e.target.value; render() end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+showOptions()
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — PBR Materials</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* PBR 材质：3 行 x 5 列 15 个球，行是金属度（0 / 0.5 / 1），列是粗糙度（0 / 0.25 / 0.5 / 0.75 / 1），全部用同一个底色；程序化天空作环境光（金属表面反射它），一盏方向光作主光。
+   Base colour / Environment / Ambient / Key light 改整个场景；点画面上的球（或 Previous / Next）选中一个球，Metallic / Roughness 两个滑块只改这一个球，Reset sphere 让它回到格子里的值。
+   读数全是向扩展读回的：材质 getMaterialProperties（扩展把粗糙度夹到 0.04～1，所以拖到 0 读回 0.04）、天空 getSkyboxInfo、主光 getLightInfo、球数 / 灯数 / 帧数 getSceneStats。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 44px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 82px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.mono { font-family: var(--kx-font-mono); color: var(--kx-text); overflow-wrap: anywhere; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">PBR Materials</h1>
+    <p class="kx-subtitle">Metallic and roughness side by side under one sky.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Spheres">
+    <h2 class="card-title">Spheres <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="spheres" class="kx-stat-value">—</span><span class="kx-stat-label">Spheres</span></div>
+      <div class="kx-stat"><span id="lights" class="kx-stat-value">—</span><span class="kx-stat-label">Lights</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Row 1</dt><dd id="row1">—</dd>
+      <dt>Row 2</dt><dd id="row2">—</dd>
+      <dt>Row 3</dt><dd id="row3">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Scene">
+      <h2 class="card-title">Scene</h2>
+      <div class="line"><span class="lab">Base colour</span>
+        <select id="baseColour" class="kx-select" aria-label="Base colour">
+          <option value="gold" selected>Gold</option>
+          <option value="copper">Copper</option>
+          <option value="red">Red plastic</option>
+          <option value="white">White</option>
+        </select></div>
+      <div class="line"><span class="lab">Environment</span>
+        <select id="environment" class="kx-select" aria-label="Environment">
+          <option value="day" selected>Day sky</option>
+          <option value="sunset">Sunset sky</option>
+          <option value="studio">Studio (flat)</option>
+        </select></div>
+      <div class="line"><span class="lab">Ambient</span><input id="ambient" class="kx-range" type="range" min="1" max="8" step="1" value="2"><span id="ambientVal" class="val">50 %</span></div>
+      <div class="line"><span class="lab">Key light</span><input id="keyLight" class="kx-range" type="range" min="0" max="15" step="1" value="2"><span id="keyLightVal" class="val">20 klx</span></div>
+      <p id="sceneInfo" class="info mono">—</p>
+    </section>
+    <section class="panel kx-card" aria-label="Selected sphere">
+      <h2 class="card-title">Selected sphere</h2>
+      <div class="btn-row">
+        <button id="prev" class="kx-btn kx-btn-sm" type="button">Prev</button>
+        <button id="next" class="kx-btn kx-btn-sm" type="button">Next</button>
+        <button id="resetSphere" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+      <div class="line"><span class="lab">Metallic</span><input id="metallic" class="kx-range" type="range" min="0" max="20" step="1" value="10"><span id="metallicVal" class="val">0.50</span></div>
+      <div class="line"><span class="lab">Roughness</span><input id="roughness" class="kx-range" type="range" min="0" max="20" step="1" value="10"><span id="roughnessVal" class="val">0.50</span></div>
+      <p id="selInfo" class="info mono">—</p>
+      <p id="selMat" class="info mono">—</p>
+      <p id="msg" class="info">Click a sphere to select it.</p>
+    </section>
+  </div>
+</div>
+</body>
+</html>

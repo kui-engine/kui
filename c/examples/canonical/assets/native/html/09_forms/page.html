@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Forms</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的控件：文本框 / email / 密码（可切明文）/ 下拉 / 滑块 / 复选框 / 单选框 / 多行文本框。
+   所有控件都在 #form 里：宿主只在 #form 上听 input 与 change（事件从控件冒泡上来），然后读每个控件当前真实的 value / checked，
+   写进右边的「Live values」——表里的数字与文字不是写死的，也不是读属性，是用户刚刚键入、点选之后控件自己的值。 */
+.side { width: 276px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.form { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.two { display: flex; flex-direction: row; gap: var(--kx-space-4); flex-wrap: nowrap; }
+.two > .kx-field { flex: 1; min-width: 0; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-4); flex-wrap: nowrap; }
+.line .kx-label { width: 72px; margin: 0; }
+.kx-select.sm, .kx-input.sm { padding: 6px 10px; font-size: var(--kx-text-sm); }
+.kx-textarea.short { height: 64px; min-height: 64px; padding: 6px 10px; font-size: var(--kx-text-sm); }
+.age-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.age-row .kx-range { flex: 1; }
+.age-num { width: 32px; text-align: right; font-weight: 700; color: var(--kx-text); }
+.tbl { display: flex; flex-direction: column; }
+.tbl-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 68px; font-weight: 600; color: var(--kx-text); }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.out { margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-3); height: 72px; overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); white-space: pre-line; }
+.out.ok { background: var(--kx-success-soft); border-color: var(--kx-success); color: var(--kx-text); }
+.out.bad { background: var(--kx-danger-soft); border-color: var(--kx-danger); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Forms</h1>
+    <p class="kx-subtitle">Type, tick and drag: the panel on the right reads every control back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Sign-up form</h2>
+    <div id="form" class="form">
+      <div class="two">
+        <div class="kx-field">
+          <label class="kx-label" for="name">Name</label>
+          <input id="name" class="kx-input sm" type="text" placeholder="Enter your name">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="email">Email</label>
+          <input id="email" class="kx-input sm" type="email" placeholder="email@example.com">
+        </div>
+      </div>
+      <div class="two">
+        <div class="kx-field">
+          <label class="kx-label" for="password">Password</label>
+          <input id="password" class="kx-input sm" type="password" placeholder="Enter password">
+          <label class="kx-check"><input id="showPw" type="checkbox"> Show password</label>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="plan">Plan</label>
+          <select id="plan" class="kx-select sm">
+            <option value="free" selected>Free</option>
+            <option value="pro">Pro</option>
+            <option value="team">Team</option>
+          </select>
+        </div>
+      </div>
+      <div class="kx-field">
+        <label class="kx-label" for="age">Age</label>
+        <div class="age-row"><input id="age" class="kx-range" type="range" min="0" max="100" value="50"><span id="ageValue" class="age-num kx-mono">50</span></div>
+      </div>
+      <div class="line">
+        <span class="kx-label">Interests</span>
+        <label class="kx-check"><input id="news" type="checkbox"> News</label>
+        <label class="kx-check"><input id="tips" type="checkbox"> Tips</label>
+        <label class="kx-check"><input id="beta" type="checkbox"> Beta</label>
+      </div>
+      <div class="line">
+        <span class="kx-label">Contact by</span>
+        <label class="kx-check"><input id="contactEmail" type="radio" name="contact" value="email" checked> Email</label>
+        <label class="kx-check"><input id="contactPhone" type="radio" name="contact" value="phone"> Phone</label>
+        <label class="kx-check"><input id="contactNone" type="radio" name="contact" value="none"> Do not contact</label>
+      </div>
+      <div class="kx-field">
+        <label class="kx-label" for="msg">Message</label>
+        <textarea id="msg" class="kx-textarea short" placeholder="Enter description..."></textarea>
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Live values</h2>
+      <div class="tbl">
+        <div class="tbl-row"><span class="c-name">name</span><span id="vName" class="c-val kx-mono">(empty)</span></div>
+        <div class="tbl-row"><span class="c-name">email</span><span id="vEmail" class="c-val kx-mono">(empty)</span></div>
+        <div class="tbl-row"><span class="c-name">password</span><span id="vPassword" class="c-val kx-mono">0 chars</span></div>
+        <div class="tbl-row"><span class="c-name">plan</span><span id="vPlan" class="c-val kx-mono">free</span></div>
+        <div class="tbl-row"><span class="c-name">age</span><span id="vAge" class="c-val kx-mono">50</span></div>
+        <div class="tbl-row"><span class="c-name">interests</span><span id="vInterests" class="c-val kx-mono">none</span></div>
+        <div class="tbl-row"><span class="c-name">contact</span><span id="vContact" class="c-val kx-mono">email</span></div>
+        <div class="tbl-row"><span class="c-name">message</span><span id="vMsg" class="c-val kx-mono">0 chars</span></div>
+        <div class="tbl-row"><span class="c-name">events</span><span id="vEvents" class="c-val kx-mono">input 0 · change 0</span></div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <div class="btns">
+        <button id="submitBtn" class="kx-btn kx-btn-primary" type="button">Submit</button>
+        <button id="resetBtn" class="kx-btn" type="button">Reset</button>
+      </div>
+      <div id="output" class="out">Fill in the form and click Submit.</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

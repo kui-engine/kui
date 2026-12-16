@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — CSS Filters</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：filter——blur / brightness / contrast / grayscale / hue-rotate / invert / opacity / saturate / sepia / drop-shadow，以及多个函数串起来时「从左到右依次作用」。
+   #fb 是被演示的图（上面一排六个纯色块，下面一条黑到白的渐变，这样每种滤镜改了什么一眼就能看出来）。舞台背景写死成深色，所以明暗两套主题下图的像素是一样的。
+   宿主把选好的函数写成 #fb 的内联 filter，再读引擎给出的计算值：百分比会被换成小数（150% → 1.5），而盒子的布局尺寸不受滤镜影响。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 248px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.fb { display: flex; flex-direction: column; width: 320px; height: 160px; }
+.bands { display: flex; flex-direction: row; height: 96px; }
+.bands i { flex: 1; display: block; }
+.ramp { height: 64px; background: linear-gradient(90deg, #000000, #ffffff); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 104px; flex: 0 0 104px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">CSS Filters</h1>
+    <p class="kx-subtitle">Ten filter functions, an amount slider, and a second filter that runs before or after.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">One picture, one filter chain</h2>
+    <div id="stage" class="stage">
+      <div id="fb" class="fb">
+        <div class="bands">
+          <i style="background: #ef4444"></i>
+          <i style="background: #22c55e"></i>
+          <i style="background: #3b82f6"></i>
+          <i style="background: #eab308"></i>
+          <i style="background: #808080"></i>
+          <i style="background: #ffffff"></i>
+        </div>
+        <div class="ramp"></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">You wrote</span><span id="rWrote" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Engine reports</span><span id="rReport" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Layout box</span><span id="rBox" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Filter</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="fn">Function</label>
+          <select id="fn" class="kx-select sm">
+            <option value="blur" selected>blur</option>
+            <option value="brightness">brightness</option>
+            <option value="contrast">contrast</option>
+            <option value="grayscale">grayscale</option>
+            <option value="hue-rotate">hue-rotate</option>
+            <option value="invert">invert</option>
+            <option value="opacity">opacity</option>
+            <option value="saturate">saturate</option>
+            <option value="sepia">sepia</option>
+            <option value="drop-shadow">drop-shadow</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="amt">Amount: <span id="amtValue" class="kx-mono">50</span></label>
+          <input id="amt" class="kx-range" type="range" min="0" max="100" step="10" value="50">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Then chain</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="chain">Second filter</label>
+          <select id="chain" class="kx-select sm">
+            <option value="" selected>none</option>
+            <option value="grayscale(100%)">grayscale(100%)</option>
+            <option value="sepia(100%)">sepia(100%)</option>
+            <option value="hue-rotate(90deg)">hue-rotate(90deg)</option>
+            <option value="saturate(200%)">saturate(200%)</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="first" type="checkbox"> Run it first</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

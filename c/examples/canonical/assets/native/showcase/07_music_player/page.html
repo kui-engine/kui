@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Music Player</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个模拟的音乐播放器：宿主持有播放列表（5 首曲目，各有固定的时长），一个 250 毫秒的定时器在播放时推进进度——不放真的声音。
+   进度条是一个 0..曲长（秒）的滑块（拖动 / 点击 / 方向键 / Home / End 都会跳转），曲目播完自动接下一首（最后一首播完停下，开了循环就回到第一首），
+   上一首（播过 3 秒就先回到曲首）/ 下一首（到头回第一首）/ 点列表里的曲目都能用；音量滑块与静音、循环按钮是播放器自己的状态。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.player { width: 340px; flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-4) var(--kx-space-5); }
+.art { width: 168px; height: 168px; border-radius: var(--kx-radius-lg); display: flex; align-items: center; justify-content: center; box-shadow: var(--kx-shadow); }
+.art-glyph { font-size: 56px; color: rgba(255, 255, 255, 0.55); }
+.art0 { background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 50%, #ec4899 100%); }
+.art1 { background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 55%, #6366f1 100%); }
+.art2 { background: linear-gradient(135deg, #f59e0b 0%, #ef4444 55%, #ec4899 100%); }
+.art3 { background: linear-gradient(135deg, #10b981 0%, #06b6d4 55%, #3b82f6 100%); }
+.art4 { background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 55%, #f59e0b 100%); }
+.info { text-align: center; }
+.title { margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.artist { margin: 2px 0 0 0; font-size: var(--kx-text-md); color: var(--kx-muted); }
+.trackno { margin: 2px 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.seekbar { width: 100%; }
+.times { display: flex; flex-direction: row; justify-content: space-between; margin-top: 2px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.controls { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--kx-space-3); }
+.ctl { width: 44px; height: 44px; padding: 0; border-radius: 22px; font-size: 18px; line-height: 42px; text-align: center; }
+.ctl-play { width: 56px; height: 56px; border-radius: 28px; font-size: 22px; line-height: 54px; }
+.extras { width: 100%; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.extras .kx-range { flex: 1 1 0; min-width: 0; width: auto; }
+.extras .kx-btn { flex: none; }
+.vol { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-btn.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.list { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); }
+.list-title { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.playlist { display: flex; flex-direction: column; gap: var(--kx-space-1); }
+.track { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); width: 100%; padding: var(--kx-space-2) var(--kx-space-3); background: transparent; color: var(--kx-muted); border: 1px solid transparent; border-radius: var(--kx-radius-sm); font-family: var(--kx-font); font-size: var(--kx-text-md); text-align: left; cursor: pointer; }
+.track:hover { background: var(--kx-raised); color: var(--kx-text); }
+.track:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.track.active { background: var(--kx-accent-soft); color: var(--kx-accent); }
+.track .num { flex: none; width: 24px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); }
+.track .tname { flex: 1 1 0; min-width: 0; font-weight: 600; }
+.track .tartist { flex: none; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.track .tdur { flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Music Player</h1>
+    <p class="kx-subtitle">A simulated player: five tracks, a moving progress bar, no real audio.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="player kx-card" aria-label="Player">
+    <div id="art" class="art art0" aria-hidden="true"><span class="art-glyph">♪</span></div>
+    <div class="info">
+      <h2 id="title" class="title"></h2>
+      <p id="artist" class="artist"></p>
+      <p id="trackNo" class="trackno"></p>
+    </div>
+    <div class="seekbar">
+      <input id="seek" class="kx-range" type="range" min="0" max="100" step="1" value="0" aria-label="Seek">
+      <div class="times"><span id="curTime">0:00</span><span id="durTime">0:00</span></div>
+    </div>
+    <div class="controls">
+      <button id="prevBtn" class="kx-btn ctl" type="button" aria-label="Previous track">⏮</button>
+      <button id="playBtn" class="kx-btn kx-btn-primary ctl ctl-play" type="button" aria-label="Play">▶</button>
+      <button id="nextBtn" class="kx-btn ctl" type="button" aria-label="Next track">⏭</button>
+    </div>
+    <div class="extras">
+      <button id="repeatBtn" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">Repeat</button>
+      <button id="muteBtn" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">Mute</button>
+      <input id="volume" class="kx-range" type="range" min="0" max="100" step="5" value="70" aria-label="Volume">
+      <span id="volumeVal" class="vol">70%</span>
+    </div>
+  </section>
+  <section class="list kx-card" aria-label="Playlist">
+    <h2 class="list-title">Up next</h2>
+    <div id="playlist" class="playlist" role="list"></div>
+  </section>
+</div>
+</body>
+</html>

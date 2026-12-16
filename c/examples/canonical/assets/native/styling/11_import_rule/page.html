@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — @import</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+@import url("import-base.css");
+@import url("import-ocean.css");
+@import url("import-forest.css");
+@import url("import-sunset.css");
+.imp-card.sharp { border-radius: 2px; }
+/* 本例要演示的样式：@import——一张样式表把别的 CSS 文件拉进来，被拉进来的规则排在它自己的规则前面。
+   示例卡片 #card 的样子写在四个随示例分发的 CSS 文件里（与本页同一个目录）：import-base.css 是底子（内边距、边框、标题与标签），import-ocean.css / import-forest.css / import-sunset.css
+   各给一个主题类（theme-ocean / theme-forest / theme-sunset）换颜色、圆角和标题字号；本页的样式表最前面用四行 @import 把它们拉进来（@import 必须写在样式表最前面，前面不能有别的规则）。
+   右边「换一个主题」：宿主给 #card 换类名——选一个主题就加上对应的主题类，卡片的样子来自那个被拉进来的文件；勾上「自己再写一条规则」会加上 sharp 类，
+   `.imp-card.sharp { border-radius: 2px; }` 写在 @import 后面，和主题文件里的规则优先级相同，后写的赢，所以圆角变成 2px。
+   宿主读引擎算出来的计算值：内边距（来自 import-base.css）、边框颜色、圆角、标题字号（来自主题文件）——数字是引擎真的读了那些文件之后的结果。 */
+.stage { display: flex; flex-direction: column; justify-content: center; height: 150px; padding: 16px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.side { width: 340px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.code { margin-top: var(--kx-space-3); padding: 10px 12px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 18px; color: var(--kx-muted); white-space: pre; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 190px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">@import</h1>
+    <p class="kx-subtitle">One stylesheet pulling in other CSS files, ahead of its own rules.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">The sample card</h2>
+    <div class="stage">
+      <div id="card" class="imp-card">
+        <div id="impName" class="imp-name">Sample card</div>
+        <p class="imp-text">Its look comes from files imported into this page.</p>
+        <span class="imp-chip">imported</span>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Padding (import-base.css)</span><span id="rPad" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Border colour (theme file)</span><span id="rBorder" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Corner radius</span><span id="rRadius" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Title size (theme file)</span><span id="rTitle" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Pick a theme</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="theme">Theme file</label>
+          <select id="theme" class="kx-select sm">
+            <option value="none" selected>(none: import-base.css only)</option>
+            <option value="ocean">import-ocean.css</option>
+            <option value="forest">import-forest.css</option>
+            <option value="sunset">import-sunset.css</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="sharp" type="checkbox"> A rule of my own after the imports</label>
+      </div>
+      <div id="classText" class="code">class="imp-card"</div>
+      <div class="code">@import url("import-base.css");
+@import url("import-ocean.css");
+@import url("import-forest.css");
+@import url("import-sunset.css");
+.imp-card.sharp { border-radius: 2px; }</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

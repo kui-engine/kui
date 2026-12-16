@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Outline</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：outline——画在边框外面的一圈线，不占布局的位置（不像 border 会把盒子撑大、把邻居推开），可以用 outline-offset 离开边框一段距离（负值缩进盒子里面），
+   也会跟着 border-radius 的圆角走。#ob 是被演示的盒子，两边各有一个邻居盒子：outline 画得再粗、离得再远，邻居的位置和 #ob 自己的尺寸都不变——下面的读数是引擎排版之后的真实尺寸与间距。
+   舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; gap: 36px; height: 232px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.nb { width: 72px; height: 72px; background: #334155; border-radius: 8px; }
+.ob { width: 120px; height: 72px; background: #64748b; border-radius: 0; outline-style: solid; outline-width: 4px; outline-color: #f59e0b; outline-offset: 0; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 124px; flex: 0 0 124px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Outline</h1>
+    <p class="kx-subtitle">A line outside the border that takes no room: style, width, offset, colour.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">A box that does not move</h2>
+    <div id="stage" class="stage">
+      <div id="left" class="nb"></div>
+      <div id="ob" class="ob"></div>
+      <div id="right" class="nb"></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Outline</span><span id="rOutline" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Offset</span><span id="rOffset" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Layout box</span><span id="rBox" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Gap to neighbours</span><span id="rGap" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Outline</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="style">Style</label>
+          <select id="style" class="kx-select sm">
+            <option value="solid" selected>solid</option>
+            <option value="dashed">dashed</option>
+            <option value="dotted">dotted</option>
+            <option value="double">double</option>
+            <option value="groove">groove</option>
+            <option value="ridge">ridge</option>
+            <option value="inset">inset</option>
+            <option value="outset">outset</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="width">Width: <span id="widthValue" class="kx-mono">4</span> px</label>
+          <input id="width" class="kx-range" type="range" min="1" max="12" step="1" value="4">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="offset">Offset: <span id="offsetValue" class="kx-mono">0</span> px</label>
+          <input id="offset" class="kx-range" type="range" min="-8" max="16" step="4" value="0">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Look</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="color">Colour</label>
+          <select id="color" class="kx-select sm">
+            <option value="#f59e0b" selected>Amber</option>
+            <option value="#22d3ee">Cyan</option>
+            <option value="#f43f5e">Rose</option>
+            <option value="#ffffff">White</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="round" type="checkbox"> Rounded box (16px)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

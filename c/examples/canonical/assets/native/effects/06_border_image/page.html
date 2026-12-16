@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Border Image</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：border-image——用一张图片（页面旁边随示例分发的 frame.png，90 × 90 的九宫格）画边框，而不是画一圈纯色线。
+   图片先被 border-image-slice 切成九块：四个角原样贴在盒子四角，四条边按 border-image-repeat 铺满盒子的四条边（stretch 拉伸、repeat 平铺、space 平铺并匀出空隙、round 平铺并把图块放大 / 缩小到刚好整数块），
+   中间那块只有写了 fill 才画。边框的粗细（border-width）决定每一块贴多大。#bi 是被演示的盒子，#ct 是它的内容区——边框把内容区挤小了多少，下面读的是引擎排版出来的真实尺寸。
+   图片地址写在页面样式表里（相对页面所在目录），宿主只改切法、铺法和边框粗细。舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 232px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.bi { box-sizing: border-box; width: 260px; height: 160px; background: #475569; border-style: solid; border-color: transparent; border-width: 30px; border-image-source: url("frame.png"); border-image-slice: 30; border-image-repeat: stretch; }
+.ct { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: var(--kx-text-xs); font-weight: 600; color: #e2e8f0; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 124px; flex: 0 0 124px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Border Image</h1>
+    <p class="kx-subtitle">Draw a border from a picture: slice it into nine pieces, then stretch, repeat or space the edges.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">A picture frame</h2>
+    <div id="stage" class="stage">
+      <div id="bi" class="bi"><div id="ct" class="ct">Border image</div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Slice</span><span id="rSlice" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Border width</span><span id="rWidth" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Repeat</span><span id="rRepeat" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Content area</span><span id="rContent" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Border image</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="repeat">Repeat</label>
+          <select id="repeat" class="kx-select sm">
+            <option value="stretch" selected>stretch</option>
+            <option value="repeat">repeat</option>
+            <option value="space">space</option>
+            <option value="round">round</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="slice">Slice: <span id="sliceValue" class="kx-mono">30</span> px</label>
+          <input id="slice" class="kx-range" type="range" min="10" max="40" step="10" value="30">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="width">Border width: <span id="widthValue" class="kx-mono">30</span> px</label>
+          <input id="width" class="kx-range" type="range" min="10" max="40" step="10" value="30">
+        </div>
+        <label class="kx-check"><input id="fill" type="checkbox"> Fill the middle (fill)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

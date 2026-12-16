@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — calc()</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：calc()——在一个表达式里把百分比和像素混着算。三个演示：①宽度条 #cb 的宽度是 calc(<百分比> ± <像素>)（#cwWrap 是它的容器）；
+   ②固定宽度的侧栏 + 用 calc(100% - 侧栏宽) 填满剩下位置的主区；③三个等宽的列，宽度是 calc((100% - 2 * 间距) / 3)，列之间留出同样的间距。
+   右边的控件改这些数字，左下角的读数是引擎排好版之后的真实宽度，旁边是照公式手算的结果。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; flex-direction: column; gap: 16px; height: 212px; padding: 12px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.wrapw { width: 100%; flex: none; background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-border); }
+.bar { display: flex; align-items: center; width: calc(50% + 20px); height: 44px; padding: 0 12px; box-sizing: border-box; border-radius: 6px; background: var(--kx-demo-1); color: #ffffff; font-size: var(--kx-text-xs); font-weight: 600; white-space: nowrap; overflow: hidden; }
+.line { display: flex; flex-direction: row; flex: none; width: 100%; height: 56px; }
+.line.cols { column-gap: 16px; }
+.part { display: flex; align-items: center; justify-content: center; flex: none; height: 56px; box-sizing: border-box; border-radius: 6px; color: #ffffff; font-size: var(--kx-text-xs); font-weight: 600; white-space: nowrap; overflow: hidden; }
+.part.sb { width: 160px; background: var(--kx-demo-5); }
+.part.mn { width: calc(100% - 160px); background: var(--kx-demo-2); }
+.part.cell { width: calc((100% - 2 * 16px) / 3); background: var(--kx-demo-3); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 130px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1; min-width: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">calc()</h1>
+    <p class="kx-subtitle">Percentages and pixels in one expression.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Computed widths</h2>
+    <div id="stage" class="stage">
+      <div id="cwWrap" class="wrapw"><div id="cb" class="bar"><span id="cbLabel">calc(50% + 20px)</span></div></div>
+      <div id="sbWrap" class="line"><div id="sbSide" class="part sb">160px</div><div id="sbMain" class="part mn"><span id="sbLabel">calc(100% - 160px)</span></div></div>
+      <div id="trWrap" class="line cols"><div id="t1" class="part cell">1</div><div id="t2" class="part cell">2</div><div id="t3" class="part cell">3</div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">bar width</span><span id="rBar" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">bar by hand</span><span id="rBarHand" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">sidebar + main</span><span id="rSb" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">fills the container</span><span id="rFill" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">column width</span><span id="rCol" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">column by hand</span><span id="rColHand" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Bar width</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="a">Percentage: <span id="aValue" class="kx-mono">50%</span></label>
+          <input id="a" class="kx-range" type="range" min="25" max="100" step="25" value="50">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="op">Operator</label>
+            <select id="op" class="kx-select sm">
+              <option value="+" selected>+</option>
+              <option value="-">-</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="b">Pixels: <span id="bValue" class="kx-mono">20px</span></label>
+            <input id="b" class="kx-range" type="range" min="0" max="80" step="20" value="20">
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Sidebar and main</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="sb">Sidebar: <span id="sbValue" class="kx-mono">160px</span></label>
+        <input id="sb" class="kx-range" type="range" min="80" max="240" step="40" value="160">
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Equal columns</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="gap">Gap: <span id="gapValue" class="kx-mono">16px</span></label>
+        <input id="gap" class="kx-range" type="range" min="0" max="24" step="8" value="16">
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

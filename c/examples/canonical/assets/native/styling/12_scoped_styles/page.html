@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Scoped Styles</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：怎么把一条样式限定在一个组件里——KUI 没有 Shadow DOM，也没有 <style scoped>，靠的是选择器本身：
+   后代选择器加组件类名（.widget-a .title）、CSS 嵌套（.widget-b { .title { … } }）、嵌套里用 & 指代外层（.widget-c { & .title { … } }）。
+   三个组件用同样的类名 .title / .body，各自的规则只写在自己的类名下面，所以互不影响。
+   右边「再写一条规则」：选一种写法和一个组件，宿主把它写成 <style id="scopeRule"> 里的一条规则（给 .title 加 opacity: 0.5 做标记）；
+   宿主读引擎算出来的三个 .title 的计算值：没限定作用域的 `.title { … }` 会漏进每个组件，加了组件类名的写法只影响被选中的那一个。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); min-width: 0; }
+.side { width: 330px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.widget { padding: 12px 14px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.widget-a .title { color: var(--kx-accent); font-size: 17px; font-weight: 700; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 3px solid var(--kx-accent); }
+.widget-a .body { color: var(--kx-muted); font-size: 13px; line-height: 20px; }
+.widget-b { .title { color: var(--kx-success); font-size: 15px; font-weight: 600; padding: 6px 10px; margin-bottom: 6px; background: var(--kx-raised); border-radius: 6px; }
+            .body { color: var(--kx-muted); font-size: 13px; font-style: italic; } }
+.widget-c { & .title { color: var(--kx-warning); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+            & .body { color: var(--kx-muted); font-size: 13px; padding-left: 10px; border-left: 4px solid var(--kx-warning); } }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.rule { margin-top: var(--kx-space-3); padding: 10px 12px; min-height: 40px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 18px; color: var(--kx-text); white-space: pre-wrap; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 150px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+<style id="scopeRule"></style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Scoped Styles</h1>
+    <p class="kx-subtitle">Keep a rule inside one component: class prefixes and CSS nesting.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow col">
+    <h2 class="kx-card-title">Three components, same class names</h2>
+    <div id="wa" class="widget widget-a"><div id="ta" class="title">Dashboard</div><div class="body">Scoped with a descendant selector: <span class="kx-mono">.widget-a .title</span>.</div></div>
+    <div id="wb" class="widget widget-b"><div id="tb" class="title">Status report</div><div class="body">Scoped with CSS nesting: <span class="kx-mono">.widget-b { .title { … } }</span>.</div></div>
+    <div id="wc" class="widget widget-c"><div id="tc" class="title">Activity log</div><div class="body">Nesting with the parent selector: <span class="kx-mono">.widget-c { &amp; .title { … } }</span>.</div></div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Add one more rule</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="form">Write it as</label>
+          <select id="form" class="kx-select sm">
+            <option value="none" selected>no extra rule</option>
+            <option value="bare">.title (no scope)</option>
+            <option value="prefix">.widget-x .title (descendant)</option>
+            <option value="child">.widget-x &gt; .title (child)</option>
+            <option value="nest">.widget-x { .title } (nested)</option>
+            <option value="amp">.widget-x { &amp; .title } (nested with &amp;)</option>
+            <option value="where">:where(.widget-x) .title</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="target">For widget x =</label>
+          <select id="target" class="kx-select sm">
+            <option value="a" selected>widget-a</option>
+            <option value="b">widget-b</option>
+            <option value="c">widget-c</option>
+          </select>
+        </div>
+      </div>
+      <div id="ruleText" class="rule">(no extra rule)</div>
+      <div class="read">
+        <div class="read-row"><span class="c-name">Dashboard title</span><span id="rA" class="c-val kx-mono">-</span></div>
+        <div class="read-row"><span class="c-name">Status report title</span><span id="rB" class="c-val kx-mono">-</span></div>
+        <div class="read-row"><span class="c-name">Activity log title</span><span id="rC" class="c-val kx-mono">-</span></div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

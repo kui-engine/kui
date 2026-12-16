@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — events</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin: var(--kx-space-2) 0; }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+
+/* ---- 本巡览演示用的样式（宿主的注入坐标与用例依赖这些盒子；#mouse-pad 的 4px 边框是 offset 坐标检查的前提） ----
+   鼠标 / 键盘 / 拖放三个面板排在第一行：宿主启动时往它们的盒子中心注入真实鼠标输入，命中测试只认视口内的点，
+   这些盒子必须在巡览窗口（1100×780）的第一屏里。 */
+.gap-top { margin-top: var(--kx-space-2); }
+
+/* 传播：三层嵌套；事件到过的层边框变琥珀色。 */
+.layer { border: 2px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); padding: 4px 8px 8px;
+         font-size: var(--kx-text-xs); color: var(--kx-muted); background: var(--kx-inset); }
+#ev-middle, #ev-inner { margin-top: 2px; }
+#ev-middle { background: var(--kx-raised); }
+#ev-inner { height: 30px; background: var(--kx-surface); }
+.layer.hit { border-color: var(--kx-warning); }
+
+/* 监听器管理。 */
+#lm-target { height: 34px; line-height: 30px; text-align: center; border: 2px dashed var(--kx-border-strong);
+             border-radius: var(--kx-radius-sm); color: var(--kx-muted); font-size: var(--kx-text-sm); }
+#lm-target.fired { border-color: var(--kx-success); color: var(--kx-success); }
+
+/* 鼠标：板子有 4px 边框与 10px 内边距（offset 坐标从边框以内算起）。 */
+#mouse-pad { height: 70px; border: 4px solid var(--kx-accent); padding: 10px; border-radius: var(--kx-radius-sm);
+             background: var(--kx-accent-soft); color: var(--kx-text); font-size: var(--kx-text-sm); }
+.hover-row { display: flex; gap: var(--kx-space-2); margin-top: var(--kx-space-2); }
+#hover-a, #hover-b { flex: 1; height: 28px; line-height: 28px; text-align: center; border-radius: var(--kx-radius-sm);
+                     background: var(--kx-inset); border: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+#hover-a.in, #hover-b.in { background: var(--kx-warning-soft); border-color: var(--kx-warning); }
+
+/* 键盘与焦点。 */
+#key-pad, #key-other { height: 32px; line-height: 28px; text-align: center; border: 2px solid var(--kx-border-strong);
+                       border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+#key-pad:focus, #key-other:focus { border-color: var(--kx-accent); background: var(--kx-accent-soft); color: var(--kx-text); }
+#key-text { width: 100%; }
+
+/* 拖放。 */
+.dnd-row { display: flex; gap: var(--kx-space-2); align-items: stretch; }
+#drag-src { width: 90px; height: 54px; line-height: 50px; text-align: center; border-radius: var(--kx-radius);
+            background: var(--kx-accent-soft); color: var(--kx-text); border: 2px solid var(--kx-accent); font-size: var(--kx-text-sm); }
+#drop-zone { flex: 1; min-width: 0; height: 54px; line-height: 50px; text-align: center; border-radius: var(--kx-radius);
+             border: 2px dashed var(--kx-border-strong); color: var(--kx-muted); font-size: var(--kx-text-sm); }
+#drop-zone.over { border-color: var(--kx-success); background: var(--kx-success-soft); }
+#drop-zone.dropped { border-style: solid; border-color: var(--kx-success); background: var(--kx-success-soft); color: var(--kx-success); }
+
+/* 事件对象。 */
+#probe { height: 30px; line-height: 26px; text-align: center; border: 2px solid var(--kx-border); border-radius: var(--kx-radius-sm);
+         font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">events</h1>
+    <p class="kx-subtitle">DOM events from the host: propagation, listeners, and the event object's mouse, keyboard, input and drag details.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<p class="tour-lead">On start the host dispatches synthetic events and injects real input to check every accessor (the log at the bottom);
+the panels then react to your own mouse and keyboard. API names are the C ABI's; C++, Go and Rust spell the same calls their own way.</p>
+<div id="tour-result" data-total="0" data-failed="0">running…</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-mouse">
+    <h2 class="kx-card-title">Mouse</h2>
+    <div class="api">mouse_get_button · mouse_get_client_xy · mouse_get_offset_xy · mouse_get_page_xy · wheel_get_delta · get_related_target</div>
+    <p class="note">Click, double-click or right-click the pad; move between the two boxes below.</p>
+    <div id="mouse-pad">click me (left / double / right)</div>
+    <div class="out gap-top" id="mouse-last">—</div>
+    <div class="hover-row"><div id="hover-a">A</div><div id="hover-b">B</div></div>
+    <div class="out gap-top" id="hover-out">enter: — | leave: —</div>
+  </section>
+
+  <section class="kx-card" id="p-key">
+    <h2 class="kx-card-title">Keyboard &amp; focus</h2>
+    <div class="api">key_get_key · key_get_code · key_get_modifiers · key_get_key_code · key_get_char_code · get_related_target ·
+      input_get_data · input_get_input_type · input_get_is_composing</div>
+    <p class="note">Click the first box and press keys (try Ctrl / Shift); clicking the second box moves the focus. Type into the
+      text box to see what an <code>input</code> event carries.</p>
+    <div id="key-pad" tabindex="0">key pad (click, then type)</div>
+    <div class="out gap-top" id="key-out">—</div>
+    <div id="key-other" class="gap-top" tabindex="0">second box</div>
+    <div class="out gap-top" id="focus-out">—</div>
+    <input id="key-text" class="kx-input gap-top" type="text" placeholder="type here">
+    <div class="out gap-top" id="input-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-dnd">
+    <h2 class="kx-card-title">Drag &amp; drop data</h2>
+    <div class="api">drag_set/get/clear_data · drag_get_type(_count) · drag_get_file(_count) ·
+      drag_set/get_drop_effect · drag_set/get_effect_allowed</div>
+    <p class="note">Drag the chip onto the zone (or let the button inject the same mouse moves). Files dropped from the desktop are listed too.</p>
+    <div class="dnd-row"><div id="drag-src" draggable="true">drag me</div><div id="drop-zone">drop here</div></div>
+    <div class="toolbar">
+      <button id="btn-dnd-simulate" class="kx-btn kx-btn-sm" type="button">Simulate drag</button>
+    </div>
+    <div class="out" id="drag-seq">—</div>
+    <div class="out gap-top" id="drop-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-prop">
+    <h2 class="kx-card-title">Propagation &amp; cancelation</h2>
+    <div class="api">dispatch_event · get_current_target · stop_propagation · prevent_default · get_flags</div>
+    <p class="note">Listeners on all three layers: a bubbling event travels inner → middle → outer; "halt" stops at the middle layer.</p>
+    <div id="ev-outer" class="layer">outer
+      <div id="ev-middle" class="layer">middle
+        <div id="ev-inner" class="layer">inner</div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button id="btn-prop-bubble" class="kx-btn kx-btn-sm" type="button">Bubbling</button>
+      <button id="btn-prop-flat" class="kx-btn kx-btn-sm" type="button">Non-bubbling</button>
+      <button id="btn-prop-stop" class="kx-btn kx-btn-sm" type="button">Stop at middle</button>
+      <button id="btn-prop-cancel" class="kx-btn kx-btn-sm" type="button">Cancel</button>
+    </div>
+    <div class="out" id="prop-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-lm">
+    <h2 class="kx-card-title">Listener management</h2>
+    <div class="api">add_event_listener(_ex) · remove_event_listener · remove_event_listeners</div>
+    <p class="note">Add counting listeners for "tick", remove the newest by id or all at once, then fire it to see which still run.</p>
+    <div id="lm-target">tick target</div>
+    <div class="toolbar">
+      <button id="btn-lm-add" class="kx-btn kx-btn-sm" type="button">Add listener</button>
+      <button id="btn-lm-remove" class="kx-btn kx-btn-sm" type="button">Remove newest</button>
+      <button id="btn-lm-clear" class="kx-btn kx-btn-sm" type="button">Remove all</button>
+      <button id="btn-lm-fire" class="kx-btn kx-btn-sm" type="button">Fire "tick"</button>
+    </div>
+    <div class="out" id="lm-out">listeners=0</div>
+  </section>
+
+  <section class="kx-card" id="p-probe">
+    <h2 class="kx-card-title">Event object</h2>
+    <div class="api">get_type · get_type_tag · get_flags · get_related_target (+ accessors of the wrong kind)</div>
+    <p class="note">A synthetic event is a plain base event: it has no mouse, keyboard or drag details and no related target.</p>
+    <div id="probe">probe target</div>
+    <div class="toolbar">
+      <button id="btn-probe" class="kx-btn kx-btn-sm" type="button">Inspect synthetic event</button>
+    </div>
+    <div class="out" id="probe-out">—</div>
+  </section>
+</div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

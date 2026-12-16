@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — 3D Extension</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 09：没有窗口，程序先从一个目录加载 DOM 元素扩展、再把这张页面加载进文档，确认 <kui-3d-view> 可用，结果写进下面三行。 */
+.stage { display: flex; justify-content: center; padding: var(--kx-space-6) var(--kx-space-5); }
+.sample { width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: var(--kx-space-4); padding: var(--kx-space-5); }
+.facts { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: var(--kx-space-2) var(--kx-space-4); margin: 0; }
+.facts dt { color: var(--kx-muted); font-size: var(--kx-text-sm); }
+.facts dd { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.note { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — 3D Extension</h1>
+    <p class="kx-subtitle">No window: DOM element extensions load from a directory; the 3D extension provides &lt;kui-3d-view&gt;.</p>
+  </div>
+</header>
+<div class="stage">
+  <section class="sample kx-card" aria-label="Extensions">
+    <dl class="facts">
+      <dt>Extension directory</dt><dd id="dir">not checked yet</dd>
+      <dt>Extensions loaded</dt><dd id="count">0</dd>
+      <dt>&lt;kui-3d-view&gt; available</dt><dd id="view">not checked yet</dd>
+    </dl>
+    <p class="note">By default the program loads extensions from its own directory, where the SDK packages put kui_ext_3d and procedural_pbr.filamat.</p>
+  </section>
+</div>
+</body>
+</html>

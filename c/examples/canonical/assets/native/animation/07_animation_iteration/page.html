@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Animation Iteration Count</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：animation-iteration-count（1 / 2 / 3 / infinite 与一条数值可调的轨道，可以是小数），再配 animation-direction。
+   每一趟 1 秒；有限次数的圆点播完停在最后一帧（forwards），小数次数停在最后一趟的中途，infinite 的一直来回跑。 */
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.stage-head .kx-card-title { margin: 0; }
+
+.stage-card { display: flex; flex-direction: column; }
+.stage-note { margin: auto 0 0 0; padding-top: var(--kx-space-4); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.lane { margin-bottom: 10px; }
+.lane:last-child { margin-bottom: 0; }
+.lane-label { display: flex; flex-direction: row; justify-content: space-between; margin-bottom: 4px; font-size: var(--kx-text-sm); }
+.lane-name { font-weight: 600; color: var(--kx-text); }
+.track { position: relative; height: 30px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 15px; }
+/* rail 比轨道内框窄一个圆点的宽度：圆点的 left 从 0% 走到 100%，终点正好贴着轨道右边。 */
+.rail { position: absolute; left: 0; right: 26px; top: 0; bottom: 0; }
+.dot { position: absolute; top: 1px; left: 0%; width: 26px; height: 26px; border-radius: 13px; }
+.dot-1 { background: var(--kx-demo-1); }
+.dot-2 { background: var(--kx-demo-2); }
+.dot-3 { background: var(--kx-demo-3); }
+.dot-4 { background: var(--kx-demo-4); }
+.dot-5 { background: var(--kx-demo-5); }
+
+@keyframes sweep-a { from { left: 0%; } to { left: 100%; } }
+@keyframes sweep-b { from { left: 0%; } to { left: 100%; } }
+
+#stage .dot {
+    animation-duration: 1000ms;
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: forwards;
+    animation-direction: normal;
+}
+#dot1 { animation-iteration-count: 1; }
+#dot2 { animation-iteration-count: 2; }
+#dot3 { animation-iteration-count: 3; }
+#dot4 { animation-iteration-count: infinite; }
+#dot5 { animation-iteration-count: 2.5; }
+/* 重播 = 在两个内容相同、名字不同的 @keyframes 之间来回换：换名字会让动画从头开始。 */
+#stage.run-a .dot { animation-name: sweep-a; }
+#stage.run-b .dot { animation-name: sweep-b; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Animation Iteration Count</h1>
+    <p class="kx-subtitle">animation-iteration-count sets how many passes an animation makes; the host counts the passes from the animation events.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Stage</h2>
+      <span id="plays" class="kx-tag kx-tag-accent">Plays: 1</span>
+    </div>
+    <div id="stage" class="run-a">
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name kx-mono">iteration-count: 1</span><span id="passes1" class="kx-mono kx-muted">passes: 0 / 1</span></div>
+        <div id="track1" class="track"><div class="rail"><div id="dot1" class="dot dot-1"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name kx-mono">iteration-count: 2</span><span id="passes2" class="kx-mono kx-muted">passes: 0 / 2</span></div>
+        <div id="track2" class="track"><div class="rail"><div id="dot2" class="dot dot-2"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name kx-mono">iteration-count: 3</span><span id="passes3" class="kx-mono kx-muted">passes: 0 / 3</span></div>
+        <div id="track3" class="track"><div class="rail"><div id="dot3" class="dot dot-3"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name kx-mono">iteration-count: infinite</span><span id="passes4" class="kx-mono kx-muted">passes: 0 / infinite</span></div>
+        <div id="track4" class="track"><div class="rail"><div id="dot4" class="dot dot-4"></div></div></div>
+      </div>
+      <div class="lane">
+        <div class="lane-label"><span class="lane-name kx-mono">iteration-count: <span id="count5">2.5</span></span><span id="passes5" class="kx-mono kx-muted">passes: 0 / 2.5</span></div>
+        <div id="track5" class="track"><div class="rail"><div id="dot5" class="dot dot-5"></div></div></div>
+      </div>
+    </div>
+    <p class="stage-note">With alternate, every second pass runs backwards. A fractional count stops part-way through its last pass.</p>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="direction">animation-direction</label>
+          <select id="direction" class="kx-select">
+            <option value="normal">normal</option>
+            <option value="alternate">alternate</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="count">Last lane count: <span id="countValue" class="kx-mono">2.5</span></label>
+          <input id="count" class="kx-range" type="range" min="0.5" max="4.5" step="0.5" value="2.5">
+        </div>
+        <button id="replayBtn" class="kx-btn kx-btn-primary" type="button">Replay</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

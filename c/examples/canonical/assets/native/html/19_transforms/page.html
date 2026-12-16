@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Transforms</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：2D 变换（translate / rotate / scale / skew）、transform-origin、变换函数的先后顺序，以及 perspective + rotateY 的 3D 变换。
+   #box 是舞台中央一个 80 × 80 的方块（左上角有一个小色块 #mark，转动之后一眼能看出朝向），虚线框 #ghost 是它没变换时的位置。右边的控件把这些函数拼成 #box 的 transform 与 transform-origin；
+   左下角的读数是引擎变换之后的真实结果：#box 的包围盒（含变换，相对虚线框左上角）、角上小色块与中心圆点的中心位置。order 下拉里 T R S K 是 translate、rotate、scale、skew 的先后。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 192px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: hidden; }
+.slot { position: relative; width: 80px; height: 80px; }
+.ghost { position: absolute; left: 0; top: 0; width: 80px; height: 80px; border: 1px dashed var(--kx-border-strong); border-radius: 8px; }
+.box { position: absolute; left: 0; top: 0; width: 80px; height: 80px; background: var(--kx-demo-1); border-radius: 8px; }
+.core { position: absolute; left: 34px; top: 34px; width: 12px; height: 12px; background: var(--kx-demo-5); border-radius: 6px; }
+.mark { position: absolute; left: 0; top: 0; width: 24px; height: 24px; background: var(--kx-demo-3); border-radius: 8px 0 12px 0; }
+.css-line { margin: var(--kx-space-2) 0 0 0; min-height: 34px; font-size: var(--kx-text-xs); line-height: 17px; color: var(--kx-muted); word-break: break-all; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-2); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-2); }
+.sel-row { flex-wrap: nowrap; gap: var(--kx-space-2); }
+.sel-row .kx-field { flex: 1; min-width: 0; }
+.hint { margin: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Transforms</h1>
+    <p class="kx-subtitle">Translate, rotate, scale, skew, origin, order and 3D.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Transformed box</h2>
+    <div id="stage" class="stage">
+      <div id="slot" class="slot">
+        <div id="ghost" class="ghost"></div>
+        <div id="box" class="box"><span id="mark" class="mark"></span><span id="core" class="core"></span></div>
+      </div>
+    </div>
+    <p id="css" class="css-line kx-mono">-</p>
+    <div class="read">
+      <div class="read-row"><span class="c-name">bounding box (x, y · w × h)</span><span id="rBounds" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">corner marker center (x, y)</span><span id="rMark" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">center dot (x, y)</span><span id="rCore" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Transform</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="tx">translate X: <span id="txValue" class="kx-mono">0px</span></label>
+          <input id="tx" class="kx-range" type="range" min="-60" max="60" step="20" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ty">translate Y: <span id="tyValue" class="kx-mono">0px</span></label>
+          <input id="ty" class="kx-range" type="range" min="-40" max="40" step="20" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="rot">rotate: <span id="rotValue" class="kx-mono">0deg</span></label>
+          <input id="rot" class="kx-range" type="range" min="-180" max="180" step="15" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="scale">scale: <span id="scaleValue" class="kx-mono">1</span></label>
+          <input id="scale" class="kx-range" type="range" min="50" max="200" step="25" value="100">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="skew">skewX: <span id="skewValue" class="kx-mono">0deg</span></label>
+          <input id="skew" class="kx-range" type="range" min="-30" max="30" step="10" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="rotY">3D rotateY: <span id="rotYValue" class="kx-mono">0deg</span></label>
+          <input id="rotY" class="kx-range" type="range" min="0" max="60" step="15" value="0">
+        </div>
+        <div class="kx-row sel-row">
+          <div class="kx-field">
+            <label class="kx-label" for="origin">origin</label>
+            <select id="origin" class="kx-select sm">
+              <option value="center" selected>center</option>
+              <option value="top left">top left</option>
+              <option value="bottom right">bottom right</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="order">order</label>
+            <select id="order" class="kx-select sm">
+              <option value="forward" selected>T R S K</option>
+              <option value="reverse">K S R T</option>
+            </select>
+          </div>
+        </div>
+        <p class="kx-card-hint hint">T translate, R rotate, S scale, K skew</p>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

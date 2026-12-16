@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Data Attributes</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 data-* 属性：状态、优先级、负责人都写在元素的 data-* 属性里，页面的样式用属性选择器跟着它们变；
+   宿主用 getAttribute / setAttribute / removeAttribute / hasAttribute 读、写、删。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tasks { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.task { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-left: 4px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); color: var(--kx-text); cursor: pointer; }
+.task-title { font-weight: 600; font-size: var(--kx-text-md); }
+.badges { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.badge { padding: 1px 8px; border-radius: 10px; background: var(--kx-raised); border: 1px solid var(--kx-border); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.ow { border-style: solid; }
+
+/* 样式跟着 data-* 走 */
+.task[data-status="todo"] { border-left-color: var(--kx-info); }
+.task[data-status="doing"] { border-left-color: var(--kx-warning); }
+.task[data-status="done"] { border-left-color: var(--kx-success); }
+.task[data-priority="3"] .pr { color: var(--kx-danger); border-color: var(--kx-danger); }
+.task:not([data-owner]) .ow { color: var(--kx-faint); border-style: dashed; }
+.task[data-selected] { outline: 2px solid var(--kx-accent); outline-offset: 1px; background: var(--kx-accent-soft); }
+
+.rules { margin: 0; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.7; color: var(--kx-muted); }
+.insp-row { display: flex; flex-direction: row; justify-content: space-between; padding: 3px 0; font-size: var(--kx-text-sm); border-bottom: 1px solid var(--kx-border); }
+.insp-key { font-family: var(--kx-font-mono); color: var(--kx-muted); }
+.insp-val { font-family: var(--kx-font-mono); font-weight: 700; color: var(--kx-text); }
+.sel-name { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.act { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+#log { height: 70px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Data Attributes</h1>
+    <p class="kx-subtitle">State lives in data-* attributes; CSS reacts to them and the host reads, writes and removes them.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tasks</h2>
+      <div class="tasks">
+        <div id="task1" class="task" data-status="todo" data-priority="2" data-owner="ana">
+          <span class="task-title">Write the release notes</span>
+          <span class="badges"><span id="st1" class="badge st">todo</span><span id="pr1" class="badge pr">P2</span><span id="ow1" class="badge ow">@ana</span></span>
+        </div>
+        <div id="task2" class="task" data-status="doing" data-priority="3" data-selected="true">
+          <span class="task-title">Fix the focus ring</span>
+          <span class="badges"><span id="st2" class="badge st">doing</span><span id="pr2" class="badge pr">P3</span><span id="ow2" class="badge ow">unassigned</span></span>
+        </div>
+        <div id="task3" class="task" data-status="done" data-priority="1" data-owner="lee">
+          <span class="task-title">Update the icons</span>
+          <span class="badges"><span id="st3" class="badge st">done</span><span id="pr3" class="badge pr">P1</span><span id="ow3" class="badge ow">@lee</span></span>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Selectors that follow the attributes</h2>
+      <pre class="rules">.task[data-status="doing"]    amber edge
+.task[data-priority="3"] .pr  red badge
+.task:not([data-owner]) .ow   dashed badge
+.task[data-selected]          accent outline</pre>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Inspector</h2>
+      <p class="sel-name">Selected: <span id="selName" class="kx-mono">task2</span></p>
+      <div class="insp-row"><span class="insp-key">data-status</span><span id="inStatus" class="insp-val">doing</span></div>
+      <div class="insp-row"><span class="insp-key">data-priority</span><span id="inPriority" class="insp-val">3</span></div>
+      <div class="insp-row"><span class="insp-key">data-owner</span><span id="inOwner" class="insp-val">(not set)</span></div>
+      <div class="act">
+        <button id="nextBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Next status</button>
+        <button id="raiseBtn" class="kx-btn kx-btn-sm" type="button">Raise priority</button>
+        <button id="assignBtn" class="kx-btn kx-btn-sm" type="button">Set owner</button>
+        <button id="clearBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Clear owner</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Percentage Sizing</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：百分比尺寸——百分比总是相对「包含块」算，但不同属性的基准不同：width 和 margin、padding 的百分比都相对包含块的宽度（所以 padding-top: 10% 是宽度的 10%，不是高度的），
+   height 的百分比相对包含块的高度，而且只有包含块的高度是确定的（写了像素值）才算数；包含块高度是 auto 时 height: 50% 当作 auto。
+   #pc 是容器（宽度、高度由右边的下拉定），#pk 是它的子元素（宽 / 高 / 上内边距 / 左外边距都是百分比），#pg 是 #pk 里的小方块（宽度是 #pk 内容宽的 50%）。
+   左下角的读数是引擎排好版之后的真实结果，旁边写出该用哪条规则。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 240px; padding: 12px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.pc { width: 320px; height: 200px; box-sizing: border-box; background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-border); }
+.pk { width: 50%; height: 50%; margin-left: 5%; padding-top: 10%; box-sizing: border-box; background: var(--kx-demo-1); }
+.pg { display: flex; align-items: center; justify-content: center; width: 50%; height: 24px; background: var(--kx-demo-3); color: #ffffff; font-size: var(--kx-text-xs); font-weight: 600; white-space: nowrap; overflow: hidden; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 100px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1; min-width: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Percentage Sizing</h1>
+    <p class="kx-subtitle">What each percentage is a percentage of.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Percentages in a container</h2>
+    <div id="stage" class="stage">
+      <div id="pc" class="pc"><div id="pk" class="pk"><div id="pg" class="pg">inner 50%</div></div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">child width</span><span id="rWidth" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">inner width</span><span id="rInner" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">child height</span><span id="rHeight" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">height rule</span><span id="rHeightBy" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">padding-top</span><span id="rPad" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">margin-left</span><span id="rMargin" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Container</h2>
+      <div class="pair">
+        <div class="kx-field">
+          <label class="kx-label" for="cw">width</label>
+          <select id="cw" class="kx-select sm">
+            <option value="240px">240px</option>
+            <option value="320px" selected>320px</option>
+            <option value="400px">400px</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ch">height</label>
+          <select id="ch" class="kx-select sm">
+            <option value="160px">160px</option>
+            <option value="200px" selected>200px</option>
+            <option value="auto">auto</option>
+          </select>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Child</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="w">width: <span id="wValue" class="kx-mono">50%</span></label>
+          <input id="w" class="kx-range" type="range" min="25" max="100" step="25" value="50">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="h">height: <span id="hValue" class="kx-mono">50%</span></label>
+          <input id="h" class="kx-range" type="range" min="25" max="100" step="25" value="50">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="pad">padding-top: <span id="padValue" class="kx-mono">10%</span></label>
+          <input id="pad" class="kx-range" type="range" min="0" max="20" step="5" value="10">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ml">margin-left: <span id="mlValue" class="kx-mono">5%</span></label>
+          <input id="ml" class="kx-range" type="range" min="0" max="20" step="5" value="5">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

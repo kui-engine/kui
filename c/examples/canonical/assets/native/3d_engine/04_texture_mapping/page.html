@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Texture Mapping</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 把一张程序化生成的贴图（棋盘格、条纹、渐变、噪声、砖墙）贴到四种基本几何体上：扩展里每个几何体都带 UV 坐标，贴图与实体的 baseColor 相乘。
+   宿主用 createProceduralTexture 造图（两种颜色 + 一个格数 / 条数 / 种子），再用 setEntityTexture 给实体指定贴图、UV 重复次数与采样方式（nearest / linear / mipmap）；
+   页面上的 Texture 一行是向扩展读回的 getTextureInfo（宽、高、有没有 mipmap），Textures 数来自 getSceneStats。换贴图时旧的会先 destroyTexture，所以数量始终是 1。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 64px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 64px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 40px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Texture Mapping</h1>
+    <p class="kx-subtitle">Procedural textures on a plane, a box, a sphere and a cylinder, with UV repeat and sampling modes.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="textures" class="kx-stat-value">—</span><span class="kx-stat-label">Textures</span></div>
+      <div class="kx-stat"><span id="inScene" class="kx-stat-value">—</span><span class="kx-stat-label">In scene</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Texture</dt><dd id="texInfo">—</dd>
+      <dt>Shape</dt><dd id="shapeInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Texture">
+      <h2 class="card-title">Texture</h2>
+      <div class="line"><span class="lab">Shape</span>
+        <select id="shape" class="kx-select" aria-label="Shape">
+          <option value="plane" selected>Plane</option>
+          <option value="box">Box</option>
+          <option value="sphere">Sphere</option>
+          <option value="cylinder">Cylinder</option>
+        </select></div>
+      <div class="line"><span class="lab">Pattern</span>
+        <select id="kind" class="kx-select" aria-label="Pattern">
+          <option value="checker" selected>Checker</option>
+          <option value="stripes">Stripes</option>
+          <option value="gradient">Gradient</option>
+          <option value="noise">Noise</option>
+          <option value="bricks">Bricks</option>
+          <option value="none">None</option>
+        </select></div>
+      <div class="line"><span class="lab">Colours</span>
+        <select id="palette" class="kx-select" aria-label="Colours">
+          <option value="blue" selected>Blue / white</option>
+          <option value="red">Red / yellow</option>
+          <option value="green">Green / black</option>
+        </select></div>
+      <div class="line"><span class="lab">Cells</span><input id="cells" class="kx-range" type="range" min="2" max="16" step="2" value="8"><span id="cellsVal" class="val">8</span></div>
+      <div class="line"><span class="lab">Repeat U</span><input id="repeatU" class="kx-range" type="range" min="1" max="4" step="1" value="1"><span id="repeatUVal" class="val">1</span></div>
+      <div class="line"><span class="lab">Repeat V</span><input id="repeatV" class="kx-range" type="range" min="1" max="4" step="1" value="1"><span id="repeatVVal" class="val">1</span></div>
+      <div class="line"><span class="lab">Sampling</span>
+        <select id="filter" class="kx-select" aria-label="Sampling">
+          <option value="0">Nearest</option>
+          <option value="1">Linear</option>
+          <option value="2" selected>Mipmap</option>
+        </select></div>
+      <div class="line"><span class="lab">Yaw</span><input id="yaw" class="kx-range" type="range" min="0" max="345" step="15" value="30"><span id="yawVal" class="val">30°</span></div>
+      <label class="kx-check"><input id="spin" type="checkbox"> Spin</label>
+    </section>
+  </div>
+</div>
+</body>
+</html>

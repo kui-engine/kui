@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — Window</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 02：一扇窗口加一张页面。点按钮计数、定时器每 250 毫秒走一格（走满 3 格自己停）、右上角切明暗主题；数字与文字都由宿主写进 DOM。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.panel { width: 440px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-3);
+         padding: var(--kx-space-6) var(--kx-space-5); text-align: center; }
+.count { font-size: 56px; font-weight: 800; line-height: 1.1; color: var(--kx-accent); font-family: var(--kx-font-mono); }
+.status { font-size: var(--kx-text-md); color: var(--kx-text); }
+.ticks { font-size: var(--kx-text-sm); color: var(--kx-muted); font-family: var(--kx-font-mono); }
+.actions { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+/* 按钮文字不折行（与 apps/hello_world 同一绕法：列向 flex 居中里的行向 flex，按钮宽度等于最大内容宽度却把两个词折成两行）。 */
+.actions .kx-btn { white-space: nowrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — Window</h1>
+    <p class="kx-subtitle">A native window: this page plus a few lines of host code, a click handler and a timer.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="panel kx-card" aria-label="Window demo">
+    <div id="count" class="count">0</div>
+    <div id="status" class="status">Not clicked yet</div>
+    <div class="actions">
+      <button id="clickBtn" class="kx-btn kx-btn-primary" type="button">Click me</button>
+      <button id="timerBtn" class="kx-btn" type="button">Start timer</button>
+    </div>
+    <div id="ticks" class="ticks">Timer ticks: 0</div>
+  </section>
+</div>
+</body>
+</html>

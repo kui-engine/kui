@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Visibility</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：让元素「看不见」的几种办法，以及它们到底差在哪——visibility: hidden（画不出来，但仍占位、不接收点击）、display: none（不占位，后面的元素补上来）、
+   opacity: 0（画不出来，但仍占位、仍接收点击）、opacity: .5（半透明）。#vC 是被切换的方块，#vA 在它前面、#vD 在它后面，三个并排；
+   下面一行的 #pv 是 visibility: hidden 的外层，里面的 #pk 自己写 visibility: visible——子元素可以把自己重新显示出来（Parent hidden 复选框）。
+   宿主读引擎排好版之后的真实结果：C 占多大、D 从哪里开始、C 中心点下面是哪个元素（命中测试）、点击 C 有没有触发 click。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; flex-direction: column; gap: 14px; height: 196px; padding: 16px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.row { display: flex; flex-direction: row; gap: 8px; align-items: center; }
+.box { display: flex; align-items: center; justify-content: center; flex: none; width: 100px; height: 64px; box-sizing: border-box; border-radius: 8px; color: #ffffff; font-size: var(--kx-text-sm); font-weight: 600; }
+.va { background: var(--kx-demo-1); }
+.vc { background: var(--kx-demo-4); }
+.vd { background: var(--kx-demo-2); }
+.pv { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 8px; background: var(--kx-surface); border-radius: 8px; box-shadow: 0 0 0 1px var(--kx-border); }
+.pk { width: 100px; height: 40px; border-radius: 6px; background: var(--kx-demo-5); visibility: visible; }
+.pt { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Visibility</h1>
+    <p class="kx-subtitle">Hidden, removed or transparent: space, clicks and children behave differently.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Hide the red box</h2>
+    <div id="stage" class="stage">
+      <div id="row" class="row">
+        <div id="vA" class="box va">A</div>
+        <div id="vC" class="box vc">C</div>
+        <div id="vD" class="box vd">D</div>
+      </div>
+      <div id="pv" class="pv">
+        <div id="pk" class="pk"></div>
+        <span class="pt">child of a visibility: hidden parent</span>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">C takes up</span><span id="rSize" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">D starts at x</span><span id="rD" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">element at the centre of C</span><span id="rHit" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">clicks on C</span><span id="rClicks" class="c-val kx-mono">0</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Box C</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="mode">Hide it with</label>
+        <select id="mode" class="kx-select sm">
+          <option value="visible" selected>nothing (visible)</option>
+          <option value="vis">visibility: hidden</option>
+          <option value="none">display: none</option>
+          <option value="op0">opacity: 0</option>
+          <option value="op5">opacity: 0.5</option>
+        </select>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Parent</h2>
+      <label class="kx-check"><input id="ph" type="checkbox"> Parent hidden, child visible</label>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

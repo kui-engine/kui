@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Multi-Cursor and Find</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器的核心编辑能力：多光标（选下一个同名词、选全部、上下加光标）、查找 / 替换小部件（编辑器自己画在右上角）、折叠、小地图、行操作。
+   工具栏的按钮和右边速查表里的快捷键是同一批功能：按钮调编辑器的 Lua 方法，快捷键由编辑器自己处理；底部状态栏读的是编辑器里真实的光标数、匹配数、折叠数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.grp { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-1); }
+.grp .lab { margin-right: var(--kx-space-1); font-size: var(--kx-text-xs); color: var(--kx-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.grp .kx-input { width: 104px; padding-top: 4px; padding-bottom: 4px; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.keys-card { flex: 0 0 232px; min-width: 0; overflow: auto; padding: var(--kx-space-3) var(--kx-space-4); }
+.keys-card h3 { margin: var(--kx-space-3) 0 var(--kx-space-1); font-size: var(--kx-text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--kx-muted); }
+.keys-card h3:first-of-type { margin-top: 0; }
+.keys-card ul { margin: 0; padding: 0; list-style: none; }
+.keys-card li { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-2); padding: 2px 0; font-size: var(--kx-text-sm); color: var(--kx-text); }
+.keys-card kbd { flex: none; white-space: nowrap; padding: 1px 6px; border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); background: var(--kx-inset); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.status { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2) var(--kx-space-5); margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.status b { color: var(--kx-text); font-weight: 600; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Multi-Cursor and Find</h1>
+    <p class="kx-subtitle">Edit in several places at once, search with the editor's find widget, fold blocks and rearrange lines.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Editor commands">
+  <div class="grp"><span class="lab">Cursors</span>
+    <button id="selNext" class="kx-btn kx-btn-sm" type="button">Select next</button>
+    <button id="selAll" class="kx-btn kx-btn-sm" type="button">Select all</button>
+    <button id="addAbove" class="kx-btn kx-btn-sm" type="button">Add above</button>
+    <button id="addBelow" class="kx-btn kx-btn-sm" type="button">Add below</button>
+    <button id="clearCursors" class="kx-btn kx-btn-sm" type="button">Clear</button></div>
+  <div class="grp"><span class="lab">Find</span>
+    <button id="openFind" class="kx-btn kx-btn-sm" type="button">Find</button>
+    <button id="openReplace" class="kx-btn kx-btn-sm" type="button">Replace</button>
+    <button id="replaceOne" class="kx-btn kx-btn-sm" type="button">Replace one</button>
+    <button id="replaceAll" class="kx-btn kx-btn-sm" type="button">Replace all</button></div>
+  <div class="grp"><span class="lab">Edit</span>
+    <input id="insertText" class="kx-input" type="text" value="renamed" aria-label="Text to insert">
+    <button id="insert" class="kx-btn kx-btn-sm" type="button">Insert at all</button>
+    <button id="backspace" class="kx-btn kx-btn-sm" type="button">Backspace</button></div>
+  <div class="grp"><span class="lab">Lines</span>
+    <button id="comment" class="kx-btn kx-btn-sm" type="button">Comment</button>
+    <button id="moveUp" class="kx-btn kx-btn-sm" type="button">Up</button>
+    <button id="moveDown" class="kx-btn kx-btn-sm" type="button">Down</button>
+    <button id="copyDown" class="kx-btn kx-btn-sm" type="button">Copy</button>
+    <button id="delLine" class="kx-btn kx-btn-sm" type="button">Delete</button></div>
+  <div class="grp"><span class="lab">View</span>
+    <button id="minimap" class="kx-btn kx-btn-sm" type="button">Minimap</button>
+    <button id="folding" class="kx-btn kx-btn-sm" type="button">Folding</button>
+    <button id="collapse" class="kx-btn kx-btn-sm" type="button">Collapse</button>
+    <button id="expand" class="kx-btn kx-btn-sm" type="button">Expand</button></div>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="keys-card kx-card" aria-label="Keyboard shortcuts">
+    <h3>Cursors</h3>
+    <ul>
+      <li><span>Next match</span><kbd>Ctrl+D</kbd></li>
+      <li><span>All matches</span><kbd>Ctrl+Shift+L</kbd></li>
+      <li><span>Cursor ↑ / ↓</span><kbd>Ctrl+Alt+↑↓</kbd></li>
+      <li><span>At click</span><kbd>Alt+Click</kbd></li>
+      <li><span>One cursor</span><kbd>Esc</kbd></li>
+      <li><span>Typing</span><kbd>all cursors</kbd></li>
+    </ul>
+    <h3>Find</h3>
+    <ul>
+      <li><span>Find / Replace</span><kbd>Ctrl+F / H</kbd></li>
+      <li><span>Next</span><kbd>Enter</kbd></li>
+      <li><span>Previous</span><kbd>Shift+Enter</kbd></li>
+    </ul>
+    <h3>Lines</h3>
+    <ul>
+      <li><span>Toggle comment</span><kbd>Ctrl+/</kbd></li>
+      <li><span>Move line</span><kbd>Alt+↑↓</kbd></li>
+      <li><span>Copy line</span><kbd>Shift+Alt+↑↓</kbd></li>
+      <li><span>Delete line</span><kbd>Ctrl+Shift+K</kbd></li>
+    </ul>
+  </aside>
+</main>
+<footer class="status kx-card" aria-label="Editor status">
+  <span>Cursors <b id="cursors">1</b></span>
+  <span>Matches <b id="matches">0</b></span>
+  <span>Folded <b id="folded">0</b></span>
+  <span>Lines <b id="lines">0</b></span>
+  <span>Find widget <b id="widget">closed</b></span>
+</footer>
+
+<script type="text/lua">
+local sample = [[# Multi-cursor sample
+# "count" and "total" appear many times below.
+
+def process_items(items):
+    count = 0
+    total = 0.0
+    for item in items:
+        count = count + 1
+        total = total + item.price
+    return count, total
+
+def summarise(reports):
+    count = len(reports)
+    total = sum(r.value for r in reports)
+    average = total / count if count else 0
+    return {
+        "count": count,
+        "total": total,
+        "average": average,
+    }
+]]
+
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+-- 每个按钮：调一个编辑器方法，再把焦点还给编辑器（光标闪烁、快捷键都在编辑器里）。
+local function command(id, fn)
+  byId(id):addEventListener("click", function() fn(); ed:focus() end)
+end
+command("selNext", function() ed:selectNextOccurrence() end)
+command("selAll", function() ed:selectAllOccurrences() end)
+command("addAbove", function() ed:addCursorAbove() end)
+command("addBelow", function() ed:addCursorBelow() end)
+command("clearCursors", function() ed:clearSecondaryCursors() end)
+command("openFind", function() ed:openFindWidget(0) end)
+command("openReplace", function() ed:openFindWidget(1) end)
+-- 小部件里 Enter 只在匹配之间跳；真正替换走编辑器的方法（用的是小部件里已经填好的查找词与替换词）。
+command("replaceOne", function() ed:findWidgetReplaceCurrent() end)
+command("replaceAll", function() ed:findWidgetReplaceAll() end)
+command("comment", function() ed:toggleLineComment() end)
+command("moveUp", function() ed:moveLineUp() end)
+command("moveDown", function() ed:moveLineDown() end)
+command("copyDown", function() ed:copyLineDown() end)
+command("delLine", function() ed:deleteLine() end)
+command("collapse", function() ed:collapseAllFolds() end)
+command("expand", function() ed:expandAllFolds() end)
+
+-- 键盘键入 / 退格 / 回车在多光标时作用于每个光标；insertText / backspace 是编辑器对应的 Lua 方法（同样对每个光标生效），这里给它们各一个按钮。
+command("insert", function() ed:insertText(byId("insertText").value) end)
+command("backspace", function() ed:backspace() end)
+command("minimap", function() ed:setMinimapVisible(not ed:getMinimapVisible()) end)
+command("folding", function() ed:setFoldingEnabled(ed:getFoldingEnabled() == 1 and 0 or 1) end)
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then
+    shown[id] = text
+    byId(id).textContent = text
+  end
+end
+
+local function toggleClass(id, on)
+  local want = on and "on" or "off"
+  if shown["cls" .. id] ~= want then
+    shown["cls" .. id] = want
+    if on then byId(id).classList:add("kx-btn-primary") else byId(id).classList:remove("kx-btn-primary") end
+  end
+end
+
+local function refresh()
+  toggleClass("minimap", ed:getMinimapVisible())
+  toggleClass("folding", ed:getFoldingEnabled() == 1)
+  local foldable = ed:getFoldingEnabled() == 1
+  if shown.foldable ~= foldable then
+    shown.foldable = foldable
+    byId("collapse").disabled = not foldable
+    byId("expand").disabled = not foldable
+  end
+  show("cursors", tostring(ed:getCursorCount()))
+  show("matches", tostring(ed:findCount()))
+  show("folded", tostring(ed:getFoldedCount()))
+  show("lines", tostring(ed:getLineCount()))
+  if ed:isFindWidgetVisible() == 1 then
+    local pattern = ed:getFindWidgetPattern()
+    show("widget", pattern ~= "" and ("'" .. pattern .. "'") or "open")
+  else
+    show("widget", "closed")
+  end
+end
+
+ed:setValue(sample)
+ed:setLanguage("python")
+syncTheme()
+ed:setCaret(4, 6)      -- 光标放在第一个 count 里，Ctrl+D 马上有东西可选
+ed:focus()
+refresh()
+setInterval(refresh, 100)
+</script>
+</body>
+</html>

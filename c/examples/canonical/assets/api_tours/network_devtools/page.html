@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — HTTP client &amp; DevTools commands</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin: var(--kx-space-2) 0; }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+
+/* ---- 本巡览演示用的样式（宿主读回的盒模型与用例依赖 #box-target 的尺寸，改了要同步用例） ----
+   注入面板排在第一行：宿主启动时往 #inj-target / #wheel-box 的中心注入真实鼠标输入，命中测试只认视口内的点。 */
+.sandbox { margin-bottom: var(--kx-space-2); padding: var(--kx-space-2); border: 1px dashed var(--kx-border-strong);
+           border-radius: var(--kx-radius-sm); background: var(--kx-inset); }
+#http-body { max-height: 48px; overflow: hidden; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted);
+             overflow-wrap: anywhere; }
+.inputs { display: flex; gap: var(--kx-space-2); margin-top: var(--kx-space-2); }
+.inputs .kx-input { flex: 1; min-width: 0; }
+#wheel-box { display: inline-block; margin-left: var(--kx-space-2); padding: 6px 12px; border-radius: var(--kx-radius-sm);
+             background: var(--kx-info-soft); color: var(--kx-info); }
+#cdp-target { display: inline-block; padding: 4px 10px; border-radius: var(--kx-radius-sm); background: var(--kx-raised);
+              border: 1px solid var(--kx-border); }
+#cdp-target[data-cdp] { background: var(--kx-warning-soft); border-color: var(--kx-warning); }
+/* 盒模型：120×40 内容、10px padding、4px 边框、6px margin（content-box）。 */
+#box-target { box-sizing: content-box; width: 120px; height: 40px; padding: 10px; border: 4px solid var(--kx-info); margin: 6px;
+              background: var(--kx-info-soft); color: var(--kx-text); font-size: var(--kx-text-xs); }
+#p-inspect .out { margin-top: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">HTTP client &amp; DevTools commands</h1>
+    <p class="kx-subtitle">Loopback HTTP against the window's own DevTools server, in-process CDP commands, injected input and box models.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<p class="tour-lead">No internet needed: the window's DevTools server is a loopback HTTP server (/json/version), and a port with no
+listener gives a transport error. On start the host runs every call once and checks the result (the log at the bottom). API names are the C ABI's.</p>
+<div id="tour-result" data-total="0" data-failed="0">running…</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-inject">
+    <h2 class="kx-card-title">Input injection</h2>
+    <div class="api">devtools_dispatch_mouse_event · devtools_dispatch_key_event ·
+      devtools_dispatch_ime_event</div>
+    <p class="note">Synthetic input goes through the same dispatch path as real input: the
+      button counts clicks, the inputs receive keys and an IME composition, the tag beside it counts wheel
+      events.</p>
+    <div class="sandbox">
+      <button id="inj-target" class="kx-btn kx-btn-sm" type="button">clicks=0</button><span id="wheel-box">wheel=0</span>
+      <div class="inputs"><input id="inj-input" class="kx-input" value=""><input id="ime-input" class="kx-input" value=""></div>
+    </div>
+    <div class="toolbar">
+      <button id="btn-inj-click" class="kx-btn kx-btn-sm" type="button">Synthetic click</button>
+      <button id="btn-inj-type" class="kx-btn kx-btn-sm" type="button">Type "kui"</button>
+      <button id="btn-inj-ime" class="kx-btn kx-btn-sm" type="button">IME compose</button>
+      <button id="btn-inj-wheel" class="kx-btn kx-btn-sm" type="button">Wheel</button>
+    </div>
+    <div class="out" id="inj-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-http">
+    <h2 class="kx-card-title">HTTP client (loopback)</h2>
+    <div class="api">http_client_create · set_user_agent · fetch_sync · fetch_async ·
+      fetch_async_on_main_thread · cancel_all · response_get_status / body / content_type / error</div>
+    <p class="note">GET the DevTools server's /json/version (JSON), a closed port (connection error)
+      and a malformed URL.</p>
+    <div class="toolbar">
+      <button id="btn-http-main" class="kx-btn kx-btn-sm" type="button">GET (main thread callback)</button>
+      <button id="btn-http-sync" class="kx-btn kx-btn-sm" type="button">GET (sync)</button>
+      <button id="btn-http-closed" class="kx-btn kx-btn-sm" type="button">Closed port</button>
+      <button id="btn-http-bad" class="kx-btn kx-btn-sm" type="button">Bad URL</button>
+      <button id="btn-http-cancel" class="kx-btn kx-btn-sm" type="button">Worker + cancel all</button>
+    </div>
+    <div class="out" id="http-out">—</div>
+    <div id="http-body">—</div>
+  </section>
+
+  <section class="kx-card" id="p-cdp">
+    <h2 class="kx-card-title">DevTools commands</h2>
+    <div class="api">window_get_devtools_port · window_get_devtools_url · window_start_devtools · devtools_dispatch_command</div>
+    <p class="note">Raw CDP JSON in, JSON response out, no WebSocket: DOM.setAttribute marks the tag
+      (highlighted); an unknown method answers with an error object.</p>
+    <div class="sandbox"><span id="cdp-target">CDP target</span></div>
+    <div class="toolbar">
+      <button id="btn-cdp-attr" class="kx-btn kx-btn-sm" type="button">DOM.setAttribute</button>
+      <button id="btn-cdp-metrics" class="kx-btn kx-btn-sm" type="button">Page.getLayoutMetrics</button>
+      <button id="btn-cdp-unknown" class="kx-btn kx-btn-sm" type="button">Unknown method</button>
+    </div>
+    <div class="out" id="cdp-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-box">
+    <h2 class="kx-card-title">Box model</h2>
+    <div class="api">devtools_get_box_model · element_get_bounding_rect</div>
+    <p class="note">120×40 content, 10 px padding, 4 px border, 6 px margin: the content, padding,
+      border and margin quads, compared with the bounding rect.</p>
+    <div class="sandbox"><div id="box-target">box target</div></div>
+    <div class="toolbar">
+      <button id="btn-box" class="kx-btn kx-btn-sm" type="button">Read box model</button>
+    </div>
+    <div class="out" id="box-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-inspect">
+    <h2 class="kx-card-title">Inspect Element</h2>
+    <div class="api">document_set_inspector_enabled · document_get_inspector_enabled · document_set_inspect_callback · window_devtools_push_inspect_element · window_devtools_launch_browser</div>
+    <p class="note">With the inspector on, right-clicking the page offers "Inspect Element"; the callback shows
+      the element here and selects it in the connected DevTools. "Push" selects the box target there too;
+      "Open" opens DevTools in your browser (not part of the automatic run).</p>
+    <div class="toolbar">
+      <button id="btn-inspect-toggle" class="kx-btn kx-btn-sm" type="button">Inspector</button>
+      <button id="btn-inspect-push" class="kx-btn kx-btn-sm" type="button">Push #box-target</button>
+      <button id="btn-inspect-open" class="kx-btn kx-btn-sm" type="button">Open in browser</button>
+    </div>
+    <div class="out" id="inspect-out">—</div>
+  </section>
+</div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

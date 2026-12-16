@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Min/Max Sizes</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：min-width / max-width / min-height / max-height——给一个「想要的」尺寸（百分比宽度、像素高度）再设上下限，最终尺寸是夹取之后的结果：
+   先受 max 限制、再受 min 限制，所以 min 大于 max 时 min 说了算。#mw 是一条宽度条（宽度是容器的百分比），#mh 是一个固定宽度的方块（高度是像素）。
+   右边的控件写这几个属性，左下角的读数是引擎排好版之后的真实结果：条的宽度、方块的高度，以及按规则推出来的「是哪一条规则决定了它」。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 252px; padding: 10px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.wrapw { width: 100%; background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-border); }
+.bar { display: flex; align-items: center; width: 60%; height: 36px; padding: 0 12px; box-sizing: border-box; border-radius: 6px; background: var(--kx-demo-1); color: #ffffff; font-size: var(--kx-text-xs); font-weight: 600; }
+.hbox { display: flex; align-items: center; justify-content: center; width: 140px; height: 80px; margin-top: 12px; border-radius: 6px; background: var(--kx-demo-2); color: #ffffff; font-size: var(--kx-text-xs); font-weight: 600; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1; min-width: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Min/Max Sizes</h1>
+    <p class="kx-subtitle">A wanted size, clamped by min and max in width and height.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Clamped sizes</h2>
+    <div id="stage" class="stage">
+      <div id="mwWrap" class="wrapw"><div id="mw" class="bar">Width bar</div></div>
+      <div id="mh" class="hbox">Height box</div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">bar width</span><span id="rWidth" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">width decided by</span><span id="rWidthBy" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">box height</span><span id="rHeight" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">height decided by</span><span id="rHeightBy" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Width</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="w">width: <span id="wValue" class="kx-mono">60%</span></label>
+          <input id="w" class="kx-range" type="range" min="20" max="100" step="20" value="60">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="minW">min-width</label>
+            <select id="minW" class="kx-select sm">
+              <option value="0px" selected>0</option>
+              <option value="120px">120px</option>
+              <option value="200px">200px</option>
+              <option value="300px">300px</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="maxW">max-width</label>
+            <select id="maxW" class="kx-select sm">
+              <option value="none" selected>none</option>
+              <option value="160px">160px</option>
+              <option value="240px">240px</option>
+              <option value="320px">320px</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Height</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="h">height: <span id="hValue" class="kx-mono">80px</span></label>
+          <input id="h" class="kx-range" type="range" min="40" max="160" step="40" value="80">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="minH">min-height</label>
+            <select id="minH" class="kx-select sm">
+              <option value="0px" selected>0</option>
+              <option value="60px">60px</option>
+              <option value="100px">100px</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="maxH">max-height</label>
+            <select id="maxH" class="kx-select sm">
+              <option value="none" selected>none</option>
+              <option value="60px">60px</option>
+              <option value="100px">100px</option>
+              <option value="140px">140px</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

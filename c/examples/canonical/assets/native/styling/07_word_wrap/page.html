@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Word Wrap</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：文字在盒子里怎么换行、放不下的时候怎么办——overflow-wrap（长单词能不能从中间断开）、word-break（任何字符之间都能断）、white-space（nowrap 不换行、
+   pre-wrap 保留空格再换行）、overflow（visible 画出盒子 / hidden 裁掉）、text-overflow: ellipsis（裁掉的地方画省略号，要求单行 + overflow: hidden）、max-height + overflow: hidden（按行数截断）。
+   #wbox 是被切换的盒子：宽度由滑块决定，字号 13px、行高 20px 写死，所以「行数」= 内容高度 ÷ 20。
+   宿主把控件的取值写成 #wbox 的内联样式，再读引擎排好版之后的真实结果：一共排了几行、文字是否比盒子宽（scrollWidth）、是否比盒子高（scrollHeight）。 */
+.side { width: 320px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; flex-direction: column; justify-content: flex-start; height: 200px; padding: 16px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); overflow: hidden; }
+.wbox { flex: none; box-sizing: border-box; width: 200px; padding: 8px 10px; font-size: 13px; line-height: 20px; color: var(--kx-text); background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: 6px; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Word Wrap</h1>
+    <p class="kx-subtitle">How text wraps, breaks and gets cut off when the box is too narrow.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Text in a box</h2>
+    <div class="stage"><div id="wbox" class="wbox">The quick brown fox jumps over the lazy dog while the sun sets slowly behind the hills.</div></div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Lines laid out</span><span id="rLines" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Text wider than the box</span><span id="rWide" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Text taller than the box</span><span id="rTall" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">The box</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="sample">Sample text</label>
+          <select id="sample" class="kx-select sm">
+            <option value="prose" selected>short words</option>
+            <option value="word">one very long word</option>
+            <option value="hash">a long checksum</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="width">Box width <span id="widthVal" class="kx-mono">200 px</span></label>
+          <input id="width" class="kx-range" type="range" min="120" max="320" step="20" value="200">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="wrap">overflow-wrap</label>
+            <select id="wrap" class="kx-select sm">
+              <option value="normal" selected>normal</option>
+              <option value="break-word">break-word</option>
+              <option value="anywhere">anywhere</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="brk">word-break</label>
+            <select id="brk" class="kx-select sm">
+              <option value="normal" selected>normal</option>
+              <option value="break-all">break-all</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="space">white-space</label>
+            <select id="space" class="kx-select sm">
+              <option value="normal" selected>normal</option>
+              <option value="nowrap">nowrap</option>
+              <option value="pre-wrap">pre-wrap</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="cut">Too long?</label>
+            <select id="cut" class="kx-select sm">
+              <option value="show" selected>show it all</option>
+              <option value="clip">overflow: hidden</option>
+              <option value="ellipsis">hidden + ellipsis</option>
+              <option value="clamp">clamp to 2 lines</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Game UI</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个由小游戏驱动的 HUD：宿主持有玩家（位置、HP / MP、护盾、药水与专注的冷却）、三只敌人与任务进度，页面上的血条 / 蓝条 / 分数 / 小地图 / 敌人框 / 任务 / 战斗记录 / 快捷栏都是这份状态的映射。
+   版面是一棵不重叠的 flex 树：上排（左：生命与法力，中：敌人框，右：分数 + 小地图 + 任务）、中排（左下：战斗记录）、下排（居中的快捷栏）；小地图是 10×10 的格子（每格 12 px），分数在小地图上方，两者不会叠在一起。
+   游戏结束 / 任务完成时盖一层 .overlay（hidden 切换）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.scene { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: var(--kx-space-2); padding: var(--kx-space-3); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-lg); background: linear-gradient(180deg, var(--kx-inset) 0%, var(--kx-bg) 100%); overflow: hidden; }
+.top { display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.vitals { width: 250px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.bar-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.bar-label { width: 24px; flex: none; font-size: var(--kx-text-xs); font-weight: 700; }
+.bar-hp .bar-label { color: var(--kx-danger); }
+.bar-mp .bar-label { color: var(--kx-info); }
+.bar { flex: 1 1 0; min-width: 0; height: 12px; background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: 6px; overflow: hidden; }
+.fill { height: 100%; width: 0; border-radius: 6px; }
+.fill-hp { background: var(--kx-danger); }
+.fill-hp.low { background: var(--kx-warning); }
+.fill-mp { background: var(--kx-info); }
+.fill-enemy { background: var(--kx-demo-3); }
+.bar-num { width: 64px; flex: none; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.targets { width: 224px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.enemy { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.enemy-name { width: 86px; flex: none; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.enemy .bar { height: 8px; border-radius: 4px; }
+.enemy .fill { border-radius: 4px; }
+.enemy .bar-num { width: 54px; }
+.enemy.dead .enemy-name, .enemy.dead .bar-num { color: var(--kx-faint); text-decoration: line-through; }
+.right { width: 200px; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.score { font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-warning); }
+.minimap { position: relative; width: 122px; height: 122px; flex: none; background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+.dot { position: absolute; width: 8px; height: 8px; border-radius: 4px; }
+.dot.player { background: var(--kx-success); }
+.dot.enemy { background: var(--kx-danger); }
+.quest { width: 200px; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.quest h3 { margin: 0 0 2px 0; font-size: var(--kx-text-sm); font-weight: 700; color: var(--kx-warning); }
+.quest p { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.quest .bar { height: 6px; border-radius: 3px; }
+.fill-quest { background: var(--kx-warning); border-radius: 3px; }
+.mid { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; align-items: flex-end; }
+.feed { width: 320px; display: flex; flex-direction: column; gap: 2px; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.feed-line { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.feed-line:last-child { color: var(--kx-text); font-weight: 600; }
+.bottom { display: flex; flex-direction: row; justify-content: center; }
+.hotbar { display: flex; flex-direction: row; gap: 4px; padding: 6px; background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.slot { position: relative; width: 56px; height: 56px; padding: 0; background: var(--kx-raised); border: 2px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-size: 22px; line-height: 52px; text-align: center; color: var(--kx-text); cursor: pointer; }
+.slot:hover { border-color: var(--kx-border-strong); }
+.slot:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 1px; }
+.slot.active { border-color: var(--kx-warning); }
+.slot.low { opacity: 0.45; }
+.slot.cooling { opacity: 0.7; }
+.slot .key { position: absolute; top: 1px; left: 5px; font-family: var(--kx-font); font-size: 10px; line-height: 14px; color: var(--kx-faint); }
+.slot .cd { position: absolute; bottom: 1px; right: 5px; font-family: var(--kx-font); font-size: 10px; line-height: 14px; font-weight: 700; color: var(--kx-danger); }
+.overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: row; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
+.overlay[hidden] { display: none; }
+.over-card { display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-2); padding: var(--kx-space-5) var(--kx-space-6); background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-lg); box-shadow: var(--kx-shadow); }
+.over-title { margin: 0; font-size: var(--kx-text-2xl); font-weight: 700; color: var(--kx-text); }
+.over-sub { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-md); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Game UI</h1>
+    <p class="kx-subtitle">Arrows / WASD move, 1-8 or a click casts. Defeat the three elementals.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div id="scene" class="scene">
+  <div class="top">
+    <div id="vitals" class="vitals">
+      <div class="bar-row bar-hp"><span class="bar-label">HP</span><div class="bar" role="progressbar" aria-label="Health"><div id="hpFill" class="fill fill-hp"></div></div><span id="hpNum" class="bar-num"></span></div>
+      <div class="bar-row bar-mp"><span class="bar-label">MP</span><div class="bar" role="progressbar" aria-label="Mana"><div id="mpFill" class="fill fill-mp"></div></div><span id="mpNum" class="bar-num"></span></div>
+    </div>
+    <div id="targets" class="targets" aria-label="Enemies">
+      <div id="enemy0" class="enemy"><span class="enemy-name">Fire Elemental I</span><div class="bar"><div id="enemyFill0" class="fill fill-enemy"></div></div><span id="enemyNum0" class="bar-num"></span></div>
+      <div id="enemy1" class="enemy"><span class="enemy-name">Fire Elemental II</span><div class="bar"><div id="enemyFill1" class="fill fill-enemy"></div></div><span id="enemyNum1" class="bar-num"></span></div>
+      <div id="enemy2" class="enemy"><span class="enemy-name">Fire Elemental III</span><div class="bar"><div id="enemyFill2" class="fill fill-enemy"></div></div><span id="enemyNum2" class="bar-num"></span></div>
+    </div>
+    <div class="right">
+      <div id="score" class="score"></div>
+      <div id="minimap" class="minimap" role="img" aria-label="Minimap"></div>
+      <div id="quest" class="quest"><h3>Quest: Dragon's Lair</h3><p id="questText"></p><div class="bar" role="progressbar" aria-label="Quest progress"><div id="questFill" class="fill fill-quest"></div></div></div>
+    </div>
+  </div>
+  <div class="mid">
+    <div id="feed" class="feed" role="log" aria-label="Combat log"></div>
+  </div>
+  <div class="bottom">
+    <div id="hotbar" class="hotbar" role="toolbar" aria-label="Hotbar">
+      <button id="slot0" class="slot active" type="button" data-slot="0" aria-label="Sword (1)"><span class="key">1</span>⚔<span id="cd0" class="cd"></span></button>
+      <button id="slot1" class="slot" type="button" data-slot="1" aria-label="Shield (2)"><span class="key">2</span>🛡<span id="cd1" class="cd"></span></button>
+      <button id="slot2" class="slot" type="button" data-slot="2" aria-label="Potion (3)"><span class="key">3</span>🧪<span id="cd2" class="cd"></span></button>
+      <button id="slot3" class="slot" type="button" data-slot="3" aria-label="Fire (4)"><span class="key">4</span>🔥<span id="cd3" class="cd"></span></button>
+      <button id="slot4" class="slot" type="button" data-slot="4" aria-label="Frost (5)"><span class="key">5</span>❄<span id="cd4" class="cd"></span></button>
+      <button id="slot5" class="slot" type="button" data-slot="5" aria-label="Lightning (6)"><span class="key">6</span>⚡<span id="cd5" class="cd"></span></button>
+      <button id="slot6" class="slot" type="button" data-slot="6" aria-label="Heal (7)"><span class="key">7</span>💚<span id="cd6" class="cd"></span></button>
+      <button id="slot7" class="slot" type="button" data-slot="7" aria-label="Focus (8)"><span class="key">8</span>🎯<span id="cd7" class="cd"></span></button>
+    </div>
+  </div>
+  <div id="overlay" class="overlay" role="dialog" aria-label="Game result" hidden>
+    <div class="over-card"><h2 id="overTitle" class="over-title"></h2><p id="overSub" class="over-sub"></p><button id="restartBtn" class="kx-btn kx-btn-primary" type="button">Play again</button></div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Typography</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：font-size / font-weight / line-height / letter-spacing / text-align / text-decoration / text-transform。
+   #sample 是一段可以改样式的文字（放在固定高度、overflow: hidden 的舞台里，字大了多出来的行被裁掉）；右边的控件把这几个属性写成 #sample 的内联样式，
+   下面的读数是引擎排好版之后的真实结果：段落的包围盒大小、计算出来的 font-size、一行有多高（#probe 是同样字体设置、不可见的单字母段落，量它的高），以及据此数出来的行数。 */
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.stage { position: relative; height: 196px; padding: var(--kx-space-3) var(--kx-space-4); overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+#probe { position: absolute; left: 0; top: 0; margin: 0; visibility: hidden; font-size: 16px; font-weight: 400; line-height: 1.5; letter-spacing: 0px; }
+#sample { margin: 0; font-size: 16px; font-weight: 400; line-height: 1.5; letter-spacing: 0px; text-align: left; text-decoration: none; text-transform: none; color: var(--kx-text); }
+.tbl { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 96px; font-weight: 600; color: var(--kx-text); }
+.c-how { flex: 1; color: var(--kx-muted); }
+.c-val { width: 110px; text-align: right; font-weight: 700; color: var(--kx-text); }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); flex-wrap: nowrap; }
+.pair .kx-field { flex: 1; min-width: 0; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side > .kx-card { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Typography</h1>
+    <p class="kx-subtitle">Restyle a paragraph and measure what the engine lays out.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Specimen</h2>
+      <span id="lines" class="kx-tag kx-tag-accent">Lines: 3</span>
+    </div>
+    <div class="stage">
+      <p id="probe" aria-hidden="true">X</p>
+      <p id="sample">KUI lays text out with a real shaper: kerning, line breaking and bidirectional runs all come from the engine. Change the controls to see how each property reshapes this paragraph.</p>
+    </div>
+    <div class="tbl">
+      <div class="tbl-row"><span class="c-name">box size</span><span class="c-how">paragraph width × height</span><span id="boxSize" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">font-size</span><span class="c-how">computed</span><span id="fontSize" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">line-height</span><span class="c-how">one line, measured</span><span id="lineHeight" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">lines</span><span class="c-how">box height / one line</span><span id="lineCount" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Text properties</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="size">font-size: <span id="sizeValue" class="kx-mono">16px</span></label>
+          <input id="size" class="kx-range" type="range" min="12" max="32" step="2" value="16">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="lh">line-height: <span id="lhValue" class="kx-mono">1.5</span></label>
+          <input id="lh" class="kx-range" type="range" min="1" max="2.5" step="0.25" value="1.5">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="ls">letter-spacing: <span id="lsValue" class="kx-mono">0px</span></label>
+          <input id="ls" class="kx-range" type="range" min="0" max="6" step="1" value="0">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="weight">font-weight</label>
+            <select id="weight" class="kx-select sm">
+              <option value="300">300 light</option>
+              <option value="400" selected>400 regular</option>
+              <option value="600">600 semibold</option>
+              <option value="700">700 bold</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="align">text-align</label>
+            <select id="align" class="kx-select sm">
+              <option value="left" selected>left</option>
+              <option value="center">center</option>
+              <option value="right">right</option>
+              <option value="justify">justify</option>
+            </select>
+          </div>
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="deco">text-decoration</label>
+            <select id="deco" class="kx-select sm">
+              <option value="none" selected>none</option>
+              <option value="underline">underline</option>
+              <option value="line-through">line-through</option>
+              <option value="overline">overline</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="transform">text-transform</label>
+            <select id="transform" class="kx-select sm">
+              <option value="none" selected>none</option>
+              <option value="uppercase">uppercase</option>
+              <option value="lowercase">lowercase</option>
+              <option value="capitalize">capitalize</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

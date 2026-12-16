@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Media Queries</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：媒体查询——@media 里的条件按窗口（视口）当前的尺寸求值，条件成立时里面的规则才生效。
+   上面的「试一个条件」：下拉或输入框给出一个条件，宿主把它写成 <style id="mqRule"> 里的一条 @media 规则（条件成立时让 #mqProbe 的 opacity 从 0.35 变成 1），
+   再读引擎算出来的 #mqProbe 计算值，所以「matches / does not match」是引擎真实求值的结果；改窗口尺寸（下面四个按钮真的改原生窗口大小，拖边框也一样）条件会跟着重新求值。
+   下面的「六张卡片」是页面自己样式表里的两条 @media：视口宽 700px 以内两列、500px 以内一列，宿主读卡片实际排成几列。 */
+#themeBtn { flex: none; white-space: nowrap; }
+.top { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.try { display: flex; flex-direction: row; gap: var(--kx-space-3); align-items: flex-end; }
+.try .kx-field { flex: 1; min-width: 0; }
+.kx-select.sm, .kx-input.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.probe { flex: none; width: 14px; height: 14px; margin-bottom: 11px; border-radius: 7px; background: var(--kx-success); opacity: 0.35; }
+.sizes { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.sizes .lbl { font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); margin-right: var(--kx-space-2); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kx-space-3); }
+.mc { padding: 12px 8px; border-radius: 8px; text-align: center; font-size: var(--kx-text-sm); font-weight: 700; color: #ffffff; }
+.mc1 { background: var(--kx-demo-1); } .mc2 { background: var(--kx-demo-2); } .mc3 { background: var(--kx-demo-3); }
+.mc4 { background: var(--kx-demo-4); } .mc5 { background: var(--kx-demo-5); } .mc6 { background: var(--kx-demo-1); }
+@media (max-width: 700px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 500px) { .cards { grid-template-columns: 1fr; } }
+</style>
+<style id="mqRule"></style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Media Queries</h1>
+    <p class="kx-subtitle">Rules that switch on and off with the size of the window.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-stack">
+  <section class="kx-card top">
+    <h2 class="kx-card-title">Try a condition</h2>
+    <div class="try">
+      <div class="kx-field">
+        <label class="kx-label" for="preset">Examples</label>
+        <select id="preset" class="kx-select sm">
+          <option value="(max-width: 700px)" selected>(max-width: 700px)</option>
+          <option value="(min-width: 900px)">(min-width: 900px)</option>
+          <option value="(min-width: 600px) and (max-width: 899px)">(min-width: 600px) and (max-width: 899px)</option>
+          <option value="(orientation: portrait)">(orientation: portrait)</option>
+          <option value="(min-aspect-ratio: 4/3)">(min-aspect-ratio: 4/3)</option>
+          <option value="(min-width: 40em)">(min-width: 40em)</option>
+          <option value="(min-width: 48rem)">(min-width: 48rem)</option>
+          <option value="(width >= 700px)">(width &gt;= 700px)</option>
+          <option value="(500px <= width < 900px)">(500px &lt;= width &lt; 900px)</option>
+          <option value="not (min-width: 700px)">not (min-width: 700px)</option>
+          <option value="(max-width: 500px), (min-width: 900px)">(max-width: 500px), (min-width: 900px)</option>
+        </select>
+      </div>
+      <div class="kx-field">
+        <label class="kx-label" for="mq">Or type your own</label>
+        <input id="mq" class="kx-input sm" type="text" value="(max-width: 700px)">
+      </div>
+      <div id="mqProbe" class="probe"></div>
+    </div>
+    <div class="sizes">
+      <span class="lbl">Window width</span>
+      <button id="w480" class="kx-btn kx-btn-sm" type="button">480</button>
+      <button id="w640" class="kx-btn kx-btn-sm" type="button">640</button>
+      <button id="w800" class="kx-btn kx-btn-sm" type="button">800</button>
+      <button id="w1000" class="kx-btn kx-btn-sm" type="button">1000</button>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">The condition</span><span id="rResult" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Window</span><span id="rWindow" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <section class="kx-card">
+    <h2 class="kx-card-title">Six cards</h2>
+    <div id="cards" class="cards">
+      <div id="mc1" class="mc mc1">1</div>
+      <div id="mc2" class="mc mc2">2</div>
+      <div id="mc3" class="mc mc3">3</div>
+      <div id="mc4" class="mc mc4">4</div>
+      <div id="mc5" class="mc mc5">5</div>
+      <div id="mc6" class="mc mc6">6</div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Columns</span><span id="rCols" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Debug Draw</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 物理调试绘制：Bullet 把物理世界里每个碰撞体的线框（还有约束坐标轴、AABB、接触点）画在 3D 画面上，看到的是「物理眼里的世界」，不是渲染网格。
+   场景：地面与平台（静态，线框绿色）、一个盒子与一个球（动态，活动时白色、休眠后变绿）、一个只有碰撞体没有网格的胶囊（只在线框里看得见）、一对铰链（静态锚 + 摆，约束坐标轴三色）。
+   Meshes 关掉渲染网格只剩线框；Collider mismatch 把球的网格放大到 1.4 倍而碰撞体不变——线框暴露「网格与碰撞体不一致」。帧循环归宿主（物理一直暂停，Play 时每一拍 stepPhysics(1)），Drop 把动态体放回空中。
+   读数全是向扩展读回的：线数 getPhysicsDebugLineCount、每条线的端点与颜色 getPhysicsDebugLine（按颜色分组计数，盒子线框的端点范围、球的线框半径）、调试模式 getPhysicsDebugMode、盒心 / 球心 getRigidbodyPosition。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 44px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2) var(--kx-space-3); }
+.checks .kx-check { font-size: var(--kx-text-sm); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.mono { font-family: var(--kx-font-mono); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Debug Draw</h1>
+    <p class="kx-subtitle">The physics world as Bullet sees it, drawn over the scene.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="lines" class="kx-stat-value">—</span><span class="kx-stat-label">Lines</span></div>
+      <div class="kx-stat"><span id="active" class="kx-stat-value">—</span><span class="kx-stat-label">Active (white)</span></div>
+      <div class="kx-stat"><span id="sleeping" class="kx-stat-value">—</span><span class="kx-stat-label">Asleep (green)</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Extras</dt><dd id="extraInfo">—</dd>
+      <dt>Box</dt><dd id="boxInfo">—</dd>
+      <dt>Sphere</dt><dd id="sphereInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Debug drawing">
+      <h2 class="card-title">Debug drawing</h2>
+      <div class="checks">
+        <label class="kx-check"><input id="debugOn" type="checkbox" checked> Lines</label>
+        <label class="kx-check"><input id="axesOn" type="checkbox" checked> Constraint axes</label>
+        <label class="kx-check"><input id="aabbOn" type="checkbox"> AABB</label>
+        <label class="kx-check"><input id="contactsOn" type="checkbox"> Contacts</label>
+      </div>
+      <p id="modeInfo" class="info mono">—</p>
+    </section>
+    <section class="panel kx-card" aria-label="Meshes">
+      <h2 class="card-title">Meshes</h2>
+      <div class="checks">
+        <label class="kx-check"><input id="meshesOn" type="checkbox" checked> Show meshes</label>
+        <label class="kx-check"><input id="mismatchOn" type="checkbox"> Collider mismatch</label>
+      </div>
+      <p class="info">The capsule has a collider but no mesh: only its wireframe is visible.</p>
+    </section>
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation <span id="frame" class="kx-tag">Step 0</span></h2>
+      <div class="btn-row">
+        <button id="play" class="kx-btn kx-btn-sm" type="button">Play</button>
+        <button id="drop" class="kx-btn kx-btn-sm" type="button">Drop</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+      <div class="btn-row">
+        <button id="step1" class="kx-btn kx-btn-sm" type="button">Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button">Step x10</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — Window</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin: var(--kx-space-2) 0; }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+
+/* ---- 本巡览：会让渲染停下、断开检查器或弹系统菜单的按钮用虚线框标出，自检从不按它们。 */
+.manual { border-style: dashed; }
+#ime-input { width: 100%; margin: var(--kx-space-1) 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Window</h1>
+    <p class="kx-subtitle">Title, size and position, window events, state, frame shape, cursor, native menu bar, shortcuts, tray icon and screenshots.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<p class="tour-lead">On start the host runs every call once, checks the result and puts the window back exactly as it was
+(the log at the bottom). Dashed buttons are for a person to try: they minimize the window, stop DevTools or open a system
+menu, so the self-check never presses them. API names are the C ABI's.</p>
+<div id="tour-result" data-total="0" data-failed="0">running…</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-geom">
+    <h2 class="kx-card-title">Title, size and position</h2>
+    <div class="api">window_get_title · set_title · get_size · resize · get_position · set_position ·
+      on_resize · add_event_listener / remove_event_listener / remove_event_listeners ("resize") ·
+      get_device_pixel_ratio · get_native_handle</div>
+    <p class="note">Resizing reports the new client size through the on_resize callback and the
+      window's "resize" event listeners.</p>
+    <div class="toolbar">
+      <button id="btn-geom-read" class="kx-btn kx-btn-sm" type="button">Read geometry</button>
+      <button id="btn-geom-shrink" class="kx-btn kx-btn-sm" type="button">Shrink 60×40</button>
+      <button id="btn-geom-restore" class="kx-btn kx-btn-sm" type="button">Restore size</button>
+      <button id="btn-title" class="kx-btn kx-btn-sm" type="button">Set title</button>
+    </div>
+    <div class="out" id="geom-out">—</div>
+    <div class="out" id="resize-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-state">
+    <h2 class="kx-card-title">Window state</h2>
+    <div class="api">window_maximize · restore · is_maximized · minimize · is_minimized ·
+      set_fullscreen · is_fullscreen · has_focus · should_close</div>
+    <p class="note">Maximize and fullscreen are undone right away. Minimizing pauses rendering, so it
+      is a manual button (restore the window from the taskbar).</p>
+    <div class="toolbar">
+      <button id="btn-state" class="kx-btn kx-btn-sm" type="button">Read state</button>
+      <button id="btn-max-cycle" class="kx-btn kx-btn-sm" type="button">Maximize + restore</button>
+      <button id="btn-fs-cycle" class="kx-btn kx-btn-sm" type="button">Fullscreen + exit</button>
+      <button id="btn-minimize" class="kx-btn kx-btn-sm manual" type="button">Minimize (manual)</button>
+    </div>
+    <div class="out" id="state-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-frame">
+    <h2 class="kx-card-title">Frame shape</h2>
+    <div class="api">window_set_frame_radius · set_frame_radii · get_frame_radii · clear_frame_radius ·
+      set_frameless · set_frameless_shadow · get_frame_state</div>
+    <p class="note">Rounded corners (all four, or one radius per corner) and the frameless mode; the
+      client area keeps its size when the frame is switched.</p>
+    <div class="toolbar">
+      <button id="btn-radius" class="kx-btn kx-btn-sm" type="button">Radius 12</button>
+      <button id="btn-radii" class="kx-btn kx-btn-sm" type="button">Radii 16/4/16/4</button>
+      <button id="btn-radius-clear" class="kx-btn kx-btn-sm" type="button">Clear radius</button>
+      <button id="btn-frameless" class="kx-btn kx-btn-sm" type="button">Toggle frameless</button>
+    </div>
+    <div class="out" id="frame-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-look">
+    <h2 class="kx-card-title">Opacity, z-order, cursor, IME</h2>
+    <div class="api">window_set_opacity · set_always_on_top · set_cursor · set_cursor_visible ·
+      set_ime_candidate_pos</div>
+    <p class="note">The IME candidate window follows a custom caret: the button puts it under the
+      input below.</p>
+    <input id="ime-input" class="kx-input" value="">
+    <div class="toolbar">
+      <button id="btn-opacity" class="kx-btn kx-btn-sm" type="button">Opacity 85%</button>
+      <button id="btn-opaque" class="kx-btn kx-btn-sm" type="button">Opaque</button>
+      <button id="btn-top" class="kx-btn kx-btn-sm" type="button">Pin on top</button>
+      <button id="btn-untop" class="kx-btn kx-btn-sm" type="button">Unpin</button>
+      <button id="btn-cursor" class="kx-btn kx-btn-sm" type="button">Cursor: wait</button>
+      <button id="btn-cursor-hide" class="kx-btn kx-btn-sm" type="button">Hide cursor 1 s</button>
+      <button id="btn-ime" class="kx-btn kx-btn-sm" type="button">IME at input</button>
+    </div>
+    <div class="out" id="look-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-menu">
+    <h2 class="kx-card-title">Native menu bar</h2>
+    <div class="api">window_set_menu_bar · menu_set_checked · menu_set_enabled · clear_menu_bar</div>
+    <p class="note">A "View" menu with a checkable item and an item that can be disabled; picking an
+      item reports its id below.</p>
+    <div class="toolbar">
+      <button id="btn-menu-set" class="kx-btn kx-btn-sm" type="button">Install menu</button>
+      <button id="btn-menu-check" class="kx-btn kx-btn-sm" type="button">Toggle check</button>
+      <button id="btn-menu-enable" class="kx-btn kx-btn-sm" type="button">Toggle enabled</button>
+      <button id="btn-menu-clear" class="kx-btn kx-btn-sm" type="button">Remove menu</button>
+    </div>
+    <div class="out" id="menu-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-keys">
+    <h2 class="kx-card-title">Keyboard shortcuts</h2>
+    <div class="api">window_bind_shortcut · unbind_shortcut · unbind_all_shortcuts ·
+      set_shortcuts_enabled</div>
+    <p class="note">F7 is bound at the window level (it fires before the page sees the key). The
+      press button sends a real key message to the native window (Windows only; elsewhere press F7 yourself).</p>
+    <div class="toolbar">
+      <button id="btn-sc-bind" class="kx-btn kx-btn-sm" type="button">Bind F7</button>
+      <button id="btn-sc-press" class="kx-btn kx-btn-sm" type="button">Press F7</button>
+      <button id="btn-sc-disable" class="kx-btn kx-btn-sm" type="button">Disable shortcuts</button>
+      <button id="btn-sc-enable" class="kx-btn kx-btn-sm" type="button">Enable shortcuts</button>
+      <button id="btn-sc-unbind" class="kx-btn kx-btn-sm" type="button">Unbind all</button>
+    </div>
+    <div class="out" id="sc-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-tray">
+    <h2 class="kx-card-title">Tray icon</h2>
+    <div class="api">window_tray_is_active · tray_is_visible · tray_set_icon · tray_simulate_event ·
+      tray_popup_context_menu</div>
+    <p class="note">The self-check creates a hidden tray icon (it may flash in the notification area
+      for a moment), simulates clicks, which reach the tray callback like real ones, and removes it
+      again. Popping up the context menu opens a system menu (manual).</p>
+    <div class="toolbar">
+      <button id="btn-tray-click" class="kx-btn kx-btn-sm" type="button">Simulate click</button>
+      <button id="btn-tray-right" class="kx-btn kx-btn-sm" type="button">Simulate right click</button>
+      <button id="btn-tray-popup" class="kx-btn kx-btn-sm manual" type="button">Pop up menu (manual)</button>
+    </div>
+    <div class="out" id="tray-out">—</div>
+  </section>
+
+  <section class="kx-card" id="p-dt">
+    <h2 class="kx-card-title">DevTools and screenshot</h2>
+    <div class="api">window_get_devtools_port · get_devtools_state · stop_devtools · save_screenshot</div>
+    <p class="note">The screenshot is written to the temp directory as PNG and removed again. Stopping
+      DevTools disconnects any inspector (manual).</p>
+    <div class="toolbar">
+      <button id="btn-shot" class="kx-btn kx-btn-sm" type="button">Save screenshot</button>
+      <button id="btn-dt-state" class="kx-btn kx-btn-sm" type="button">DevTools state</button>
+      <button id="btn-dt-stop" class="kx-btn kx-btn-sm manual" type="button">Stop DevTools (manual)</button>
+    </div>
+    <div class="out" id="dt-out">—</div>
+  </section>
+</div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

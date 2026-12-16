@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Window Messaging</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 窗口间通信：两个窗口各有自己的文档，互相看不到对方的 DOM，只能经宿主传消息——每个窗口有输入框、发送与 Ping 按钮、已发出 / 已收到两个列表。
+   同一张页面在两个窗口里各载入一份，宿主给根元素设 data-role（a / b）：A 用蓝色强调色，B 用绿色。消息只当文字显示，带标记的内容原样可见。 */
+:root[data-role="b"][data-theme="dark"] { --kx-accent: #34d399; --kx-accent-hover: #6ee7b7; --kx-accent-text: #052e22; --kx-accent-soft: rgba(52, 211, 153, 0.18); --kx-focus-ring: rgba(110, 231, 183, 0.55); }
+:root[data-role="b"][data-theme="light"] { --kx-accent: #047857; --kx-accent-hover: #065f46; --kx-accent-text: #ffffff; --kx-accent-soft: rgba(4, 120, 87, 0.12); --kx-focus-ring: rgba(4, 120, 87, 0.45); }
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { color: var(--kx-accent); }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 400px; }
+.peer { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.counts { display: flex; flex-direction: row; gap: var(--kx-space-5); }
+.counts .kx-stat-value { font-size: var(--kx-text-lg); color: var(--kx-accent); }
+.compose { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.compose .kx-input { flex: 1 1 0; min-width: 0; }
+.compose .kx-btn { white-space: nowrap; padding-left: var(--kx-space-3); padding-right: var(--kx-space-3); }
+.hint { flex: none; margin: 0; min-height: 18px; font-size: var(--kx-text-xs); color: var(--kx-warning); }
+.boxes { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.box { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); }
+.box .kx-card-title { margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); }
+.box .kx-log { flex: 1 1 0; min-height: 40px; height: auto; }
+.acts { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 id="who" class="kx-title">Window A</h1>
+    <p class="lead">Windows cannot see each other's page; the application passes messages between them.</p>
+  </div>
+  <span id="peerState" class="kx-tag kx-tag-success">Window B is open</span>
+</header>
+<section class="peer kx-card" aria-label="Counters">
+  <div class="counts">
+    <div class="kx-stat"><span id="sentCount" class="kx-stat-value">0</span><span class="kx-stat-label">Sent</span></div>
+    <div class="kx-stat"><span id="receivedCount" class="kx-stat-value">0</span><span class="kx-stat-label">Received</span></div>
+  </div>
+  <label class="kx-check"><input id="syncTheme" type="checkbox" checked> Share theme</label>
+</section>
+<div class="compose">
+  <input id="msgInput" class="kx-input" type="text" placeholder="Type a message" autocomplete="off">
+  <button id="sendBtn" class="kx-btn kx-btn-primary" type="button">Send</button>
+  <button id="pingBtn" class="kx-btn" type="button">Ping</button>
+</div>
+<p id="hint" class="hint"></p>
+<div class="boxes">
+  <section class="box kx-card" aria-label="Sent">
+    <h2 class="kx-card-title">Sent</h2>
+    <div id="outbox" class="kx-log">Nothing sent yet.</div>
+  </section>
+  <section class="box kx-card" aria-label="Received">
+    <h2 class="kx-card-title">Received</h2>
+    <div id="inbox" class="kx-log">Nothing received yet.</div>
+  </section>
+</div>
+<div class="acts">
+  <button id="themeBtn" class="kx-btn kx-btn-sm" type="button">Light theme</button>
+  <button id="closeBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Close this window</button>
+</div>
+</body>
+</html>

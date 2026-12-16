@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Async HTTP Request</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 异步 HTTP：每个请求一个 HttpClient、用 fetchAsyncOnMainThread 发出，回调在界面线程里执行，等的时候窗口照常响应——可以同时发好几个请求、单独取消其中一个或全部取消、
+   看着每个等待中的请求的耗时往上走。每一行是一个请求（序号、地址、状态、耗时、取消按钮）：等待中 / 状态码与字节数 / 失败（连不上、超时…）/ 已取消；
+   下面显示最近一个结束的请求的响应（状态行 + 正文前 1800 个字节）。地址框与超时（秒）是真实输入，「Send ×3」对同一个地址并发发三个请求。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.form { display: flex; flex-direction: row; align-items: flex-end; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.form .kx-field { margin: 0; }
+.form .grow { flex: 1 1 0; min-width: 0; }
+.form .narrow { flex: none; width: 88px; }
+.form .kx-input { width: 100%; }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.reqs { padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.reqhead { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); }
+.sum { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.list { display: flex; flex-direction: column; min-height: 30px; }
+.empty { margin: 0; padding: var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.req { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); height: 30px; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.rid { flex: none; width: 28px; font-family: var(--kx-font-mono); color: var(--kx-faint); }
+.rurl { flex: 1 1 0; min-width: 0; font-family: var(--kx-font-mono); color: var(--kx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rstate { flex: none; width: 112px; font-family: var(--kx-font-mono); }
+.rtime { flex: none; width: 60px; text-align: right; font-family: var(--kx-font-mono); color: var(--kx-muted); }
+.cancel { flex: none; width: 64px; }
+.req.pending .rstate { color: var(--kx-info); }
+.req.ok .rstate { color: var(--kx-success); }
+.req.warn .rstate { color: var(--kx-warning); }
+.req.bad .rstate { color: var(--kx-danger); }
+.req.cancelled .rstate { color: var(--kx-faint); }
+.resp { padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); min-height: 0; flex: 1 1 0; }
+.line { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.body { flex: 1 1 0; min-height: 40px; margin: 0; padding: var(--kx-space-2) var(--kx-space-3); overflow: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); white-space: pre-wrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Async HTTP Request</h1>
+    <p class="kx-subtitle">Non-blocking GETs with kui::HttpClient: run several at once, cancel any of them.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="form kx-card" aria-label="Request">
+    <div class="kx-field grow">
+      <label class="kx-label" for="url">URL</label>
+      <input id="url" class="kx-input" type="text" value="https://example.com/" spellcheck="false">
+    </div>
+    <div class="kx-field narrow">
+      <label class="kx-label" for="timeout">Timeout (s)</label>
+      <input id="timeout" class="kx-input" type="text" value="15" spellcheck="false">
+    </div>
+    <button id="send" class="kx-btn kx-btn-primary" type="button">Send GET</button>
+    <button id="sendMany" class="kx-btn" type="button">Send ×3</button>
+    <button id="cancelAll" class="kx-btn" type="button">Cancel all</button>
+  </section>
+  <section class="reqs kx-card" aria-label="Requests">
+    <div class="reqhead">
+      <h2 class="card-title">Requests</h2>
+      <span id="summary" class="sum">0 requests · 0 pending · 0 done · 0 failed · 0 cancelled</span>
+    </div>
+    <div id="requests" class="list"><p class="empty">No requests yet.</p></div>
+  </section>
+  <section class="resp kx-card" aria-label="Response">
+    <h2 class="card-title">Latest response</h2>
+    <p id="detailLine" class="line">No finished request yet.</p>
+    <pre id="response" class="body">Send a request to see its response here.</pre>
+  </section>
+</div>
+</body>
+</html>

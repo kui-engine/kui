@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Virtual List</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 VirtualList：一万行数据只在 #listContainer 里放进视口附近的几十个 DOM 节点（行高 36px、上下各多渲染 5 行）。
+   宿主在行里写 data-i（行序号）、聚焦行带 focus 类；右边读回区从 VirtualList 与真实 DOM 里读出总行数、渲染区间、真实 .row 个数。
+   容器 tabindex=0：点一行或 Tab 进去后，方向键 / PageUp / PageDown / Home / End 移动焦点行，Enter / 空格激活。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tools { gap: 6px; margin-bottom: var(--kx-space-3); }
+.jump { display: flex; flex-direction: row; gap: 6px; align-items: center; }
+.jump .kx-input { width: 78px; padding: 4px 8px; font-size: var(--kx-text-sm); }
+#listContainer { height: 324px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow-y: auto; }
+#listContainer:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: 1px; }
+.row { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); color: var(--kx-text); cursor: pointer; }
+.row:hover { background: var(--kx-raised); }
+.row .idx { min-width: 56px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); font-weight: 700; }
+.row.focus { background: var(--kx-accent-soft); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+#log { height: 70px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Virtual List</h1>
+    <p class="kx-subtitle">Thousands of rows, a few dozen DOM nodes: only the rows in view exist.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Rows</h2>
+      <div class="kx-row tools">
+        <button id="topBtn" class="kx-btn kx-btn-sm" type="button">Top</button>
+        <button id="middleBtn" class="kx-btn kx-btn-sm" type="button">Row 5000</button>
+        <button id="bottomBtn" class="kx-btn kx-btn-sm" type="button">Bottom</button>
+        <span class="jump"><input id="jump" class="kx-input" type="text" placeholder="row #"><button id="goBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Go</button></span>
+      </div>
+      <div id="listContainer" tabindex="0"></div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Read back</h2>
+      <div class="row-kv"><span class="row-key">Logical rows</span><span id="total" class="row-val">10000</span></div>
+      <div class="row-kv"><span class="row-key">Rendered range</span><span id="range" class="row-val">[0, 0)</span></div>
+      <div class="row-kv"><span class="row-key">DOM rows</span><span id="domRows" class="row-val">0</span></div>
+      <div class="row-kv"><span class="row-key">Focused</span><span id="focused" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Activated</span><span id="activated" class="row-val">none</span></div>
+      <div class="kx-row" style="margin-top: 12px;">
+        <button id="insertBtn" class="kx-btn kx-btn-sm" type="button">Insert 100 at top</button>
+        <button id="removeBtn" class="kx-btn kx-btn-sm" type="button">Remove 100 from top</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

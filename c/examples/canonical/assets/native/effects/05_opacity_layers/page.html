@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Opacity Layers</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：opacity——同一个数值写在父元素上还是写在每个孩子上，画出来不一样。左边把 opacity 写在父元素 #ga 上：红蓝两块先合成一个整体再整体变淡，
+   重叠处只看到蓝色；右边把同一个 opacity 分别写在两个孩子上：每一块各自变淡，重叠处能透过蓝看到红。舞台背景一半浅一半深，所以半透明的颜色在两种底上各自的样子都能看到。
+   opacity 只影响画面：降到 0 时看不见，但元素仍占着位置、仍接收点击——右下角的读数就是对重叠处做命中测试的结果。舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 40px; height: 248px; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); background: linear-gradient(180deg, #f1f5f9 0%, #f1f5f9 50%, #0f172a 50%, #0f172a 100%); }
+.pair { position: relative; width: 152px; height: 104px; }
+.pair .a, .pair .b { position: absolute; width: 96px; height: 64px; box-sizing: border-box; }
+.pair .a { left: 0; top: 0; background: #ef4444; }
+.pair .b { left: 56px; top: 40px; background: #3b82f6; }
+.stage.round .pair .a, .stage.round .pair .b { border: 4px solid #ffffff; border-radius: 16px; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 124px; flex: 0 0 124px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.col { position: relative; width: 152px; height: 104px; }
+.cap { position: absolute; left: 0; right: 0; top: -30px; text-align: center; font-size: var(--kx-text-xs); font-weight: 600; color: #64748b; }
+.side .kx-stack { gap: 8px; }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Opacity Layers</h1>
+    <p class="kx-subtitle">The same opacity on a parent or on each child: overlapping boxes look different.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Parent opacity vs. box opacity</h2>
+    <div id="stage" class="stage">
+      <div class="col">
+        <span class="cap">On the parent</span>
+        <div id="ga" class="pair"><div id="a1" class="a"></div><div id="a2" class="b"></div></div>
+      </div>
+      <div class="col">
+        <span class="cap">On each box</span>
+        <div id="gb" class="pair"><div id="b1" class="a"></div><div id="b2" class="b"></div></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Parent (left)</span><span id="rGroup" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Boxes (right)</span><span id="rBoxes" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Click on overlap</span><span id="rHit" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Opacity</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="op">Value: <span id="opValue" class="kx-mono">60</span> %</label>
+          <input id="op" class="kx-range" type="range" min="0" max="100" step="10" value="60">
+        </div>
+        <label class="kx-check"><input id="round" type="checkbox"> Rounded boxes with a border</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

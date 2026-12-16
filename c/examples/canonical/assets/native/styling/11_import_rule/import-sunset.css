@@ -1,0 +1,3 @@
+/* Theme file: an orange with a bigger title. Only applies to a card that has the theme-sunset class. */
+.imp-card.theme-sunset { --imp-accent: #f97316; }
+.imp-card.theme-sunset .imp-name { font-size: 20px; }

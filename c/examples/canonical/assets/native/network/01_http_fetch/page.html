@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — HTTP Fetch</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 同步 HTTP：宿主用 kui::HttpClient::fetchSync 发一次 GET，等到响应（或超时）才返回——这段时间窗口是冻住的，所以「Waiting…」永远画不出来；
+   要在等的时候保持界面可用，看异步那个示例。结果区显示状态码分类、状态行（状态码 · 字节数 · 内容类型）、宿主量到的耗时、正文前 1800 个字节；
+   失败（连不上、超时、证书之类）显示 Failed 与错误文字。下面的请求历史留最近 6 次。地址框与超时（秒）都是真实输入：地址框的实时值被读到，超时作为 fetchSync 的参数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.form { display: flex; flex-direction: row; align-items: flex-end; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.form .kx-field { margin: 0; }
+.form .grow { flex: 1 1 0; min-width: 0; }
+.form .narrow { flex: none; width: 96px; }
+.form .kx-input { width: 100%; }
+.result { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.summary { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.line { flex: 1 1 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.elapsed { flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.body { height: 96px; margin: 0; padding: var(--kx-space-2) var(--kx-space-3); overflow: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); white-space: pre-wrap; }
+.hist { display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); gap: 2px; }
+.card-title { margin: 0 0 var(--kx-space-1) 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.h-row { display: flex; flex-direction: row; align-items: baseline; gap: var(--kx-space-3); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.h-n { flex: none; width: 28px; font-family: var(--kx-font-mono); color: var(--kx-faint); }
+.h-url { flex: 1 1 0; min-width: 0; font-family: var(--kx-font-mono); color: var(--kx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h-res { flex: none; width: 56px; font-family: var(--kx-font-mono); text-align: right; }
+.h-ms { flex: none; width: 64px; font-family: var(--kx-font-mono); text-align: right; color: var(--kx-muted); }
+.h-ok { color: var(--kx-success); }
+.h-warn { color: var(--kx-warning); }
+.h-bad { color: var(--kx-danger); }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">HTTP Fetch</h1>
+    <p class="kx-subtitle">Synchronous GET with kui::HttpClient: blocks until the response or the timeout.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="form kx-card" aria-label="Request">
+    <div class="kx-field grow">
+      <label class="kx-label" for="url">URL</label>
+      <input id="url" class="kx-input" type="text" value="https://example.com/" spellcheck="false">
+    </div>
+    <div class="kx-field narrow">
+      <label class="kx-label" for="timeout">Timeout (s)</label>
+      <input id="timeout" class="kx-input" type="text" value="10" spellcheck="false">
+    </div>
+    <button id="send" class="kx-btn kx-btn-primary" type="button">Send GET</button>
+  </section>
+  <section class="result kx-card" aria-label="Response">
+    <div class="summary">
+      <span id="badge" class="kx-tag">Ready</span>
+      <span id="line" class="line">No request yet.</span>
+      <span id="elapsed" class="elapsed">—</span>
+    </div>
+    <pre id="response" class="body">No request yet.</pre>
+  </section>
+  <section class="hist kx-card" aria-label="History">
+    <h2 class="card-title">History</h2>
+    <div id="history"></div>
+    <p class="hint">fetchSync freezes the window while it waits — try a slow address with a long timeout.</p>
+  </section>
+</div>
+</body>
+</html>

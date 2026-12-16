@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Color Formats</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：CSS 颜色的各种写法——命名色、十六进制（3 / 6 / 8 位）、rgb() / rgba()（逗号写法与空格加斜杠的新写法）、hsl() / hsla()、transparent 与 currentcolor。
+   #sw 是色块，它的 background-color 由下拉或输入框写成内联样式；色块压在左白右黑的两半底色上，带透明度的颜色能看出透出了什么。currentcolor 取 #sw 自己的 color（红色）。
+   宿主读引擎解析后的计算值，并判断这段文字是不是合法颜色：不合法的声明被引擎丢掉，色块保持原样。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 196px; overflow: hidden; background: #ffffff; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.half { position: absolute; top: 0; bottom: 0; width: 50%; }
+.half.l { left: 0; background: #ffffff; }
+.half.r { right: 0; background: #000000; }
+.sw { position: absolute; left: 50%; top: 50%; width: 180px; height: 110px; margin-left: -90px; margin-top: -55px; border-radius: 10px; color: #ef4444; background-color: #3b82f6; box-shadow: 0 0 0 2px rgba(128, 128, 128, 0.6); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 130px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.sheet { display: flex; flex-direction: column; gap: 6px; font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-muted); white-space: nowrap; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Color Formats</h1>
+    <p class="kx-subtitle">Hex, rgb(), hsl(), names and keywords: what the engine makes of each one.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">One swatch, any color</h2>
+    <div id="stage" class="stage">
+      <div class="half l"></div>
+      <div class="half r"></div>
+      <div id="sw" class="sw"></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">accepted</span><span id="rValid" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">computed background-color</span><span id="rComputed" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Color</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="preset">Preset</label>
+          <select id="preset" class="kx-select sm">
+            <option value="#3b82f6" selected>Hex (6 digits)</option>
+            <option value="#38f">Hex (3 digits)</option>
+            <option value="#3b82f680">Hex (8 digits, alpha)</option>
+            <option value="tomato">Named color</option>
+            <option value="rgb(59, 130, 246)">rgb() with commas</option>
+            <option value="rgb(59 130 246 / 50%)">rgb() space and slash</option>
+            <option value="rgba(59, 130, 246, 0.5)">rgba()</option>
+            <option value="hsl(217, 91%, 60%)">hsl()</option>
+            <option value="hsl(217 91% 60% / 0.5)">hsl() with alpha</option>
+            <option value="transparent">transparent</option>
+            <option value="currentcolor">currentcolor</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="cin">Or type one</label>
+          <input id="cin" class="kx-input" type="text" value="#3b82f6" spellcheck="false">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Forms</h2>
+      <div class="sheet">
+        <div>#3b82f6 · #38f · #3b82f680</div>
+        <div>rgb(59, 130, 246)</div>
+        <div>rgb(59 130 246 / 50%)</div>
+        <div>hsl(217, 91%, 60%)</div>
+        <div>tomato · transparent</div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

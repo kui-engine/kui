@@ -46,6 +46,10 @@ inline kui::KeyboardEvent* asKey(KuiEvent* h) {
     return dynamic_cast<kui::KeyboardEvent*>(ev(h));
 }
 
+inline kui::InputEvent* asInput(KuiEvent* h) {
+    return dynamic_cast<kui::InputEvent*>(ev(h));
+}
+
 inline KuiStatus writeXY(float* x, float* y, float vx, float vy) {
     if (!x && !y) return KUI_ERR_INVALID_ARG;   // nothing to report
     if (x) *x = vx;
@@ -123,12 +127,17 @@ KuiStatus kui_element_dispatch_event(KuiElement* e, const char* event_name, size
     KUI_C_BEGIN
         kui::Element* target = el(e);
         kui::Document* doc = target->ownerDocument();
-        if (!doc) return KUI_ERR_INVALID_ARG;          // detached element
+        // 头文件契约：元素必须挂在文档上。ownerDocument() 在 createElement 时就设好了，
+        // 不代表元素在树里；必须沿父链能到文档根（isDescendantOf(doc)），否则（从未插入、
+        // 或自己 / 祖先已被摘下）按 INVALID_ARG 拒绝。核心 EventDispatcher 对游离节点
+        // 派发是合法的（DOM 规范如此），所以这条约束只属于 C ABI 层。
+        if (!doc || !target->isDescendantOf(doc)) return KUI_ERR_INVALID_ARG;
         kui::EventDispatcher* disp = doc->eventDispatcher();
         if (!disp) return KUI_ERR_NOT_SUPPORTED;       // document without a dispatcher
 
         kui::Event event(str(event_name, len), bubbles != 0, cancelable != 0);
-        const bool notCanceled = disp->dispatchEvent(target, event);
+        // 宿主合成的事件 isTrusted 为 false（同浏览器的 dispatchEvent）；真实输入走 kui_devtools_dispatch_*。
+        const bool notCanceled = disp->dispatchSyntheticEvent(target, event);
         if (out_not_canceled) *out_not_canceled = notCanceled ? 1 : 0;
         return KUI_OK;
     KUI_C_END
@@ -284,6 +293,56 @@ KuiStatus kui_event_key_get_modifiers(KuiEvent* e, int* out_ctrl, int* out_shift
         if (out_shift) *out_shift = k->shiftKey() ? 1 : 0;
         if (out_alt)   *out_alt   = k->altKey()   ? 1 : 0;
         if (out_meta)  *out_meta  = k->metaKey()  ? 1 : 0;
+        return KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_event_key_get_key_code(KuiEvent* e, uint32_t* out_key_code) {
+    if (!e || !out_key_code) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::KeyboardEvent* k = asKey(e);
+        if (!k) return KUI_ERR_NOT_SUPPORTED;
+        *out_key_code = k->keyCode();
+        return KUI_OK;
+    KUI_C_END
+}
+
+KuiStatus kui_event_key_get_char_code(KuiEvent* e, uint32_t* out_char_code) {
+    if (!e || !out_char_code) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::KeyboardEvent* k = asKey(e);
+        if (!k) return KUI_ERR_NOT_SUPPORTED;
+        *out_char_code = k->charCode();
+        return KUI_OK;
+    KUI_C_END
+}
+
+// --- Input (beforeinput / input / composition*) ----------------------------------
+
+KuiStatus kui_event_input_get_data(KuiEvent* e, char* buf, size_t buf_capacity, size_t* out_len) {
+    if (!e) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::InputEvent* i = asInput(e);
+        if (!i) return KUI_ERR_NOT_SUPPORTED;
+        return writeString(i->data(), buf, buf_capacity, out_len);
+    KUI_C_END
+}
+
+KuiStatus kui_event_input_get_input_type(KuiEvent* e, char* buf, size_t buf_capacity, size_t* out_len) {
+    if (!e) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::InputEvent* i = asInput(e);
+        if (!i) return KUI_ERR_NOT_SUPPORTED;
+        return writeString(i->inputType(), buf, buf_capacity, out_len);
+    KUI_C_END
+}
+
+KuiStatus kui_event_input_get_is_composing(KuiEvent* e, int* out_is_composing) {
+    if (!e || !out_is_composing) return KUI_ERR_INVALID_ARG;
+    KUI_C_BEGIN
+        kui::InputEvent* i = asInput(e);
+        if (!i) return KUI_ERR_NOT_SUPPORTED;
+        *out_is_composing = i->isComposing() ? 1 : 0;
         return KUI_OK;
     KUI_C_END
 }

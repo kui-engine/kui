@@ -36,6 +36,11 @@ static void on_connected(KuiElement* element, void* user_data) {
     ++connected;
 }
 
+static void on_volume_change(KuiEvent* event, void* user_data) {
+    (void)event;
+    ++*(int*)user_data;
+}
+
 static void on_attribute(KuiElement* element,
                          const char* name, size_t name_len,
                          const char* old_value, size_t old_len,
@@ -152,6 +157,42 @@ cleanup:
     if (document) kui_document_release(document);
 }
 
+/* Lua 里调扩展元素的方法与装载顺序无关（T-BUG-SCRIPT-ENGINE-BOUND-BEFORE-INIT-EXTENSIONS-NEVER-SEES-THE-EXTENSION-ELEMENT-LUA-METHODS）：
+ * 脚本引擎先绑定文档（此时进程里还没有任何扩展方法登记），扩展后装载，页面 Lua 照样能调到 <kui-hello> 的 greet。
+ * 以前绑定时没有扩展方法就不装分派，之后装的扩展在 Lua 里是 nil（attempt to call a nil value (method 'greet')）。 */
+static void test_lua_calls_extension_methods_when_the_engine_was_bound_first(void) {
+    KuiDocument* document = NULL;
+    KuiScriptEngine* engine = NULL;
+    KuiCScriptValue value;
+    size_t count = 0;
+    int loaded = 0;
+    int success = 0;
+
+    memset(&value, 0, sizeof value);
+    CHECK_OK(kui_document_create(&document), "document for Lua extension order");
+    CHECK_OK(kui_script_engine_create(&engine), "Lua engine for extension order");
+    if (!document || !engine) goto cleanup;
+    CHECK_OK(kui_script_engine_bind_document(engine, document), "bind the engine before any extension is loaded");
+    CHECK_OK(kui_document_init_extensions(document, ".", 0, &count), "init extensions after the engine is bound");
+    kui_document_extension_is_loaded(document, "kui-hello", 0, &loaded);
+    if (!loaded) goto cleanup; /* the sample extension is not next to the exe: nothing to check */
+    CHECK_OK(kui_document_load_html(document,
+                 "<html><body><kui-hello id='a' name='Ada' style='display:block;width:100px;height:20px'></kui-hello></body></html>", 0),
+             "load a page with the extension element");
+    CHECK_OK(kui_script_engine_eval_value(engine, "return document:getElementById('a'):greet('Ada')", 0,
+                                          "c-full-extension-order", 0, &success, &value),
+             "Lua extension call status");
+    CHECK(success == 1 && value.type == KUI_C_SCRIPT_STRING && value.string_value &&
+              strcmp(value.string_value, "Hello, Ada!") == 0,
+          "Lua reaches the extension method although the engine was bound first");
+    CHECK_OK(kui_script_engine_unbind_document(engine), "unbind after the extension call");
+    CHECK_OK(kui_document_unload_all_extensions(document), "unload the extensions");
+
+cleanup:
+    if (engine) kui_script_engine_release(engine);
+    if (document) kui_document_release(document);
+}
+
 static void test_custom_elements_and_specialized_elements(void) {
     KuiDocument* document = NULL;
     KuiElement* element = NULL;
@@ -202,9 +243,70 @@ static void test_custom_elements_and_specialized_elements(void) {
         CHECK_OK(kui_media_set_autoplay(element, 1), "media set autoplay");
         CHECK_OK(kui_media_get_playback_flags(element, &loop, &autoplay, &ended), "media flags");
         CHECK(loop == 1 && autoplay == 1 && ended == 0, "media flags read back");
+        {
+            /* T-BUG-AUDIO-VOLUME-MUTED-NOT-PUSHED-TO-PLAYER: volume / muted live in the shared media base, so
+             * <audio> reports volumechange like <video> does (once per real change). */
+            int volume_changes = 0;
+            float volume = -1.0f;
+            int muted = -1;
+            KuiListenerId volume_listener = 0;
+            CHECK_OK(kui_element_add_event_listener(element, "volumechange", 0, on_volume_change,
+                                                    &volume_changes, &volume_listener),
+                     "media volumechange listener");
+            CHECK_OK(kui_media_set_volume(element, 0.4f), "media set volume");
+            CHECK_OK(kui_media_get_volume(element, &volume), "media get volume");
+            CHECK(volume > 0.39f && volume < 0.41f, "media volume read back");
+            CHECK(volume_changes == 1, "set_volume fires volumechange on <audio>");
+            CHECK_OK(kui_media_set_volume(element, 0.4f), "media set same volume");
+            CHECK(volume_changes == 1, "an unchanged volume fires nothing");
+            CHECK_OK(kui_media_set_muted(element, 1), "media set muted");
+            CHECK_OK(kui_media_get_muted(element, &muted), "media get muted");
+            CHECK(muted == 1 && volume_changes == 2, "set_muted fires volumechange on <audio>");
+            CHECK_OK(kui_media_set_muted(element, 0), "media unmute");
+            CHECK(volume_changes == 3, "unmute fires volumechange");
+            CHECK_OK(kui_element_remove_event_listener(element, "volumechange", 0, volume_listener),
+                     "remove volumechange listener");
+        }
         CHECK_OK(kui_media_load(element), "media load without src");
         CHECK_OK(kui_media_get_network_state(element, &state), "networkState after load");
         CHECK(state == 3, "load without src reports NETWORK_NO_SOURCE");
+        {
+            /* T-BUG-MEDIA-ELEMENT-ERROR-ATTRIBUTE-NOT-EXPOSED: HTMLMediaElement.error (MediaError). */
+            int code = -1, available = 0;
+            size_t need = 99, used = 0;
+            char message[256];
+            CHECK_OK(kui_media_get_error_code(element, &code), "media error code");
+            CHECK(code == 0, "no failed load: error is null (code 0)");
+            CHECK_OK(kui_media_get_error_message(element, NULL, 0, &need), "media error message length");
+            CHECK(need == 0, "no failed load: empty message");
+            CHECK(kui_media_get_error_code(element, NULL) == KUI_ERR_INVALID_ARG, "error code needs an out pointer");
+            CHECK(kui_media_get_error_message(element, NULL, 0, NULL) == KUI_ERR_INVALID_ARG,
+                  "error message needs a buffer or a length pointer");
+            CHECK_OK(kui_media_is_available(element, &available), "media availability");
+            if (available) {
+                /* play() fetches the resource itself when load() has not landed yet: a missing file is a failed load. */
+                CHECK_OK(kui_media_set_src(element, "kui_c_full_no_such_clip.wav", 0), "media set missing src");
+                CHECK_OK(kui_media_play(element), "media play of a missing file");
+                CHECK_OK(kui_media_get_error_code(element, &code), "media error code after a failed load");
+                CHECK(code == 4, "a missing file is MEDIA_ERR_SRC_NOT_SUPPORTED (4)");
+                CHECK_OK(kui_media_get_network_state(element, &state), "networkState after a failed load");
+                CHECK(state == 3, "a failed load leaves NETWORK_NO_SOURCE");
+                CHECK_OK(kui_media_get_error_message(element, NULL, 0, &need), "media error message length after failure");
+                CHECK(need > 0 && need < sizeof message, "the message has a diagnostic text");
+                CHECK_OK(kui_media_get_error_message(element, message, sizeof message, &used), "media error message");
+                CHECK(used == need && strncmp(message, "MEDIA_ELEMENT_ERROR: Format error", 33) == 0,
+                      "the message names the MediaError category");
+                CHECK(kui_media_get_error_message(element, message, 8, &used) == KUI_ERR_BUFFER_TOO_SMALL && used == need,
+                      "a short buffer is reported, not overrun");
+                CHECK_OK(kui_media_load(element), "media load clears the error");
+                CHECK_OK(kui_media_get_error_code(element, &code), "media error code after load()");
+                CHECK(code == 0, "load() sets error back to null");
+                CHECK_OK(kui_media_get_error_message(element, message, sizeof message, &used), "media error message after load()");
+                CHECK(used == 0 && message[0] == '\0', "load() clears the message too");
+            } else {
+                printf("note: no media plugin next to the runtime; MediaError failure path not exercised\n");
+            }
+        }
         kui_element_release(element);
         element = NULL;
     }
@@ -533,6 +635,7 @@ int main(void) {
     test_full_profile_arguments();
     test_extension_lifecycle();
     test_lua();
+    test_lua_calls_extension_methods_when_the_engine_was_bound_first();
     test_custom_elements_and_specialized_elements();
     test_http_and_platform();
     test_standalone_pdf();

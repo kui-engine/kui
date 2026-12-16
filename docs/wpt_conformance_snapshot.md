@@ -1,10 +1,10 @@
 # KUI WPT 一致性快照
 
-- KUI 版本：`3.61.8`
+- KUI 版本：`3.62.0`
 - 平台：`windows`
 - 基线 schema：`2`
 - 基线采集自提交：`4dd58b48459879b7be339b56b1ad35da7c8713bd`
-- 本文件生成时间（UTC）：`2026-11-22T15:44:48Z`
+- 本文件生成时间（UTC）：`2026-12-16T07:29:20Z`
 
 ## 这份快照是什么
 
@@ -29,14 +29,14 @@
 - 套件数：**36**
 - 用例数：**9515**
 - EXCLUSION_SKIP：**297**
-- FEATURE_SKIP：**2823**
-- PASS：**6395**
+- FEATURE_SKIP：**2793**
+- PASS：**6425**
 
 ## 逐套件
 
 | 套件 | 用例数 | EXCLUSION_SKIP | FEATURE_SKIP | PASS |
 |---|---:|---:|---:|---:|
-| `css_CSS2` | 287 | 16 | 65 | 206 |
+| `css_CSS2` | 287 | 16 | 64 | 207 |
 | `css_compositing` | 48 | 1 | 41 | 6 |
 | `css_css-align` | 58 | 0 | 14 | 44 |
 | `css_css-backgrounds` | 528 | 35 | 29 | 464 |
@@ -46,23 +46,23 @@
 | `css_css-color` | 158 | 3 | 46 | 109 |
 | `css_css-content` | 23 | 0 | 4 | 19 |
 | `css_css-display` | 72 | 0 | 32 | 40 |
-| `css_css-flexbox` | 824 | 7 | 152 | 665 |
+| `css_css-flexbox` | 824 | 7 | 151 | 666 |
 | `css_css-fonts` | 242 | 4 | 183 | 55 |
 | `css_css-gaps` | 215 | 9 | 70 | 136 |
 | `css_css-grid` | 657 | 38 | 218 | 401 |
 | `css_css-images` | 225 | 15 | 75 | 135 |
 | `css_css-inline` | 145 | 0 | 133 | 12 |
 | `css_css-lists` | 136 | 15 | 23 | 98 |
-| `css_css-masking` | 196 | 13 | 101 | 82 |
-| `css_css-multicol` | 318 | 5 | 90 | 223 |
+| `css_css-masking` | 196 | 13 | 85 | 98 |
+| `css_css-multicol` | 318 | 5 | 84 | 229 |
 | `css_css-nesting` | 8 | 0 | 1 | 7 |
 | `css_css-overflow` | 417 | 57 | 156 | 204 |
-| `css_css-position` | 199 | 0 | 82 | 117 |
-| `css_css-pseudo` | 208 | 0 | 153 | 55 |
+| `css_css-position` | 199 | 0 | 80 | 119 |
+| `css_css-pseudo` | 208 | 0 | 152 | 56 |
 | `css_css-shadow` | 66 | 1 | 64 | 1 |
 | `css_css-sizing` | 421 | 5 | 79 | 337 |
-| `css_css-tables` | 114 | 2 | 17 | 95 |
-| `css_css-text` | 1146 | 17 | 267 | 862 |
+| `css_css-tables` | 114 | 2 | 15 | 97 |
+| `css_css-text` | 1146 | 17 | 266 | 863 |
 | `css_css-text-decor` | 248 | 3 | 173 | 72 |
 | `css_css-transforms` | 371 | 15 | 30 | 326 |
 | `css_css-ui` | 950 | 8 | 23 | 919 |

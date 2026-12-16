@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — innerHTML Manipulation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 innerHTML：同一段文字，当成标记写进去（解析成元素）和当成纯文本写进去（原样显示）的区别。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.presets { gap: var(--kx-space-2); margin: var(--kx-space-2) 0; }
+.actions { gap: var(--kx-space-2); }
+.stage { height: 110px; overflow-y: auto; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); color: var(--kx-text); font-size: var(--kx-text-md); }
+.stage ul { margin: var(--kx-space-2) 0 0 18px; padding: 0; }
+.stage p { margin: 0; }
+.stage a { color: var(--kx-accent); }
+.out-label { margin: 0 0 4px 0; font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.out { margin: 0 0 var(--kx-space-3) 0; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); white-space: pre-wrap; }
+.notes { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-muted); line-height: 1.5; }
+.notes b { color: var(--kx-text); }
+#markup { height: 56px; min-height: 56px; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); }
+#readback { height: 78px; overflow-y: auto; }
+#plain { height: 52px; overflow-y: auto; }
+#log { height: 84px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">innerHTML Manipulation</h1>
+    <p class="kx-subtitle">Write the same text as markup or as plain text, then read it back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Markup</h2>
+      <textarea id="markup" class="kx-textarea">&lt;b&gt;Bold&lt;/b&gt;, &lt;i&gt;italic&lt;/i&gt; and a &lt;a href="#"&gt;link&lt;/a&gt;.&lt;ul&gt;&lt;li&gt;one&lt;/li&gt;&lt;li&gt;two&lt;/li&gt;&lt;/ul&gt;</textarea>
+      <div class="kx-row presets">
+        <button id="presetValid" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Valid</button>
+        <button id="presetBroken" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Broken</button>
+        <button id="presetEscaped" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Escaped</button>
+        <button id="presetEmpty" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Empty</button>
+      </div>
+      <div class="kx-row actions">
+        <button id="setHtmlBtn" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Set innerHTML</button>
+        <button id="setTextBtn" class="kx-btn kx-btn-sm" type="button">Set textContent</button>
+        <button id="appendBtn" class="kx-btn kx-btn-sm" type="button">Append</button>
+        <button id="clearBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Clear</button>
+      </div>
+      <p class="notes"><b>Set innerHTML</b> parses the text as markup. <b>Set textContent</b> writes plain text, tags and all. <b>Append</b> parses it and adds it at the end (insertAdjacentHTML).</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Result</h2>
+      <div id="target" class="stage"><p class="kx-muted">Nothing here yet.</p></div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Read back</h2>
+      <div class="out-label">innerHTML</div>
+      <pre id="readback" class="out"></pre>
+      <div class="out-label">textContent</div>
+      <pre id="plain" class="out"></pre>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

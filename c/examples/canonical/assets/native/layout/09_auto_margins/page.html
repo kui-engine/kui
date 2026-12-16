@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Auto Margins</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：值为 auto 的外边距——auto 外边距吃掉它所在方向上的剩余空间。三个演示：①块级流里一个定宽的块（#bk），左右都是 auto 就居中，只有一边是 auto 就被推到另一边；
+   四边都 auto 时上下方向不起作用（块级流里竖直方向的 auto 外边距当作 0）；②flex 行里 B、C 的 auto 外边距吃掉主轴上的剩余空间（把后面的项推到右边，或者让 B 在 A 与 C 之间居中）；
+   ③flex 容器里的单个项（#vb）靠 auto 外边距推到底部、推到右边，四边都 auto 就在两个方向上居中。
+   右边的控件改外边距，左下角的读数是引擎排好版之后的真实位置。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; flex-direction: column; gap: 12px; height: 232px; padding: 12px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.demo { flex: none; width: 100%; box-sizing: border-box; background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-border); }
+.d1 { height: 56px; }
+.d2 { display: flex; flex-direction: row; height: 56px; align-items: center; }
+.d3 { display: flex; flex-direction: row; height: 80px; }
+.box { display: flex; align-items: center; justify-content: center; flex: none; width: 56px; height: 32px; box-sizing: border-box; border-radius: 6px; color: #ffffff; font-size: var(--kx-text-xs); font-weight: 600; }
+.bk { width: 160px; background: var(--kx-demo-1); }
+.fa { background: var(--kx-demo-2); }
+.fb { background: var(--kx-demo-3); }
+.fc { background: var(--kx-demo-4); }
+.vb { background: var(--kx-demo-5); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Auto Margins</h1>
+    <p class="kx-subtitle">An auto margin takes the free space on its side.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Free space goes to the auto margins</h2>
+    <div id="stage" class="stage">
+      <div id="d1" class="demo d1"><div id="bk" class="box bk">block</div></div>
+      <div id="d2" class="demo d2"><div id="fa" class="box fa">A</div><div id="fb" class="box fb">B</div><div id="fc" class="box fc">C</div></div>
+      <div id="d3" class="demo d3"><div id="vb" class="box vb">item</div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">block: left / right gap</span><span id="rBlockX" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">block: top / bottom gap</span><span id="rBlockY" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">flex row: A · B · C at x</span><span id="rFlex" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">flex item position</span><span id="rItem" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Block</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="blk">margin</label>
+          <select id="blk" class="kx-select sm">
+            <option value="none" selected>0 (none)</option>
+            <option value="left">margin-left: auto</option>
+            <option value="right">margin-right: auto</option>
+            <option value="both">margin: 0 auto</option>
+            <option value="all">margin: auto</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="bw">width: <span id="bwValue" class="kx-mono">160px</span></label>
+          <input id="bw" class="kx-range" type="range" min="80" max="240" step="40" value="160">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Flex row</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="fx">auto margin on</label>
+        <select id="fx" class="kx-select sm">
+          <option value="none" selected>none</option>
+          <option value="c">C: margin-left</option>
+          <option value="b">B: margin-left</option>
+          <option value="bboth">B: margin 0 auto</option>
+        </select>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Flex item</h2>
+      <div class="kx-field">
+        <label class="kx-label" for="cx">auto margin on</label>
+        <select id="cx" class="kx-select sm">
+          <option value="none" selected>none</option>
+          <option value="top">margin-top: auto</option>
+          <option value="left">margin-left: auto</option>
+          <option value="all">margin: auto</option>
+        </select>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

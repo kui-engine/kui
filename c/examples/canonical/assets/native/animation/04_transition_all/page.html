@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Transition All Properties</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：transition-property（all / 单个 / 列表 / none）。「变化」写在 .stage.on 与 :hover 里，一次改五个属性。 */
+.stage-card .kx-card-title { margin: 0; }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.cells { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.cell { flex: 1 1 0; min-width: 0; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.cell-label { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.cell-value { margin: 2px 0 0 0; height: 36px; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.arena { display: flex; align-items: center; justify-content: center; height: 124px; }
+.box { width: 72px; height: 72px; background: var(--kx-demo-1); border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.cell:nth-child(2) .box { background: var(--kx-demo-2); }
+.cell:nth-child(3) .box { background: var(--kx-demo-3); }
+.cell:nth-child(4) .box { background: var(--kx-demo-4); }
+.readout { margin: 0; font-size: var(--kx-text-xs); }
+
+/* 「变化」：transform、border-radius、opacity、background-color、box-shadow 五个一起变（border-radius 是四个角各自一个属性）。 */
+.stage.on .box, .box:hover {
+    transform: scale(1.15) rotate(12deg);
+    border-radius: 36px;
+    opacity: 0.55;
+    background-color: var(--kx-demo-5);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+}
+/* 每个方块声明不同的 transition-property；时长由宿主写成内联样式。 */
+.t-all { transition-property: all; }
+.t-transform { transition-property: transform; }
+.t-list { transition-property: opacity, background-color; }
+.t-none { transition-property: none; }
+
+.control-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: var(--kx-space-4); }
+.control-row .kx-field { width: 160px; }
+.hint { flex: 1 1 220px; min-width: 0; margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Transition All Properties</h1>
+    <p class="kx-subtitle">The same five changes hit all four boxes; each box declares a different transition-property.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-stack">
+  <section class="kx-card stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Boxes</h2>
+      <span id="state" class="kx-tag">Original</span>
+    </div>
+    <div id="stage" class="stage cells">
+      <div class="cell">
+        <p class="cell-label kx-mono">transition-property</p>
+        <p id="cap1" class="cell-value kx-mono">all</p>
+        <div class="arena"><div id="box1" class="box t-all"></div></div>
+        <p id="cnt1" class="readout kx-mono kx-muted">Started 0 · Ended 0</p>
+      </div>
+      <div class="cell">
+        <p class="cell-label kx-mono">transition-property</p>
+        <p id="cap2" class="cell-value kx-mono">transform</p>
+        <div class="arena"><div id="box2" class="box t-transform"></div></div>
+        <p id="cnt2" class="readout kx-mono kx-muted">Started 0 · Ended 0</p>
+      </div>
+      <div class="cell">
+        <p class="cell-label kx-mono">transition-property</p>
+        <p id="cap3" class="cell-value kx-mono">opacity, background-color</p>
+        <div class="arena"><div id="box3" class="box t-list"></div></div>
+        <p id="cnt3" class="readout kx-mono kx-muted">Started 0 · Ended 0</p>
+      </div>
+      <div class="cell">
+        <p class="cell-label kx-mono">transition-property</p>
+        <p id="cap4" class="cell-value kx-mono">none</p>
+        <div class="arena"><div id="box4" class="box t-none"></div></div>
+        <p id="cnt4" class="readout kx-mono kx-muted">Started 0 · Ended 0</p>
+      </div>
+    </div>
+  </section>
+  <section class="kx-card">
+    <div class="control-row">
+      <button id="applyBtn" class="kx-btn kx-btn-primary" type="button">Apply changes</button>
+      <div class="kx-field">
+        <label class="kx-label" for="duration">transition-duration</label>
+        <select id="duration" class="kx-select">
+          <option value="200">200 ms</option>
+          <option value="500" selected>500 ms</option>
+          <option value="1000">1000 ms</option>
+          <option value="4000">4000 ms</option>
+        </select>
+      </div>
+      <p class="hint">Hover a box, or press Apply changes: the five properties are transform, border-radius, opacity, background-color and box-shadow.</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

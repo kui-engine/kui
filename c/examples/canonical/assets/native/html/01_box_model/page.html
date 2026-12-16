@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Box Model</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：盒模型的四层（margin / border / padding / content）和 box-sizing 决定 width 量的是哪一层。
+   四层各一种颜色（--bm-* 是本例自己的演示色，明暗各一套）；#target 的 margin、border-width、border-style、padding、box-sizing 由右边的控件写成内联样式，
+   下面表里的尺寸全部来自引擎排好版之后的真实盒子（getBoundingClientRect 与计算样式），不是公式推出来的。 */
+:root, :root[data-theme="light"] { --bm-margin: #f6c590; --bm-border: #e8c84e; --bm-padding: #8fd3a0; --bm-content: #86bfee; --bm-ink: #0f2742; }
+:root[data-theme="dark"] { --bm-margin: #b9783a; --bm-border: #c9a227; --bm-padding: #3f9a62; --bm-content: #3b82c4; --bm-ink: #f4f8ff; }
+
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-card { display: flex; flex-direction: column; }
+.legend { margin-bottom: var(--kx-space-3); gap: var(--kx-space-3); }
+.chip { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.sw { display: block; width: 12px; height: 12px; border-radius: 3px; }
+.sw-margin { background: var(--bm-margin); }
+.sw-border { background: var(--bm-border); }
+.sw-padding { background: var(--bm-padding); }
+.sw-content { background: var(--bm-content); }
+
+.stage { display: flex; align-items: center; justify-content: center; height: 224px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: hidden; }
+.mlayer { display: block; background: var(--bm-margin); }
+#target { box-sizing: content-box; width: 160px; margin: 24px; padding: 20px; border-width: 8px; border-style: solid; border-color: var(--bm-border); background: var(--bm-padding); }
+#content { display: flex; align-items: center; justify-content: center; height: 56px; background: var(--bm-content); color: var(--bm-ink); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); font-weight: 700; }
+
+.tbl { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 84px; font-weight: 600; color: var(--kx-text); }
+.c-how { flex: 1; color: var(--kx-muted); }
+.c-val { width: 86px; text-align: right; font-weight: 700; color: var(--kx-text); }
+.pair { gap: var(--kx-space-3); flex-wrap: nowrap; }
+.pair .kx-field { min-width: 0; }
+.pair .kx-field:first-child { flex: 3; }
+.pair .kx-field:last-child { flex: 2; }
+.pair .kx-select { padding: 6px 8px; font-size: var(--kx-text-sm); }
+#log { height: 60px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Box Model</h1>
+    <p class="kx-subtitle">Margin, border, padding and box-sizing: change them and read the real boxes back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <h2 class="kx-card-title">Layers</h2>
+    <div class="kx-row legend">
+      <span class="chip"><span class="sw sw-margin"></span>margin</span>
+      <span class="chip"><span class="sw sw-border"></span>border</span>
+      <span class="chip"><span class="sw sw-padding"></span>padding</span>
+      <span class="chip"><span class="sw sw-content"></span>content</span>
+    </div>
+    <div id="stage" class="stage">
+      <div id="mlayer" class="mlayer"><div id="target"><div id="content">160 × 56</div></div></div>
+    </div>
+    <div class="tbl">
+      <div class="tbl-row"><span class="sw sw-margin"></span><span class="c-name">margin box</span><span id="mHow" class="c-how">border box + margin</span><span id="mBox" class="c-val kx-mono">264 × 160</span></div>
+      <div class="tbl-row"><span class="sw sw-border"></span><span class="c-name">border box</span><span id="bHow" class="c-how">width + padding + border</span><span id="bBox" class="c-val kx-mono">216 × 112</span></div>
+      <div class="tbl-row"><span class="sw sw-padding"></span><span class="c-name">padding box</span><span id="pHow" class="c-how">border box - border</span><span id="pBox" class="c-val kx-mono">200 × 96</span></div>
+      <div class="tbl-row"><span class="sw sw-content"></span><span class="c-name">content box</span><span id="cHow" class="c-how">width: 160px is this box</span><span id="cBox" class="c-val kx-mono">160 × 56</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">The target box</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="margin">margin: <span id="marginValue" class="kx-mono">24px</span></label>
+          <input id="margin" class="kx-range" type="range" min="0" max="32" step="4" value="24">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="border">border-width: <span id="borderValue" class="kx-mono">8px</span></label>
+          <input id="border" class="kx-range" type="range" min="0" max="12" step="2" value="8">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="padding">padding: <span id="paddingValue" class="kx-mono">20px</span></label>
+          <input id="padding" class="kx-range" type="range" min="0" max="32" step="4" value="20">
+        </div>
+        <div class="kx-row pair">
+          <div class="kx-field">
+            <label class="kx-label" for="sizing">box-sizing</label>
+            <select id="sizing" class="kx-select">
+              <option value="content-box" selected>content-box</option>
+              <option value="border-box">border-box</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="style">border-style</label>
+            <select id="style" class="kx-select">
+              <option value="solid" selected>solid</option>
+              <option value="dashed">dashed</option>
+              <option value="dotted">dotted</option>
+              <option value="double">double</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Changes</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

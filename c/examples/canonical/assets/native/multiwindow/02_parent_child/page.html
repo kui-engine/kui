@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Parent and Child Windows</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 父子窗口：同一张页面在三种窗口里载入——宿主给根元素设 data-role：parent（协调窗口）、tool（工具窗口，不模态）、dialog（改名对话框，模态）。
+   KUI 的 Window API 没有「所有者」句柄，所以父子关系是应用自己维护的：父窗口记着自己开出的子窗口、父窗口移动时带着工具窗口走、父窗口关闭时一起关掉子窗口、
+   对话框打开期间父窗口不接受输入（Windows 上禁用父窗口，页面里同时盖一层遮罩，别的平台只有遮罩）。 */
+.view { display: none; }
+html[data-role="parent"] #view-parent, html[data-role="tool"] #view-tool, html[data-role="dialog"] #view-dialog { display: flex; }
+body.kx-page { position: relative; height: 100vh; padding: var(--kx-space-4); }
+.view { flex-direction: column; gap: var(--kx-space-3); height: 100%; }
+.head { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); }
+.head .kx-title { font-size: var(--kx-text-xl); }
+.cards { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.cards > .kx-card { flex: 1 1 0; min-width: 0; padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin-bottom: var(--kx-space-2); font-size: var(--kx-text-md); }
+.docname { margin: 0 0 var(--kx-space-2) 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-accent); word-break: break-all; }
+.state { margin: var(--kx-space-2) 0 0 0; min-height: 18px; font-size: var(--kx-text-xs); color: var(--kx-warning); }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--kx-space-3); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); text-align: right; }
+.children { flex: 1 1 0; min-height: 0; padding: var(--kx-space-3) var(--kx-space-4); overflow-y: auto; }
+.child { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 4px 0; border-bottom: 1px solid var(--kx-border); }
+.child:last-child { border-bottom-width: 0; }
+.child .cname { flex: 1 1 0; font-size: var(--kx-text-sm); font-weight: 600; }
+.child .cpos { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.empty { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.log { flex: none; margin: 0; min-height: 20px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.btn-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
+.scrim.kx-hidden { display: none; }
+.scrim p { margin: 0; padding: var(--kx-space-3) var(--kx-space-5); background: var(--kx-surface); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); font-size: var(--kx-text-sm); font-weight: 600; }
+.error { margin: 0; min-height: 18px; font-size: var(--kx-text-xs); color: var(--kx-danger); }
+.spacer { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+
+<main id="view-parent" class="view">
+  <div class="head">
+    <h1 class="kx-title">Parent Window</h1>
+    <div class="btn-row"><span class="kx-tag kx-tag-accent">Coordinator</span><button id="themeBtn" class="kx-btn kx-btn-sm" type="button">Light theme</button></div>
+  </div>
+  <div class="cards">
+    <section class="kx-card" aria-label="Document">
+      <h2 class="kx-card-title">Document</h2>
+      <p id="docName" class="docname">Untitled</p>
+      <button id="renameBtn" class="kx-btn kx-btn-sm" type="button">Rename…</button>
+      <p id="docState" class="state"></p>
+    </section>
+    <section class="kx-card" aria-label="Tool windows">
+      <h2 class="kx-card-title">Tool windows</h2>
+      <div class="fact"><span class="fact-key">Open now</span><span id="openCount" class="fact-val">0</span></div>
+      <div class="fact"><span class="fact-key">Opened so far</span><span id="spawnCount" class="fact-val">0</span></div>
+      <div class="btn-row" style="margin-top: 8px"><button id="openTool" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Open tool window</button></div>
+      <label class="kx-check" style="margin-top: 8px"><input id="follow" type="checkbox" checked> Follow this window when it moves</label>
+    </section>
+  </div>
+  <section class="children kx-card" aria-label="Children">
+    <h2 class="kx-card-title">Child windows</h2>
+    <p id="emptyNote" class="empty">No tool windows are open.</p>
+    <div id="childList"></div>
+  </section>
+  <p id="parentLog" class="log"></p>
+  <div id="scrim" class="scrim kx-hidden"><p>A dialog is open: answer it first.</p></div>
+</main>
+
+<main id="view-tool" class="view">
+  <div class="head">
+    <h1 id="toolTitle" class="kx-title">Tool window</h1>
+    <span class="kx-tag kx-tag-info">Tool</span>
+  </div>
+  <section class="kx-card" aria-label="Tool state">
+    <h2 class="kx-card-title">From the parent</h2>
+    <div class="fact"><span class="fact-key">Document</span><span id="toolDoc" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Follows parent</span><span id="toolFollow" class="fact-val">-</span></div>
+    <div class="fact"><span class="fact-key">Position</span><span id="toolPos" class="fact-val">-</span></div>
+  </section>
+  <div class="spacer"></div>
+  <div class="btn-row"><button id="toolClose" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Close this window</button></div>
+</main>
+
+<main id="view-dialog" class="view">
+  <div class="head">
+    <h1 class="kx-title">Rename document</h1>
+    <span class="kx-tag kx-tag-warning">Modal</span>
+  </div>
+  <div class="kx-field">
+    <label class="kx-label" for="dlgInput">Document name</label>
+    <input id="dlgInput" class="kx-input" type="text" value="" autocomplete="off">
+  </div>
+  <p id="dlgError" class="error"></p>
+  <div class="spacer"></div>
+  <div class="btn-row"><button id="dlgOk" class="kx-btn kx-btn-primary kx-btn-sm" type="button">OK</button><button id="dlgCancel" class="kx-btn kx-btn-sm" type="button">Cancel</button></div>
+</main>
+
+</body>
+</html>

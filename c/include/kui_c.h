@@ -88,8 +88,8 @@ extern "C" {
  * Versioning
  * ------------------------------------------------------------------------- */
 #define KUI_C_API_VERSION_MAJOR 3
-#define KUI_C_API_VERSION_MINOR 61
-#define KUI_C_API_VERSION_PATCH 8
+#define KUI_C_API_VERSION_MINOR 62
+#define KUI_C_API_VERSION_PATCH 0
 
 /* Return library version (runtime, possibly different from compile-time macros). */
 typedef struct {
@@ -215,6 +215,11 @@ typedef struct KuiCMonitorInfo {
     int is_primary;
 } KuiCMonitorInfo;
 KUI_C_API KuiStatus kui_platform_get_primary_monitor(KuiCMonitorInfo* out_monitor);
+/* The primary monitor's name - what kui::Platform::primaryMonitor().name reports (KuiCMonitorInfo has no name
+ * field; kui_platform_get_monitor and the *_from_point / *_from_window getters return the name through a buffer
+ * the same way). Buffer convention as for every string getter: NULL / capacity 0 queries the length through
+ * out_len, a short buffer is truncated, NUL-terminated and reports KUI_ERR_BUFFER_TOO_SMALL with the full length. */
+KUI_C_API KuiStatus kui_platform_get_primary_monitor_name(char* buf, size_t capacity, size_t* out_len);
 
 /* ---------------------------------------------------------------------------
  * 2. Window                                                     [IMPLEMENTED]
@@ -233,6 +238,14 @@ KUI_C_API KuiStatus kui_platform_get_primary_monitor(KuiCMonitorInfo* out_monito
  * implemented. Use kui_window_get_document, which hands back a counted
  * reference -- that reference keeps the document alive even after the window is
  * released.
+ *
+ * Releasing the window ends what the document had bound to the window's GPU
+ * context, while that context still exists: WebGL canvases become context-lost
+ * (their GL objects are freed; later WebGL calls from scripts return the
+ * lost-context values), native GL canvases get KUI_GLCANVAS_EVENT_LOST
+ * (section 21), and the document's extensions are unloaded (as by
+ * kui_document_unload_all_extensions). The document itself stays usable (DOM,
+ * layout), and the window and document handles may be released in either order.
  * ------------------------------------------------------------------------- */
 typedef struct {
     const char* title;      /* UTF-8; NULL keeps the library default */
@@ -249,6 +262,11 @@ typedef struct {
      * ordinary window while still allowing both to be turned off. */
     int    no_resize;       /* 1 = fixed size */
     int    no_decorations;  /* 1 = no title bar or borders */
+    /* 1 = per-pixel alpha window (same meaning as Electron's transparent:true): where the page paints nothing the
+     * desktop shows through and the page decides the window's shape. Not `opacity` (which fades the whole window).
+     * Use it with `frameless`; `frameless_shadow` still belongs to the rectangular native frame (it does not follow a
+     * shape the page draws), and fully transparent pixels still receive mouse events. Needs a GPU framebuffer with alpha and a compositing window
+     * system (otherwise the window silently stays opaque). 0 = ordinary opaque window. */
     int    transparent;
     int    always_on_top;
     int    maximized;
@@ -290,7 +308,20 @@ KUI_C_API KuiStatus kui_window_set_opacity(KuiWindow* w, float opacity);
 KUI_C_API KuiStatus kui_window_get_device_pixel_ratio(KuiWindow* w, float* out_ratio);
 KUI_C_API KuiStatus kui_window_is_minimized(KuiWindow* w, int* out_minimized);
 KUI_C_API KuiStatus kui_window_is_maximized(KuiWindow* w, int* out_maximized);
+/* Forced close: does not dispatch the cancelable "close" window event and cannot be vetoed; destroys the
+ * window (Linux / macOS only set the should-close flag). Use it when the decision to close is already made
+ * (a Quit menu item, a confirmed flow, cleanup). */
 KUI_C_API KuiStatus kui_window_close(KuiWindow* w);
+/* Close request: goes through the same decision as the system's own close request (Alt+F4 / the title
+ * bar's X on Windows, WM_DELETE_WINDOW on X11, windowShouldClose: on macOS) - the cancelable "close"
+ * window event is dispatched (kui_window_add_event_listener; a listener calling preventDefault vetoes) - and
+ * the window closes only if nobody vetoed (as kui_window_close would). A self-drawn close button of a
+ * frameless window should call this so that a "unsaved changes, really close?" confirmation can intervene.
+ * `out_closed` may be NULL; otherwise it receives 1 when the window is closed (Linux / macOS: the
+ * should-close flag is set) and 0 when the request was vetoed, or when a request was already being decided:
+ * calling this again from a "close" listener does not recurse, it reports 0 (call kui_window_close there
+ * to close for real). Call it on the window's own thread. */
+KUI_C_API KuiStatus kui_window_request_close(KuiWindow* w, int* out_closed);
 KUI_C_API KuiStatus kui_window_should_close(KuiWindow* w, int* out_should_close);
 
 typedef void (*KuiWindowResizeFn)(uint32_t width, uint32_t height, void* user_data);
@@ -319,6 +350,12 @@ KUI_C_API KuiStatus kui_document_retain   (KuiDocument*  doc);
 KUI_C_API KuiStatus kui_document_release  (KuiDocument*  doc);
 
 KUI_C_API KuiStatus kui_document_load_html       (KuiDocument* doc, const char* html, size_t html_len);
+/* Load an HTML file as the document's content. A relative path resolves against the process's
+ * current directory (not the executable's directory); pass an absolute path when the program
+ * may be started from elsewhere. KUI_ERR_IO when the file cannot be opened (missing, a
+ * directory, no permission): the document is left exactly as it was, including its base path.
+ * An empty file is a valid load. On success the document's base path becomes the file's
+ * directory, so relative resources in the page resolve against it. */
 KUI_C_API KuiStatus kui_document_load_html_file  (KuiDocument* doc, const char* path, size_t path_len);
 KUI_C_API KuiStatus kui_document_add_stylesheet  (KuiDocument* doc, const char* css,  size_t css_len);
 KUI_C_API KuiStatus kui_document_clear_stylesheets(KuiDocument* doc);
@@ -385,7 +422,16 @@ KUI_C_API KuiStatus kui_element_set_value(KuiElement* el, const char* value, siz
 KUI_C_API KuiStatus kui_element_get_checked(KuiElement* el, int* out_checked);
 KUI_C_API KuiStatus kui_element_set_checked(KuiElement* el, int checked);
 /* Selected option of a <select> (-1 = none). set_selected_index clamps like the DOM and does not
- * dispatch a change event. Any other element: KUI_ERR_NOT_SUPPORTED. */
+ * dispatch a change event. Any other element: KUI_ERR_NOT_SUPPORTED.
+ * <select multiple> has an independent selected state per option: get_selected_index (and kui_element_get_value)
+ * report the FIRST selected option, set_selected_index / set_value leave only the target selected (like the DOM
+ * setters; -1 or out of range selects nothing). set_value matches the option's value only -- the value attribute, or for an
+ * option without one its text with whitespace stripped and collapsed -- not the displayed text (<option value="l">L</option>
+ * answers to "l", not "L"); on any <select> with no matching option it selects nothing
+ * (selected index -1, like assigning select.value in a browser); a single-select drop-down does not re-select its
+ * first option until options are added / removed or the form is reset. Read the whole selection with
+ * kui_element_query_selector_all(select, "option:checked"); there is no per-option setter in the C ABI (use the
+ * option's "selected" attribute through script or the DOM-level APIs). */
 KUI_C_API KuiStatus kui_element_get_selected_index(KuiElement* el, int32_t* out_index);
 KUI_C_API KuiStatus kui_element_set_selected_index(KuiElement* el, int32_t index);
 
@@ -422,6 +468,15 @@ KUI_C_API KuiStatus kui_element_remove_child(KuiElement* parent, KuiElement* chi
 KUI_C_API KuiStatus kui_element_remove      (KuiElement* el);
 KUI_C_API KuiStatus kui_element_set_scroll_position(KuiElement* el, float left, float top);
 KUI_C_API KuiStatus kui_element_scroll_by(KuiElement* el, float dx, float dy);
+/* Like HTML focus(): focuses el only if it is a focusable area -- a form control (input other
+ * than type=hidden, select, textarea, button), an a with href, the first summary of a details,
+ * a dialog, an editing host (contenteditable), or any element with a valid tabindex (including
+ * a negative one) -- that is not disabled, is rendered (not display:none / visibility:hidden),
+ * is in the document and is not outside an open modal dialog. Otherwise nothing happens: focus
+ * stays where it was and no event fires, and the call still returns KUI_OK (check with
+ * kui_element_has_focus). Pending style changes are applied first, so an element shown just
+ * before the call can take focus. Give a plain div tabindex -1 to focus it from code without
+ * putting it into the Tab order. */
 KUI_C_API KuiStatus kui_element_focus(KuiElement* el);
 KUI_C_API KuiStatus kui_element_blur(KuiElement* el);
 
@@ -482,7 +537,10 @@ KUI_C_API KuiStatus kui_element_remove_event_listeners(KuiElement* el,
  * out_not_canceled (optional) receives 1 when no listener called
  * kui_event_prevent_default, matching the C++ dispatchEvent return.
  *
- * The element must be attached to a document; KUI_ERR_INVALID_ARG otherwise.
+ * The element must be attached to a document, i.e. reachable from the document
+ * root. An element from kui_document_create_element that nobody has inserted
+ * yet, or one whose own subtree (or an ancestor) was removed again, is not:
+ * KUI_ERR_INVALID_ARG, no listener runs and out_not_canceled is left untouched.
  * This carries no coordinates or key state -- see the devtools section for
  * synthetic mouse and keyboard injection. */
 KUI_C_API KuiStatus kui_element_dispatch_event(KuiElement* el,
@@ -511,7 +569,13 @@ KUI_C_API KuiStatus kui_event_get_flags     (KuiEvent* evt, int* out_bubbles,
  *
  * Three coordinate spaces are exposed separately rather than behind one vague
  * "get_xy": client is viewport-relative, page includes scroll offset, offset is
- * relative to the target's padding box. */
+ * relative to the target's padding box. page = client + the viewport (root element)
+ * scroll; inner scroll containers do not count. offset is measured from the target's
+ * padding edge in the target's own untransformed space (2D transforms of the target and
+ * its ancestors are undone, and it moves with the scroll containers the target is in);
+ * when the target has no layout box (display:none) offset equals page. Every mouse,
+ * wheel, pointer and drag event gets them, including events from
+ * kui_devtools_dispatch_mouse_event. */
 KUI_C_API KuiStatus kui_event_mouse_get_client_xy(KuiEvent* evt, float* x, float* y);
 KUI_C_API KuiStatus kui_event_mouse_get_page_xy  (KuiEvent* evt, float* x, float* y);
 KUI_C_API KuiStatus kui_event_mouse_get_offset_xy(KuiEvent* evt, float* x, float* y);
@@ -526,6 +590,33 @@ KUI_C_API KuiStatus kui_event_key_get_code(KuiEvent* evt, char* buf, size_t buf_
 /* Any out_* may be NULL if that modifier is not of interest. */
 KUI_C_API KuiStatus kui_event_key_get_modifiers(KuiEvent* evt, int* out_ctrl, int* out_shift,
                                                 int* out_alt, int* out_meta);
+/* The legacy numeric key fields (UI Events "legacy" part: KeyboardEvent.keyCode / charCode / which, which ported
+ * code and old pages still read), likewise KUI_ERR_NOT_SUPPORTED for non-key events and KUI_ERR_INVALID_ARG for a
+ * NULL event or out pointer. The values are the engine's own (the same table the C++ KeyboardEvent and the Lua
+ * event object use), so they match a browser's:
+ *   key_code  -- keydown / keyup: the virtual key code (65 for the A key regardless of case, 13 Enter, 27 Escape,
+ *                186 for ';'); keypress: equal to char_code. KeyboardEvent.which is the same value as key_code
+ *                (there is no separate export for it).
+ *   char_code -- nonzero only on keypress: the UTF-16 code unit of the produced character (13 for Enter; for a
+ *                character outside the BMP the first unit, i.e. the high surrogate); 0 on keydown / keyup. */
+KUI_C_API KuiStatus kui_event_key_get_key_code (KuiEvent* evt, uint32_t* out_key_code);
+KUI_C_API KuiStatus kui_event_key_get_char_code(KuiEvent* evt, uint32_t* out_char_code);
+
+/* Input accessors, likewise KUI_ERR_NOT_SUPPORTED for events that are not InputEvents
+ * (kui_event_get_type_tag() == KUI_C_EVENT_INPUT). The `beforeinput` / `input` events that a user's edit of an
+ * <input> or <textarea> produces are InputEvents; so are the composition* events (whose data is the composition
+ * string). The `input` events of range / checkbox / radio / <select> / the date and colour pickers are plain
+ * events, as in a browser.
+ *   data         -- the inserted text for insertText / insertFromPaste / insertCompositionText. Edits that insert
+ *                   nothing (deletions, undo / redo, line breaks) read "" (a browser's InputEvent.data is null there).
+ *   input_type   -- the Input Events value: "insertText" (typing), "insertFromPaste", "insertCompositionText"
+ *                   (IME preview and commit), "insertLineBreak" (Enter in a <textarea>), "deleteContentBackward",
+ *                   "deleteContentForward", "deleteWordBackward", "deleteWordForward", "deleteByCut",
+ *                   "historyUndo", "historyRedo". (composition* events report "insertText": they have no inputType.)
+ *   is_composing -- 1 while an IME composition is in progress (input_type "insertCompositionText"), else 0. */
+KUI_C_API KuiStatus kui_event_input_get_data        (KuiEvent* evt, char* buf, size_t buf_capacity, size_t* out_len);
+KUI_C_API KuiStatus kui_event_input_get_input_type  (KuiEvent* evt, char* buf, size_t buf_capacity, size_t* out_len);
+KUI_C_API KuiStatus kui_event_input_get_is_composing(KuiEvent* evt, int* out_is_composing);
 
 /* ---------------------------------------------------------------------------
  * 6. Inline style                                              [IMPLEMENTED]
@@ -655,7 +746,12 @@ typedef enum KuiCKeyEventType {
  * @param y          Y coordinate (CSS pixels, viewport-relative).
  * @param button     KUI_C_MOUSE_BUTTON_LEFT | _MIDDLE | _RIGHT | _NONE
  * @param modifiers  Bitmask: 1=Alt, 2=Ctrl, 4=Meta, 8=Shift
- * @param click_count  1 for click, 2 for double-click.
+ * @param click_count  Click count of this press / release, used like CDP Input.dispatchMouseEvent's
+ *                    clickCount: 1 for a click, 2 for the second click of a double-click (fires
+ *                    dblclick), 3 for a triple click; it becomes the detail of mousedown / mouseup /
+ *                    click, however quickly the injected clicks follow each other. 0 lets the engine
+ *                    count clicks from timing and distance like real input. Ignored for
+ *                    KUI_C_MOUSE_MOVED / KUI_C_MOUSE_WHEEL.
  * @param delta_x    Wheel X delta (KUI_C_MOUSE_WHEEL only, otherwise 0).
  * @param delta_y    Wheel Y delta (KUI_C_MOUSE_WHEEL only, otherwise 0).
  * @return KUI_OK on success; KUI_ERR_INVALID_ARG for a null document, a negative
@@ -774,6 +870,14 @@ KUI_C_API KuiStatus kui_platform_has_clipboard_text(int* out_has_text);
 KUI_C_API KuiStatus kui_platform_get_os_name(char* buf, size_t capacity, size_t* out_len);
 KUI_C_API KuiStatus kui_platform_get_os_version(char* buf, size_t capacity, size_t* out_len);
 
+/* default_path is a suggested path, read the way browsers and desktop programs read it: an existing folder opens
+ * the dialog there; "<existing folder>/<name>" opens it there and pre-fills <name> (the Save dialog's default file
+ * name; the Open dialog pre-selects that file); a bare name only pre-fills the name; a parent folder that does not
+ * exist is ignored. It wins over the system's memory of "the folder this program used last". filters are glob
+ * patterns ("*.html"; "*.txt;*.md" on Windows puts several into one drop-down entry), one drop-down entry each,
+ * applied by the Open and the Save dialog alike. allow_multiple is kept for source compatibility and is not read by
+ * kui_platform_open_file_dialog / kui_platform_save_file_dialog (they select exactly one path); the multi-selection
+ * dialog is kui_platform_open_files_dialog. */
 typedef struct KuiCFileDialogOptions {
     const char* title;
     size_t title_len;
@@ -789,6 +893,17 @@ typedef struct KuiCFileDialogOptions {
 KUI_C_API KuiStatus kui_platform_open_file_dialog(const KuiCFileDialogOptions* options,
                                                    char* buf, size_t capacity,
                                                    size_t* out_len);
+/* Multi-selection Open dialog (the chosen paths do not fit one buffer sensibly, so they are read one by one). Runs
+ * the modal dialog and keeps the chosen paths until the next call of this function: `out_count` receives how many
+ * were chosen - 0 together with KUI_ERR_NOT_FOUND on cancellation, as the single-file dialogs report it. Read them
+ * with kui_platform_open_files_dialog_get_path (index 0 .. out_count - 1, in the order the system reports them); a
+ * path that does not fit the buffer reports its full length with KUI_ERR_BUFFER_TOO_SMALL, so the read can simply be
+ * repeated with a bigger buffer - unlike the dialog, which is one-shot. options->allow_multiple is ignored (this
+ * dialog always allows several). Call it on the main thread, like the other dialogs. */
+KUI_C_API KuiStatus kui_platform_open_files_dialog(const KuiCFileDialogOptions* options,
+                                                    size_t* out_count);
+KUI_C_API KuiStatus kui_platform_open_files_dialog_get_path(size_t index, char* buf,
+                                                             size_t capacity, size_t* out_len);
 KUI_C_API KuiStatus kui_platform_save_file_dialog(const KuiCFileDialogOptions* options,
                                                    char* buf, size_t capacity,
                                                    size_t* out_len);
@@ -830,6 +945,9 @@ KUI_C_API KuiStatus kui_event_drag_get_file(KuiEvent* event, size_t index,
                                              char* buf, size_t capacity, size_t* out_len);
 
 /* -- Element specializations --------------------------------------------- */
+/* kui_element_position_relative_to: pass NULL for the library defaults (the C++ Element::PositioningOptions
+ * defaults): flip on, clamp_to_viewport on, offset 0, viewport_margin 8. A struct you fill in is taken as
+ * written -- a zero-initialized one means flip off, clamp off, margin 0 -- so set all four fields. */
 typedef struct KuiCPositioningOptions {
     int flip;
     int clamp_to_viewport;
@@ -1116,7 +1234,11 @@ KUI_C_API KuiStatus kui_element_insert_adjacent_html(KuiElement* el,
 KUI_C_API KuiStatus kui_element_append_text(KuiElement* el, const char* text, size_t len);
 KUI_C_API KuiStatus kui_element_has_focus(KuiElement* el, int* out_focused);
 /* Pointer capture (Pointer Events): pointer moves and releases for pointer_id
- * keep going to el until released. Pointer id 1 is the mouse. */
+ * keep going to el until released - together with the matching compatibility
+ * "mousemove" / "mouseup" - and the "click" / "auxclick" that ends a press made
+ * while it is captured is delivered to el too (not to the element under the
+ * cursor). On release the order is pointerup, mouseup, lostpointercapture,
+ * click. Pointer id 1 is the mouse. */
 KUI_C_API KuiStatus kui_element_set_pointer_capture(KuiElement* el, int pointer_id);
 KUI_C_API KuiStatus kui_element_release_pointer_capture(KuiElement* el, int pointer_id);
 KUI_C_API KuiStatus kui_element_has_pointer_capture(KuiElement* el, int pointer_id,
@@ -1497,8 +1619,8 @@ typedef struct KuiCResizeEntry {
     float content_height;
     float border_width;
     float border_height;
-    float content_x;        /* content box offset inside the border box */
-    float content_y;
+    float content_x;        /* content box offset inside the border box = border + padding */
+    float content_y;        /* (the DOM contentRect.x / y is the padding alone, border excluded) */
 } KuiCResizeEntry;
 typedef struct KuiCIntersectionOptions {
     KuiElement* root;       /* NULL = the viewport */
@@ -1605,6 +1727,26 @@ KUI_C_API KuiStatus kui_document_set_popup_mode(KuiDocument* doc, KuiCPopupMode 
 KUI_C_API KuiStatus kui_document_set_default_context_menu_enabled(KuiDocument* doc, int enabled);
 KUI_C_API KuiStatus kui_document_get_default_context_menu_enabled(KuiDocument* doc, int* out_enabled);
 
+/* -- DevTools inspector mode ("Inspect Element") ---------------------------------------------------
+ * With the inspector on, right-clicking the page shows an "Inspect Element" menu item (alone when the built-in
+ * default context menu is off, below the default items when it is on). Choosing it calls the inspect callback
+ * with the element that was right-clicked and the viewport position of the right-click; the callback is where a
+ * host starts the window's DevTools (kui_window_start_devtools), opens the browser
+ * (kui_window_devtools_launch_browser) and shows the element there (kui_window_devtools_push_inspect_element).
+ * The callback runs on the main thread. `element` is borrowed: valid only during the call (kui_element_retain
+ * one to keep it); the element may have left the document since the right-click. Both the switch and the
+ * callback belong to the document's event dispatcher: they survive kui_document_load_html and go away with the
+ * document. The switch is off by default.
+ * kui_document_set_inspect_callback replaces the previous callback; fn NULL clears it (user_data and release_fn
+ * are then ignored). release_fn (optional) is called once with user_data when KUI no longer references it: after
+ * the callback is replaced or cleared and no menu item still holds it, or when the document goes away -- so it
+ * must not call KUI. When the call fails, release_fn is not called and user_data stays yours. */
+typedef void (*KuiInspectFn)(KuiElement* element, float x, float y, void* user_data);
+KUI_C_API KuiStatus kui_document_set_inspector_enabled(KuiDocument* doc, int enabled);
+KUI_C_API KuiStatus kui_document_get_inspector_enabled(KuiDocument* doc, int* out_enabled);
+KUI_C_API KuiStatus kui_document_set_inspect_callback(KuiDocument* doc, KuiInspectFn fn, void* user_data,
+                                                       KuiTaskFn release_fn);
+
 /* -- Input picker (date / time / colour panel of <input>) ------------------- */
 typedef enum KuiCPickerMode {
     KUI_C_PICKER_NONE = 0, KUI_C_PICKER_DATE = 1, KUI_C_PICKER_TIME = 2,
@@ -1623,7 +1765,11 @@ typedef struct KuiCInputPickerState {
     int minute;
 } KuiCInputPickerState;
 /* el must be an <input>. KUI_C_PICKER_NONE picks the panel from its type;
- * KUI_ERR_NOT_SUPPORTED when that type has no panel or the picker is disabled. */
+ * KUI_ERR_NOT_SUPPORTED when that type has no panel or the picker is disabled.
+ * The date / time / datetime-local panels open at the input's own value: the time part follows
+ * the HTML grammar (HH:MM, optional :SS and fraction; datetime-local is YYYY-MM-DDTHH:MM...,
+ * a space also separates date and time), so "00:00" is a real midnight. A datetime-local input
+ * whose value has no valid time opens at the current local time instead. */
 KUI_C_API KuiStatus kui_element_open_input_picker(KuiElement* el, KuiCPickerMode mode);
 KUI_C_API KuiStatus kui_document_close_input_picker(KuiDocument* doc);
 /* Writes the panel's value into the input (firing input / change) and closes. */
@@ -1710,6 +1856,25 @@ KUI_C_API KuiStatus kui_media_set_autoplay(KuiElement* element, int autoplay);
  * without looping. */
 KUI_C_API KuiStatus kui_media_get_playback_flags(KuiElement* element, int* out_loop,
                                                   int* out_autoplay, int* out_ended);
+/* HTMLMediaElement.error (MediaError): why the last load failed. Same element rules as above.
+ *   kui_media_get_error_code    -- 0 = no error (the element's `error` is null); otherwise the HTML MediaError.code:
+ *                                  4 MEDIA_ERR_SRC_NOT_SUPPORTED  the file cannot be opened / is corrupt / has no playable
+ *                                                                 stream, or the platform cannot play it (<video> before
+ *                                                                 Windows 10 1703); what a browser reports for a failed
+ *                                                                 first load (404 and corrupt files are both 4),
+ *                                  3 MEDIA_ERR_DECODE             decoding resources could not be created (player limit,
+ *                                                                 out of memory, audio device) or the decoder failed while
+ *                                                                 playing,
+ *                                  2 MEDIA_ERR_NETWORK            the plugin reported a timeout,
+ *                                  1 MEDIA_ERR_ABORTED            reserved (a browser only reports it when the user aborts a
+ *                                                                 download; KUI never does).
+ *   kui_media_get_error_message -- diagnostic text, "MEDIA_ELEMENT_ERROR: <category>: <reason>"; "" when there is no error
+ *                                  (string convention above).
+ * A failed load still leaves networkState == 3 (NETWORK_NO_SOURCE) and fires exactly one `error` event, with the error
+ * already readable inside the handler. kui_media_load() and every new src clear it. */
+KUI_C_API KuiStatus kui_media_get_error_code(KuiElement* element, int* out_code);
+KUI_C_API KuiStatus kui_media_get_error_message(KuiElement* element, char* buf, size_t buf_capacity,
+                                                 size_t* out_len);
 
 typedef enum KuiCLottieLoadState {
     KUI_C_LOTTIE_IDLE = 0, KUI_C_LOTTIE_LOADING = 1, KUI_C_LOTTIE_COMPLETE = 2,
@@ -1762,6 +1927,14 @@ KUI_C_API KuiStatus kui_window_stop_devtools(KuiWindow* w);
 /* Any pointer may be NULL; port and clients are 0 while stopped. */
 KUI_C_API KuiStatus kui_window_get_devtools_state(KuiWindow* w, int* out_running,
                                                    uint16_t* out_port, uint32_t* out_clients);
+/* Both need the window's DevTools server to be running (kui_window_start_devtools); otherwise
+ * KUI_ERR_NOT_FOUND. See "DevTools inspector mode" for how they pair with kui_document_set_inspect_callback.
+ * push: tells every connected DevTools client to switch to the Elements panel and select `element` (queued for
+ *       the clients; with no client connected nothing happens, so a host that has just opened the browser waits
+ *       for kui_window_get_devtools_state's out_clients to become non-zero, or a moment, before pushing).
+ * launch: opens kui_window_get_devtools_url in the system's default browser (the access token is in the URL). */
+KUI_C_API KuiStatus kui_window_devtools_push_inspect_element(KuiWindow* w, KuiElement* element);
+KUI_C_API KuiStatus kui_window_devtools_launch_browser(KuiWindow* w);
 
 /* ---------------------------------------------------------------------------
  * 15. Drag-and-drop data (additive, 3.61.8)
@@ -2141,12 +2314,12 @@ typedef struct KuiCVirtualListConfig {
     uint32_t total_items;
     float item_height;                      /* fixed row height (px); 0 = 32 */
     uint32_t overscan;                      /* extra rows above / below the viewport */
-    uint32_t recycle_pool_max;              /* 0 = automatic */
+    uint32_t recycle_pool_max;              /* deprecated since 3.62.0, ignored (the recycle pool was removed) */
     KuiCScrollUnit scroll_unit;
     int enable_keyboard;                    /* arrows / Home / End / PageUp / PageDown / Enter */
     KuiVirtualListRenderFn render_item;     /* required */
     KuiVirtualListHeightFn height_for_item; /* NULL = item_height for every row */
-    KuiVirtualListFocusFn on_focus_change;  /* keyboard focus moved */
+    KuiVirtualListFocusFn on_focus_change;  /* focused index changed (keyboard, set_focused_index, or a dataset change) */
     KuiIndexFn on_activate;                 /* Enter / Space on the focused row */
     void* user_data;
     KuiTaskFn release_fn;
@@ -2154,7 +2327,7 @@ typedef struct KuiCVirtualListConfig {
 typedef struct KuiCVirtualListState {
     uint32_t visible_start, visible_end;    /* rendered rows [start, end) */
     uint32_t total_items;
-    uint32_t recycle_pool_size;
+    uint32_t recycle_pool_size;             /* deprecated since 3.62.0: always 0 */
     int32_t focused_index;                  /* -1 = none */
     float total_height;
     float item_height;
@@ -2168,9 +2341,17 @@ KUI_C_API KuiStatus kui_virtual_list_create(KuiElement* container,
 KUI_C_API KuiStatus kui_virtual_list_release(KuiVirtualList* list);
 KUI_C_API KuiStatus kui_virtual_list_get_state(KuiVirtualList* list,
                                                KuiCVirtualListState* out_state);
+/* Dataset changes keep the focused index valid: the focused row moves with its row (inserting or
+ * removing rows before it shifts the index); when the focused row itself is removed the focus goes to
+ * the first surviving row after the removed range (clamped to the last row, -1 when the list is empty);
+ * set_total_items cannot know which rows changed, so it only clamps to the new range. on_focus_change is
+ * called after the list is consistent again whenever the index changes this way; the view is not scrolled
+ * to the focus. Shrinking below the scroll position, or to 0, renders the rows that remain (none for 0). */
 KUI_C_API KuiStatus kui_virtual_list_set_total_items(KuiVirtualList* list, uint32_t count);
+/* Rows at index.. shift down by count (index <= total_items, else KUI_ERR_INVALID_ARG). */
 KUI_C_API KuiStatus kui_virtual_list_insert_items(KuiVirtualList* list, uint32_t index,
                                                   uint32_t count);
+/* Rows [index, index + count) go away; out of range is KUI_ERR_INVALID_ARG. */
 KUI_C_API KuiStatus kui_virtual_list_remove_items(KuiVirtualList* list, uint32_t index,
                                                   uint32_t count);
 /* Re-renders the rows in view (after their data changed). */
@@ -2182,6 +2363,67 @@ KUI_C_API KuiStatus kui_virtual_list_set_scroll_unit(KuiVirtualList* list, KuiCS
 /* Clamped to the rows; -1 clears. Calls on_focus_change when it changes. */
 KUI_C_API KuiStatus kui_virtual_list_set_focused_index(KuiVirtualList* list, int32_t index);
 KUI_C_API KuiStatus kui_virtual_list_move_focus(KuiVirtualList* list, int32_t delta);
+
+/* -- VirtualList pool mode (appended in 3.62.0) ------------------------------
+ * A fixed set of row elements is created once and re-bound in place while scrolling: no DOM node is
+ * added, removed or reordered after the first render. Fixed row height only (no height callback). The
+ * handle is the same KuiVirtualList; every kui_virtual_list_* call above works on it.
+ *
+ * The list owns each row's geometry (position:absolute, left, right, top, height, box-sizing, visibility
+ * as inline styles); bind_row must overwrite everything that depends on the index (text, classes,
+ * selection / focus marks), because the row still holds what its previous binding left. The pool has
+ * min(total_items, ceil(viewport height / item_height) + 1 + 2 * overscan) slots (it only ever grows);
+ * data index i always lives in slot i % pool_size. Calling a mutating kui_virtual_list_* function (set_total_items, insert_items, remove_items, refresh,
+ * refresh_index, scroll_to_*) from inside create_row / bind_row / unbind_row is ignored (returns KUI_OK
+ * and does nothing); read-only calls are fine. */
+/* Returns a new element for pool slot `slot` (kui_document_create_element, or kui_element_retain on an
+ * element you keep); KUI takes that reference. Called once per slot, when the pool is built or grows. */
+typedef KuiElement* (*KuiVirtualListCreateRowFn)(KuiDocument* document, uint32_t slot,
+                                                 void* user_data);
+/* The row now shows data index `index`. `row` is borrowed: valid only for the duration of the call
+ * (kui_element_retain it to keep it). */
+typedef void (*KuiVirtualListBindRowFn)(KuiElement* row, uint32_t slot, uint32_t index,
+                                        void* user_data);
+/* The row stops showing any data (the list became shorter than the pool, or empty); it is hidden.
+ * Not called when a row is simply re-bound to another index. `row` is borrowed as above. */
+typedef void (*KuiVirtualListUnbindRowFn)(KuiElement* row, uint32_t slot, void* user_data);
+typedef struct KuiCVirtualListPoolConfig {
+    uint32_t total_items;
+    float item_height;                      /* fixed row height (px); <= 0 = 32 */
+    uint32_t overscan;                      /* extra rows above / below the viewport */
+    KuiCScrollUnit scroll_unit;
+    int enable_keyboard;                    /* arrows / Home / End / PageUp / PageDown / Enter */
+    KuiVirtualListCreateRowFn create_row;   /* required */
+    KuiVirtualListBindRowFn bind_row;       /* required */
+    KuiVirtualListUnbindRowFn unbind_row;   /* optional (NULL = nothing to do when a row goes idle) */
+    KuiVirtualListFocusFn on_focus_change;  /* same as KuiCVirtualListConfig */
+    KuiIndexFn on_activate;                 /* same as KuiCVirtualListConfig */
+    void* user_data;
+    KuiTaskFn release_fn;
+} KuiCVirtualListPoolConfig;
+/* Counters since creation; pool_size / pool_mode describe the current pool. */
+typedef struct KuiCVirtualListStats {
+    uint64_t rows_created;                  /* create_row calls (render_item mode: render_item calls) */
+    uint64_t row_binds;                     /* bind_row calls (render_item mode: equal to rows_created) */
+    uint64_t window_updates;                /* times the visible window changed */
+    uint32_t pool_size;                     /* pooled row elements; 0 outside pool mode */
+    int32_t pool_mode;                      /* 1 = pool mode, 0 = render_item mode */
+} KuiCVirtualListStats;
+/* Like kui_virtual_list_create but in pool mode: the first pool is built and bound before returning.
+ * create_row and bind_row are both required (else KUI_ERR_INVALID_ARG). */
+KUI_C_API KuiStatus kui_virtual_list_create_pooled(KuiElement* container,
+                                                   const KuiCVirtualListPoolConfig* config,
+                                                   KuiVirtualList** out_list);
+/* Re-renders only row `index` (pool mode: bind_row again on its slot; render_item mode: render_item
+ * again, the new element replaces the old one in place). No-op when the row is not currently rendered. */
+KUI_C_API KuiStatus kui_virtual_list_refresh_index(KuiVirtualList* list, uint32_t index);
+/* Maps an element back to its data index: *out_index is the index of the rendered row that is, or contains,
+ * `element`; -1 when it is not inside a rendered row (still KUI_OK). Lets one listener on the container
+ * serve every row. Works in both modes. */
+KUI_C_API KuiStatus kui_virtual_list_index_of_element(KuiVirtualList* list, KuiElement* element,
+                                                      int64_t* out_index);
+KUI_C_API KuiStatus kui_virtual_list_get_stats(KuiVirtualList* list,
+                                               KuiCVirtualListStats* out_stats);
 
 /* -- ListView: a selectable list on a VirtualList --------------------------- */
 typedef struct KuiListView KuiListView;
@@ -2231,6 +2473,7 @@ KUI_C_API KuiStatus kui_list_view_is_selected(KuiListView* list, uint32_t index,
 KUI_C_API KuiStatus kui_list_view_get_selected(KuiListView* list, uint32_t* buf,
                                                size_t buf_capacity, size_t* out_count);
 KUI_C_API KuiStatus kui_list_view_get_focused_index(KuiListView* list, int32_t* out_index);
+/* Drops selected rows past count and clamps the focused row to the last row (-1 when count is 0). */
 KUI_C_API KuiStatus kui_list_view_set_item_count(KuiListView* list, uint32_t count);
 KUI_C_API KuiStatus kui_list_view_refresh(KuiListView* list);
 KUI_C_API KuiStatus kui_list_view_scroll_to_index(KuiListView* list, uint32_t index);
@@ -2301,6 +2544,7 @@ KUI_C_API KuiStatus kui_tree_view_clear_selection(KuiTreeView* tree);
 /* Multi-select: Ctrl+click toggles one node, Shift+click selects from the anchor. */
 KUI_C_API KuiStatus kui_tree_view_toggle_select(KuiTreeView* tree, uint32_t index);
 KUI_C_API KuiStatus kui_tree_view_select_range(KuiTreeView* tree, uint32_t index);
+/* Selects every node in the current flat list; nodes under collapsed parents are not in it and stay unselected. */
 KUI_C_API KuiStatus kui_tree_view_select_all(KuiTreeView* tree);
 KUI_C_API KuiStatus kui_tree_view_is_selected(KuiTreeView* tree, uint32_t index, int* out_selected);
 /* -1 when nothing is selected. */
@@ -2329,6 +2573,617 @@ typedef enum KuiCStyleProfile {
 KUI_C_API KuiStatus kui_document_set_style_profile(KuiDocument* document, KuiCStyleProfile profile);
 KUI_C_API KuiStatus kui_document_get_style_profile(KuiDocument* document,
                                                    KuiCStyleProfile* out_profile);
+
+/* ---------------------------------------------------------------------------
+ * 20. Canvas 2D (additive, 3.62.0): the HTML canvas 2D drawing API on <canvas> elements
+ *
+ * One context per <canvas>: kui_canvas2d_get returns the same context (same state, same pixels)
+ * every time and the same one a Lua script's getContext("2d") sees. The bitmap is persistent and
+ * drawing is immediate -- draw whenever you like on the main thread (event callbacks, timers, a
+ * custom element's tick); every drawing call marks the canvas dirty and the next frame shows it.
+ * Like the rest of this API, canvas functions are main-thread only and the library does not check
+ * (debug builds assert).
+ *
+ * Handles. KuiCanvas2D, KuiCanvasPath, KuiCanvasGradient, KuiCanvasPattern and KuiCanvasImage are
+ * reference counted like every other handle: each *_get / *_create / *_load_* / *_clone / *_from_* / *_to_*
+ * call returns one reference you release with the matching *_release. A KuiCanvas2D keeps its <canvas>
+ * alive, and the context lives as long as the element, so a handle never dangles; drawing on a canvas
+ * that was removed from the page or whose document was reloaded is legal and simply invisible. (The one
+ * exception is an offscreen canvas, kui_canvas_offscreen_create: its handle is the only reference and
+ * kui_canvas2d_release destroys it.) Gradients, patterns, paths and images you pass to a call are used
+ * (or copied) during that call or kept by the context -- releasing your own reference right after setting
+ * a gradient as a style does not change the style.
+ *
+ * Errors. KUI_ERR_INVALID_ARG: NULL handle, a NaN / infinite number, or a value the canvas
+ *   specification rejects or ignores (negative radius, line width <= 0, global alpha outside [0, 1],
+ *   negative shadow blur, a color stop offset outside [0, 1], ...); the call changes nothing.
+ * KUI_ERR_PARSE: a CSS color / font string, SVG path data or encoded image bytes that do not parse;
+ *   nothing changes.
+ * KUI_ERR_NOT_SUPPORTED: the <canvas> is locked to another context type (WebGL), or the document has no
+ *   renderer yet (no window).
+ * KUI_ERR_BUFFER_TOO_SMALL: a pixel buffer smaller than the call needs; nothing is written. (The state
+ *   getters follow the string and array conventions written next to them instead.)
+ * KUI_ERR_IO: kui_canvas_image_load_file could not read or decode the file.
+ * KUI_ERR_NOT_FOUND: an <img> used as an image source has no picture yet.
+ *
+ * Numbers. Coordinates, sizes and angles (radians) are float, in the context's user space (the
+ * current transformation matrix applies, exactly like the browser API). Colors are 0xRRGGBBAA
+ * (non-premultiplied), like kui_paint_*; the *_css variants take any CSS color string. A path built
+ * with kui_canvas2d_* keeps the transform that was current when each point was added.
+ *
+ * Pixel buffers. The caller provides every pixel buffer and KUI never keeps a pointer past the call.
+ * stride is the byte distance between rows and 0 means width * 4; a buffer needs
+ * stride * (height - 1) + width * 4 bytes (the last row has no padding). Two layouts:
+ *   KUI_CANVAS_PIXEL_RGBA8_UNPREMUL  R G B A bytes, straight (non-premultiplied) alpha -- ImageData.
+ *   KUI_CANVAS_PIXEL_BGRA8_PREMUL    B G R A bytes, premultiplied alpha -- the in-memory layout of
+ *                                    the canvas bitmap on Windows, so reading and writing it needs no
+ *                                    conversion. Not the same as kui_paint_draw_pixels, whose words are
+ *                                    premultiplied 0xAARRGGBB (the same bytes only on little-endian).
+ * ------------------------------------------------------------------------- */
+typedef struct KuiCanvas2D       KuiCanvas2D;
+typedef struct KuiCanvasPath     KuiCanvasPath;
+typedef struct KuiCanvasGradient KuiCanvasGradient;
+typedef struct KuiCanvasImage    KuiCanvasImage;
+
+typedef enum KuiCanvasLineCap  { KUI_CANVAS_LINE_CAP_BUTT = 0, KUI_CANVAS_LINE_CAP_ROUND = 1,
+                                 KUI_CANVAS_LINE_CAP_SQUARE = 2 } KuiCanvasLineCap;
+typedef enum KuiCanvasLineJoin { KUI_CANVAS_LINE_JOIN_MITER = 0, KUI_CANVAS_LINE_JOIN_ROUND = 1,
+                                 KUI_CANVAS_LINE_JOIN_BEVEL = 2 } KuiCanvasLineJoin;
+typedef enum KuiCanvasFillRule { KUI_CANVAS_FILL_NONZERO = 0, KUI_CANVAS_FILL_EVENODD = 1 } KuiCanvasFillRule;
+typedef enum KuiCanvasTextAlign {
+    KUI_CANVAS_TEXT_ALIGN_START = 0, KUI_CANVAS_TEXT_ALIGN_END = 1, KUI_CANVAS_TEXT_ALIGN_LEFT = 2,
+    KUI_CANVAS_TEXT_ALIGN_RIGHT = 3, KUI_CANVAS_TEXT_ALIGN_CENTER = 4
+} KuiCanvasTextAlign;
+typedef enum KuiCanvasTextBaseline {
+    KUI_CANVAS_TEXT_BASELINE_TOP = 0, KUI_CANVAS_TEXT_BASELINE_HANGING = 1,
+    KUI_CANVAS_TEXT_BASELINE_MIDDLE = 2, KUI_CANVAS_TEXT_BASELINE_ALPHABETIC = 3,
+    KUI_CANVAS_TEXT_BASELINE_IDEOGRAPHIC = 4, KUI_CANVAS_TEXT_BASELINE_BOTTOM = 5
+} KuiCanvasTextBaseline;
+/* globalCompositeOperation, in the order of the canvas specification's table. */
+typedef enum KuiCanvasCompositeOp {
+    KUI_CANVAS_COMPOSITE_SOURCE_OVER = 0, KUI_CANVAS_COMPOSITE_SOURCE_IN = 1,
+    KUI_CANVAS_COMPOSITE_SOURCE_OUT = 2, KUI_CANVAS_COMPOSITE_SOURCE_ATOP = 3,
+    KUI_CANVAS_COMPOSITE_DESTINATION_OVER = 4, KUI_CANVAS_COMPOSITE_DESTINATION_IN = 5,
+    KUI_CANVAS_COMPOSITE_DESTINATION_OUT = 6, KUI_CANVAS_COMPOSITE_DESTINATION_ATOP = 7,
+    KUI_CANVAS_COMPOSITE_LIGHTER = 8, KUI_CANVAS_COMPOSITE_COPY = 9, KUI_CANVAS_COMPOSITE_XOR = 10,
+    KUI_CANVAS_COMPOSITE_MULTIPLY = 11, KUI_CANVAS_COMPOSITE_SCREEN = 12,
+    KUI_CANVAS_COMPOSITE_OVERLAY = 13, KUI_CANVAS_COMPOSITE_DARKEN = 14,
+    KUI_CANVAS_COMPOSITE_LIGHTEN = 15, KUI_CANVAS_COMPOSITE_COLOR_DODGE = 16,
+    KUI_CANVAS_COMPOSITE_COLOR_BURN = 17, KUI_CANVAS_COMPOSITE_HARD_LIGHT = 18,
+    KUI_CANVAS_COMPOSITE_SOFT_LIGHT = 19, KUI_CANVAS_COMPOSITE_DIFFERENCE = 20,
+    KUI_CANVAS_COMPOSITE_EXCLUSION = 21, KUI_CANVAS_COMPOSITE_HUE = 22,
+    KUI_CANVAS_COMPOSITE_SATURATION = 23, KUI_CANVAS_COMPOSITE_COLOR = 24,
+    KUI_CANVAS_COMPOSITE_LUMINOSITY = 25
+} KuiCanvasCompositeOp;
+typedef enum KuiCanvasPixelFormat {
+    KUI_CANVAS_PIXEL_RGBA8_UNPREMUL = 0, KUI_CANVAS_PIXEL_BGRA8_PREMUL = 1
+} KuiCanvasPixelFormat;
+
+/* x' = a*x + c*y + e, y' = b*x + d*y + f (DOMMatrix a..f). Plain data, layout never changes. */
+typedef struct KuiCanvasMatrix { float a, b, c, d, e, f; } KuiCanvasMatrix;
+
+/* measureText. actual_* is the real glyph bounding box relative to the anchor point (ascent grows up,
+ * descent down; left / right are distances to the left / right of the anchor and follow textAlign;
+ * all 0 for empty or blank text); font_* belongs to the font and ignores the text. */
+typedef struct KuiCanvasTextMetrics {
+    size_t struct_size;       /* sizeof(KuiCanvasTextMetrics); later versions append fields */
+    float  width;
+    float  actual_left, actual_right, actual_ascent, actual_descent;
+    float  font_ascent, font_descent;
+} KuiCanvasTextMetrics;
+
+/* --- Canvas element and context handle ----------------------------------- */
+
+/* The 2D context of a <canvas> element. The first call locks the canvas to the 2D type; if it is
+ * already locked to WebGL or a native GL canvas (section 21): KUI_ERR_NOT_SUPPORTED. A non-canvas
+ * element: KUI_ERR_INVALID_ARG. */
+KUI_C_API KuiStatus kui_canvas2d_get(KuiElement* canvas, KuiCanvas2D** out_ctx);
+KUI_C_API KuiStatus kui_canvas2d_release(KuiCanvas2D* ctx);
+
+/* The drawing bitmap's size in pixels, which is the canvas width / height attribute (default 300 x
+ * 150) and not the CSS size. Changing it clears the bitmap to transparent black, resets the context
+ * state and lays the element out again; setting the size the canvas already has does nothing (unlike
+ * a browser, which also clears then -- TODO T-BUG-CANVAS-SAME-SIZE-WIDTH-ASSIGNMENT-DOES-NOT-CLEAR-THE-CANVAS;
+ * kui_canvas2d_reset clears explicitly). Each side at most 32768. Works on any <canvas>. */
+KUI_C_API KuiStatus kui_canvas_set_backing_size(KuiElement* canvas, uint32_t width, uint32_t height);
+/* kui_canvas_get_backing_size reports the bitmap's real size, which for a native GL canvas with auto_size
+ * is the content box times the device pixel ratio (and 0 x 0 while its context is lost). */
+KUI_C_API KuiStatus kui_canvas_get_backing_size(KuiElement* canvas, uint32_t* out_width,
+                                                uint32_t* out_height);
+/* Reads the whole bitmap of the canvas. out_width / out_height (either may be NULL, not both when dst
+ * is NULL) always receive the size. dst NULL with dst_capacity 0 only reports the size. A canvas
+ * nobody has drawn on reads as transparent black. A WebGL canvas: KUI_ERR_NOT_SUPPORTED (this
+ * version reads 2D and native GL canvases only). A native GL canvas (section 21) is read from its
+ * framebuffer -- a synchronous GPU readback, for screenshots and tests rather than every frame --
+ * and KUI_ERR_NOT_SUPPORTED while its context is lost. */
+KUI_C_API KuiStatus kui_canvas_read_pixels(KuiElement* canvas, KuiCanvasPixelFormat format, void* dst,
+                                           size_t dst_capacity, size_t dst_stride,
+                                           uint32_t* out_width, uint32_t* out_height);
+
+/* --- State stack and transform ------------------------------------------- */
+
+/* save / restore push and pop the whole drawing state (styles, line, shadow, text, transform, clip).
+ * restore on an empty stack does nothing. reset clears the bitmap to transparent black and returns
+ * everything -- state, stack, current path, transform, clip -- to its initial value (canvas.reset()). */
+KUI_C_API KuiStatus kui_canvas2d_save(KuiCanvas2D* ctx);
+KUI_C_API KuiStatus kui_canvas2d_restore(KuiCanvas2D* ctx);
+KUI_C_API KuiStatus kui_canvas2d_reset(KuiCanvas2D* ctx);
+
+KUI_C_API KuiStatus kui_canvas2d_translate(KuiCanvas2D* ctx, float x, float y);
+KUI_C_API KuiStatus kui_canvas2d_rotate(KuiCanvas2D* ctx, float radians);
+KUI_C_API KuiStatus kui_canvas2d_scale(KuiCanvas2D* ctx, float sx, float sy);
+/* Multiplies the current matrix by m. set_transform replaces it. */
+KUI_C_API KuiStatus kui_canvas2d_transform(KuiCanvas2D* ctx, const KuiCanvasMatrix* m);
+KUI_C_API KuiStatus kui_canvas2d_set_transform(KuiCanvas2D* ctx, const KuiCanvasMatrix* m);
+KUI_C_API KuiStatus kui_canvas2d_reset_transform(KuiCanvas2D* ctx);
+KUI_C_API KuiStatus kui_canvas2d_get_transform(KuiCanvas2D* ctx, KuiCanvasMatrix* out_matrix);
+
+/* --- Fill and stroke styles ---------------------------------------------- */
+
+KUI_C_API KuiStatus kui_canvas2d_set_fill_color(KuiCanvas2D* ctx, uint32_t rgba);
+KUI_C_API KuiStatus kui_canvas2d_set_stroke_color(KuiCanvas2D* ctx, uint32_t rgba);
+/* Any CSS color ("#336699", "rgba(0, 0, 0, 0.5)", "tomato"); KUI_ERR_PARSE leaves the style as it was. */
+KUI_C_API KuiStatus kui_canvas2d_set_fill_style_css(KuiCanvas2D* ctx, const char* css, size_t len);
+KUI_C_API KuiStatus kui_canvas2d_set_stroke_style_css(KuiCanvas2D* ctx, const char* css, size_t len);
+/* The context keeps its own reference; the gradient may still get color stops afterwards. */
+KUI_C_API KuiStatus kui_canvas2d_set_fill_gradient(KuiCanvas2D* ctx, KuiCanvasGradient* gradient);
+KUI_C_API KuiStatus kui_canvas2d_set_stroke_gradient(KuiCanvas2D* ctx, KuiCanvasGradient* gradient);
+
+/* --- Line style ---------------------------------------------------------- */
+
+KUI_C_API KuiStatus kui_canvas2d_set_line_width(KuiCanvas2D* ctx, float width);       /* > 0 */
+KUI_C_API KuiStatus kui_canvas2d_set_line_cap(KuiCanvas2D* ctx, KuiCanvasLineCap cap);
+KUI_C_API KuiStatus kui_canvas2d_set_line_join(KuiCanvas2D* ctx, KuiCanvasLineJoin join);
+KUI_C_API KuiStatus kui_canvas2d_set_miter_limit(KuiCanvas2D* ctx, float limit);      /* > 0 */
+/* count 0 (segments may be NULL) clears the dash. Every segment must be >= 0; an odd count repeats the
+ * list, as in the browser. */
+KUI_C_API KuiStatus kui_canvas2d_set_line_dash(KuiCanvas2D* ctx, const float* segments, size_t count);
+KUI_C_API KuiStatus kui_canvas2d_set_line_dash_offset(KuiCanvas2D* ctx, float offset);
+
+/* --- Compositing, shadow, smoothing -------------------------------------- */
+
+KUI_C_API KuiStatus kui_canvas2d_set_global_alpha(KuiCanvas2D* ctx, float alpha);     /* [0, 1] */
+KUI_C_API KuiStatus kui_canvas2d_set_composite_op(KuiCanvas2D* ctx, KuiCanvasCompositeOp op);
+/* shadowBlur (>= 0), shadowOffsetX / Y and shadowColor in one call; a color with alpha 0 turns the
+ * shadow off. */
+KUI_C_API KuiStatus kui_canvas2d_set_shadow(KuiCanvas2D* ctx, float blur, float offset_x,
+                                            float offset_y, uint32_t rgba);
+KUI_C_API KuiStatus kui_canvas2d_set_image_smoothing(KuiCanvas2D* ctx, int enabled);
+
+/* --- Rectangles ---------------------------------------------------------- */
+
+KUI_C_API KuiStatus kui_canvas2d_fill_rect(KuiCanvas2D* ctx, float x, float y, float width, float height);
+KUI_C_API KuiStatus kui_canvas2d_stroke_rect(KuiCanvas2D* ctx, float x, float y, float width, float height);
+KUI_C_API KuiStatus kui_canvas2d_clear_rect(KuiCanvas2D* ctx, float x, float y, float width, float height);
+
+/* --- The current path ----------------------------------------------------- */
+
+KUI_C_API KuiStatus kui_canvas2d_begin_path(KuiCanvas2D* ctx);
+KUI_C_API KuiStatus kui_canvas2d_close_path(KuiCanvas2D* ctx);
+KUI_C_API KuiStatus kui_canvas2d_move_to(KuiCanvas2D* ctx, float x, float y);
+KUI_C_API KuiStatus kui_canvas2d_line_to(KuiCanvas2D* ctx, float x, float y);
+KUI_C_API KuiStatus kui_canvas2d_quadratic_curve_to(KuiCanvas2D* ctx, float cpx, float cpy, float x,
+                                                    float y);
+KUI_C_API KuiStatus kui_canvas2d_bezier_curve_to(KuiCanvas2D* ctx, float cp1x, float cp1y, float cp2x,
+                                                 float cp2y, float x, float y);
+/* radius >= 0. counterclockwise != 0 draws against the clockwise default. */
+KUI_C_API KuiStatus kui_canvas2d_arc(KuiCanvas2D* ctx, float x, float y, float radius,
+                                     float start_angle, float end_angle, int counterclockwise);
+KUI_C_API KuiStatus kui_canvas2d_arc_to(KuiCanvas2D* ctx, float x1, float y1, float x2, float y2,
+                                        float radius);
+KUI_C_API KuiStatus kui_canvas2d_rect(KuiCanvas2D* ctx, float x, float y, float width, float height);
+/* rx, ry >= 0. Like arc, the ellipse is joined to the previous point with a straight line in the
+ * browser; this version starts a new sub-path instead (see TODO T-BUG-CANVAS-ELLIPSE-DOES-NOT-CONNECT-TO-THE-PREVIOUS-POINT). */
+KUI_C_API KuiStatus kui_canvas2d_ellipse(KuiCanvas2D* ctx, float x, float y, float rx, float ry,
+                                         float rotation, float start_angle, float end_angle,
+                                         int counterclockwise);
+/* radii_count 1..4, every value >= 0, CSS corner order: 1 = all corners; 2 = {top-left and
+ * bottom-right, top-right and bottom-left}; 3 = {top-left, top-right and bottom-left, bottom-right};
+ * 4 = {top-left, top-right, bottom-right, bottom-left}. Radii that do not fit are scaled down together. */
+KUI_C_API KuiStatus kui_canvas2d_round_rect(KuiCanvas2D* ctx, float x, float y, float width,
+                                            float height, const float* radii, size_t radii_count);
+KUI_C_API KuiStatus kui_canvas2d_fill(KuiCanvas2D* ctx, KuiCanvasFillRule rule);
+KUI_C_API KuiStatus kui_canvas2d_stroke(KuiCanvas2D* ctx);
+KUI_C_API KuiStatus kui_canvas2d_clip(KuiCanvas2D* ctx, KuiCanvasFillRule rule);
+
+/* --- Path objects and batched path building ------------------------------- */
+
+/* A path is a stream of verbs, each taking a fixed number of floats from `points` in order:
+ *   MOVE_TO x y | LINE_TO x y | QUAD_TO cpx cpy x y | CUBIC_TO cp1x cp1y cp2x cp2y x y |
+ *   ARC x y radius start end ccw(0 or 1) | ARC_TO x1 y1 x2 y2 radius |
+ *   ELLIPSE x y rx ry rotation start end ccw | RECT x y w h |
+ *   ROUND_RECT x y w h r_top_left r_top_right r_bottom_right r_bottom_left | CLOSE (no floats)
+ * The whole stream is checked first (unknown verb, wrong float count, NaN, a negative radius:
+ * KUI_ERR_INVALID_ARG) and nothing is added when it is rejected. One call replaces thousands of
+ * single calls for language bindings where each call is expensive. */
+typedef enum KuiCanvasPathVerb {
+    KUI_CANVAS_PATH_MOVE_TO = 0, KUI_CANVAS_PATH_LINE_TO = 1, KUI_CANVAS_PATH_QUAD_TO = 2,
+    KUI_CANVAS_PATH_CUBIC_TO = 3, KUI_CANVAS_PATH_ARC = 4, KUI_CANVAS_PATH_ARC_TO = 5,
+    KUI_CANVAS_PATH_ELLIPSE = 6, KUI_CANVAS_PATH_RECT = 7, KUI_CANVAS_PATH_ROUND_RECT = 8,
+    KUI_CANVAS_PATH_CLOSE = 9
+} KuiCanvasPathVerb;
+
+/* A reusable path (Path2D). */
+KUI_C_API KuiStatus kui_canvas_path_create(KuiCanvasPath** out_path);
+KUI_C_API KuiStatus kui_canvas_path_release(KuiCanvasPath* path);
+KUI_C_API KuiStatus kui_canvas_path_append(KuiCanvasPath* path, const uint8_t* verbs, size_t verb_count,
+                                           const float* points, size_t point_float_count);
+/* Appends SVG path data ("M10 10 L 90 10 ..."): M L H V C S Q T Z and their lower-case forms.
+ * Malformed data: KUI_ERR_PARSE and the path is unchanged. The elliptical-arc command A is parsed but
+ * drawn as a straight line to its end point (TODO T-BUG-CANVAS-PATH2D-SVG-ARC-COMMAND-BECOMES-A-STRAIGHT-LINE). */
+KUI_C_API KuiStatus kui_canvas_path_add_svg(KuiCanvasPath* path, const char* svg, size_t len);
+/* The same verb stream, appended to the context's current path (with the current transform applied
+ * to each point, like the single-call functions). */
+KUI_C_API KuiStatus kui_canvas2d_append_path(KuiCanvas2D* ctx, const uint8_t* verbs, size_t verb_count,
+                                             const float* points, size_t point_float_count);
+/* Fill / stroke / clip with a path object instead of the current path. The path is drawn in the
+ * current transform; it is not changed and the current path is not touched. */
+KUI_C_API KuiStatus kui_canvas2d_fill_path(KuiCanvas2D* ctx, const KuiCanvasPath* path,
+                                           KuiCanvasFillRule rule);
+KUI_C_API KuiStatus kui_canvas2d_stroke_path(KuiCanvas2D* ctx, const KuiCanvasPath* path);
+KUI_C_API KuiStatus kui_canvas2d_clip_path(KuiCanvas2D* ctx, const KuiCanvasPath* path,
+                                           KuiCanvasFillRule rule);
+
+/* --- Gradients ------------------------------------------------------------ */
+
+KUI_C_API KuiStatus kui_canvas_gradient_create_linear(float x0, float y0, float x1, float y1,
+                                                      KuiCanvasGradient** out_gradient);
+/* Two-circle radial gradient; r0, r1 >= 0. */
+KUI_C_API KuiStatus kui_canvas_gradient_create_radial(float x0, float y0, float r0, float x1, float y1,
+                                                      float r1, KuiCanvasGradient** out_gradient);
+/* A conic (sweep) gradient around (x, y), starting at start_angle radians. */
+KUI_C_API KuiStatus kui_canvas_gradient_create_conic(float start_angle, float x, float y,
+                                                     KuiCanvasGradient** out_gradient);
+/* offset in [0, 1]. */
+KUI_C_API KuiStatus kui_canvas_gradient_add_color_stop(KuiCanvasGradient* gradient, float offset,
+                                                       uint32_t rgba);
+KUI_C_API KuiStatus kui_canvas_gradient_release(KuiCanvasGradient* gradient);
+
+/* --- Text ----------------------------------------------------------------- */
+
+/* A CSS font shorthand ("italic 600 18px 'Segoe UI', sans-serif"); KUI_ERR_PARSE keeps the old font.
+ * Fonts come from the system font manager, not from the document's @font-face. */
+KUI_C_API KuiStatus kui_canvas2d_set_font(KuiCanvas2D* ctx, const char* css, size_t len);
+KUI_C_API KuiStatus kui_canvas2d_set_text_align(KuiCanvas2D* ctx, KuiCanvasTextAlign align);
+KUI_C_API KuiStatus kui_canvas2d_set_text_baseline(KuiCanvas2D* ctx, KuiCanvasTextBaseline baseline);
+/* max_width <= 0 means no limit; otherwise wider text is squeezed horizontally to max_width around the
+ * anchor point. */
+KUI_C_API KuiStatus kui_canvas2d_fill_text(KuiCanvas2D* ctx, const char* text, size_t len, float x,
+                                           float y, float max_width);
+KUI_C_API KuiStatus kui_canvas2d_stroke_text(KuiCanvas2D* ctx, const char* text, size_t len, float x,
+                                             float y, float max_width);
+/* out_metrics->struct_size must be set to sizeof(KuiCanvasTextMetrics). */
+KUI_C_API KuiStatus kui_canvas2d_measure_text(KuiCanvas2D* ctx, const char* text, size_t len,
+                                              KuiCanvasTextMetrics* out_metrics);
+
+/* --- Images and pixels ----------------------------------------------------- */
+
+/* An image from the caller's pixels (copied). width and height >= 1. */
+KUI_C_API KuiStatus kui_canvas_image_create_rgba(const void* pixels, uint32_t width, uint32_t height,
+                                                 size_t stride, KuiCanvasPixelFormat format,
+                                                 KuiCanvasImage** out_image);
+/* An image from a local file or a data: URL, through the same loader and cache as <img> (relative
+ * paths resolve against the document's base path). The context only tells KUI which document, and
+ * so which renderer, to use (an offscreen canvas has none: KUI_ERR_NOT_SUPPORTED; decode the bytes with
+ * kui_canvas_image_create_encoded instead). http(s) URLs: KUI_ERR_NOT_SUPPORTED (nothing downloads
+ * synchronously); unreadable or undecodable: KUI_ERR_IO. */
+KUI_C_API KuiStatus kui_canvas_image_load_file(KuiCanvas2D* ctx, const char* path, size_t len,
+                                               KuiCanvasImage** out_image);
+KUI_C_API KuiStatus kui_canvas_image_get_size(KuiCanvasImage* image, uint32_t* out_width,
+                                              uint32_t* out_height);
+KUI_C_API KuiStatus kui_canvas_image_release(KuiCanvasImage* image);
+/* drawImage in all three forms: src NULL = the whole image, dst NULL = drawn at (0, 0) at the source
+ * rectangle's size. The transform, alpha, composite operation, shadow and clip apply. */
+KUI_C_API KuiStatus kui_canvas2d_draw_image(KuiCanvas2D* ctx, KuiCanvasImage* image,
+                                            const KuiRect* src, const KuiRect* dst);
+
+/* getImageData: reads the w x h block at (x, y) into dst. Parts outside the canvas read as
+ * transparent black. width and height >= 1. */
+KUI_C_API KuiStatus kui_canvas2d_get_image_data(KuiCanvas2D* ctx, int32_t x, int32_t y, uint32_t width,
+                                                uint32_t height, KuiCanvasPixelFormat format,
+                                                void* dst, size_t dst_capacity, size_t dst_stride);
+/* putImageData: writes the block to (dx, dy), ignoring the transform, alpha, composite operation,
+ * shadow and clip -- the block replaces what is there. dirty (may be NULL) is the sub-rectangle of the
+ * block to write, in block pixels (values are truncated to whole pixels; a negative width / height
+ * flips the rectangle, and the part outside the block is cut away); it still lands at
+ * (dx + dirty.x, dy + dirty.y). */
+KUI_C_API KuiStatus kui_canvas2d_put_image_data(KuiCanvas2D* ctx, const void* src, uint32_t width,
+                                                uint32_t height, size_t src_stride,
+                                                KuiCanvasPixelFormat format, int32_t dx, int32_t dy,
+                                                const KuiRect* dirty);
+
+/* --- Patterns and filters (appended in 3.62.0) ------------------------------------ */
+
+typedef struct KuiCanvasPattern KuiCanvasPattern;
+
+/* createPattern's repetition: repeat in both directions, one, or none (the rest stays transparent). */
+typedef enum KuiCanvasRepetition {
+    KUI_CANVAS_REPEAT = 0, KUI_CANVAS_REPEAT_X = 1, KUI_CANVAS_REPEAT_Y = 2, KUI_CANVAS_NO_REPEAT = 3
+} KuiCanvasRepetition;
+
+/* A pattern that tiles image; it keeps its own reference to the image. The tiles start at the origin of
+ * the user space in effect when something is filled or stroked with it (the transform applies). To tile
+ * a <canvas>, an <img> or an offscreen canvas, take an image of it first (kui_canvas_image_from_element,
+ * kui_canvas_offscreen_to_image). */
+KUI_C_API KuiStatus kui_canvas_pattern_create(KuiCanvasImage* image, KuiCanvasRepetition repetition,
+                                              KuiCanvasPattern** out_pattern);
+KUI_C_API KuiStatus kui_canvas_pattern_release(KuiCanvasPattern* pattern);
+/* The context keeps its own reference, like a gradient. */
+KUI_C_API KuiStatus kui_canvas2d_set_fill_pattern(KuiCanvas2D* ctx, KuiCanvasPattern* pattern);
+KUI_C_API KuiStatus kui_canvas2d_set_stroke_pattern(KuiCanvas2D* ctx, KuiCanvasPattern* pattern);
+
+/* ctx.filter: "none" or a list of CSS filter functions -- blur(), brightness(), contrast(), grayscale(),
+ * sepia(), saturate(), hue-rotate(), invert(), opacity(), drop-shadow() -- applied to the fills, strokes
+ * and text drawn afterwards; it is part of the saved state. This version keeps the string as given and
+ * skips, when drawing, what it does not understand: it never returns KUI_ERR_PARSE (a later version may,
+ * for a string that does not parse). Known gaps: images (draw_image, draw_element, put_image_data) are
+ * drawn without the filter (TODO T-BUG-CANVAS-DRAW-IMAGE-IGNORES-CTX-FILTER), and drop-shadow() always
+ * casts a black shadow (its color argument is ignored). */
+KUI_C_API KuiStatus kui_canvas2d_set_filter_css(KuiCanvas2D* ctx, const char* css, size_t len);
+
+/* --- Hit testing (appended in 3.62.0) ------------------------------------------------ */
+
+/* isPointInPath(x, y, fillRule) for the current path. (x, y) is in canvas pixels: the transform does not
+ * apply to the point (the path already carries the transform it was built under). *out_inside is 1 or 0. */
+KUI_C_API KuiStatus kui_canvas2d_is_point_in_path(KuiCanvas2D* ctx, float x, float y, KuiCanvasFillRule rule,
+                                                  int* out_inside);
+/* isPointInStroke(x, y): is the point inside what stroke() would cover with the current line width and
+ * transform. This version measures the distance from the point to the path's segments (a curve counts as
+ * a few straight pieces) and ignores line caps, joins and the dash pattern, so it answers like a round
+ * cap and join (TODO T-BUG-CANVAS-IS-POINT-IN-STROKE-IS-A-COARSE-POLYLINE-APPROXIMATION). */
+KUI_C_API KuiStatus kui_canvas2d_is_point_in_stroke(KuiCanvas2D* ctx, float x, float y, int* out_inside);
+/* The same two questions for a path object, which is taken to be in the current user space (as fill_path
+ * draws it): the point is mapped through the inverse of the current transform; a transform that cannot be
+ * inverted answers 0. */
+KUI_C_API KuiStatus kui_canvas2d_is_point_in_path_object(KuiCanvas2D* ctx, const KuiCanvasPath* path, float x,
+                                                         float y, KuiCanvasFillRule rule, int* out_inside);
+KUI_C_API KuiStatus kui_canvas2d_is_point_in_stroke_object(KuiCanvas2D* ctx, const KuiCanvasPath* path, float x,
+                                                           float y, int* out_inside);
+
+/* --- Copying and combining path objects (appended in 3.62.0) -------------------------- */
+
+/* A new path with the same contents (new Path2D(path)). */
+KUI_C_API KuiStatus kui_canvas_path_clone(const KuiCanvasPath* path, KuiCanvasPath** out_path);
+/* Path2D.addPath(other, transform): appends other with every point mapped through transform (NULL = the
+ * identity). other may be path itself. */
+KUI_C_API KuiStatus kui_canvas_path_add_path(KuiCanvasPath* path, const KuiCanvasPath* other,
+                                             const KuiCanvasMatrix* transform);
+
+/* --- Images from encoded bytes and from elements (appended in 3.62.0) -------------------- */
+
+/* An image decoded from PNG / JPEG / BMP / GIF (first frame) / WebP bytes in memory, by the same decoder
+ * <img> uses (EXIF orientation applied), so the same bytes draw the same pixels both ways. The bytes are
+ * copied. Needs no window. KUI_ERR_PARSE: not an image this build can decode (SVG is not decoded here --
+ * load it with kui_canvas_image_load_file). */
+KUI_C_API KuiStatus kui_canvas_image_create_encoded(const void* data, size_t size, KuiCanvasImage** out_image);
+/* A snapshot of an element as an image: a <canvas> gives its current 2D bitmap (later drawing does not
+ * change the image), an <img> its decoded picture. KUI_ERR_INVALID_ARG: neither a <canvas> nor an <img>.
+ * KUI_ERR_NOT_FOUND: an <img> that has no picture yet (still loading, failed, or no src). KUI_ERR_NOT_SUPPORTED:
+ * a WebGL or native GL canvas (this version takes 2D canvases only; read those with kui_canvas_read_pixels and
+ * kui_canvas_image_create_rgba), or a canvas whose document has no renderer yet. */
+KUI_C_API KuiStatus kui_canvas_image_from_element(KuiElement* source, KuiCanvasImage** out_image);
+/* drawImage with a <canvas> or <img> element as the source, in the same three forms and with the same rules
+ * as kui_canvas2d_draw_image (src / dst NULL, transform, alpha, composite operation, shadow, clip), without
+ * taking an image of it first. The source may be the context's own canvas. Errors as for
+ * kui_canvas_image_from_element; nothing is drawn then. */
+KUI_C_API KuiStatus kui_canvas2d_draw_element(KuiCanvas2D* ctx, KuiElement* source, const KuiRect* src,
+                                              const KuiRect* dst);
+
+/* --- Offscreen canvases (appended in 3.62.0) ----------------------------------------- */
+
+/* An offscreen canvas: a width x height bitmap (each side 1..32768) that belongs to no document, cleared to
+ * transparent black, with its own 2D context. The handle is a KuiCanvas2D, so every kui_canvas2d_* call works
+ * on it (draw_element included; kui_canvas_image_load_file has no document to resolve against and returns
+ * KUI_ERR_NOT_SUPPORTED). It is the only reference: kui_canvas2d_release destroys the canvas, and the handle
+ * must not be used afterwards. The size is fixed -- create another one to change it. Needs no window. */
+KUI_C_API KuiStatus kui_canvas_offscreen_create(uint32_t width, uint32_t height, KuiCanvas2D** out_ctx);
+/* A snapshot of an offscreen canvas as an image. The canvas keeps its content and its state (unlike
+ * transferToImageBitmap; call kui_canvas2d_reset afterwards for that). The context of a <canvas> element:
+ * KUI_ERR_INVALID_ARG (use kui_canvas_image_from_element). */
+KUI_C_API KuiStatus kui_canvas_offscreen_to_image(KuiCanvas2D* offscreen, KuiCanvasImage** out_image);
+
+/* --- Reading the state back (appended in 3.62.0) --------------------------------------- */
+
+/* The numeric and enumerated part of the drawing state (the transform: kui_canvas2d_get_transform). */
+typedef struct KuiCanvas2DState {
+    size_t                struct_size;      /* sizeof(KuiCanvas2DState); later versions append fields */
+    uint32_t              width, height;    /* the bitmap size in pixels */
+    float                 line_width;
+    KuiCanvasLineCap      line_cap;
+    KuiCanvasLineJoin     line_join;
+    float                 miter_limit;
+    float                 line_dash_offset;
+    uint32_t              line_dash_count;  /* entries kui_canvas2d_get_line_dash returns */
+    float                 global_alpha;
+    KuiCanvasCompositeOp  composite_op;
+    float                 shadow_blur, shadow_offset_x, shadow_offset_y;
+    uint32_t              shadow_color;     /* 0xRRGGBBAA */
+    int                   image_smoothing;  /* 1 = on */
+    KuiCanvasTextAlign    text_align;
+    KuiCanvasTextBaseline text_baseline;
+} KuiCanvas2DState;
+
+/* The string-valued part of the state, as the browser's getters serialize it. */
+typedef enum KuiCanvas2DStateString {
+    KUI_CANVAS_STATE_FONT         = 0,  /* canvas.font: "[italic ][bold |<weight> ]<size>px <families>" */
+    KUI_CANVAS_STATE_FILTER       = 1,  /* "none" or the filter string as set */
+    KUI_CANVAS_STATE_FILL_STYLE   = 2,  /* "#rrggbb", "rgba(r,g,b,a)", "[CanvasGradient]" or "[CanvasPattern]" */
+    KUI_CANVAS_STATE_STROKE_STYLE = 3
+} KuiCanvas2DStateString;
+
+/* out_state->struct_size must be sizeof(KuiCanvas2DState). */
+KUI_C_API KuiStatus kui_canvas2d_get_state(KuiCanvas2D* ctx, KuiCanvas2DState* out_state);
+/* Two-call string convention (see the top of this header): buf NULL / capacity 0 reports the length. */
+KUI_C_API KuiStatus kui_canvas2d_get_state_string(KuiCanvas2D* ctx, KuiCanvas2DStateString which, char* buf,
+                                                  size_t buf_capacity, size_t* out_len);
+/* getLineDash: the dash list as the context uses it (an odd list set with set_line_dash comes back doubled).
+ * *out_count always receives the length; buf NULL asks only for it. A buffer with fewer than *out_count entries
+ * gets the first buf_capacity of them and KUI_ERR_BUFFER_TOO_SMALL. */
+KUI_C_API KuiStatus kui_canvas2d_get_line_dash(KuiCanvas2D* ctx, float* buf, size_t buf_capacity,
+                                               size_t* out_count);
+
+/* ---------------------------------------------------------------------------
+ * 21. Native GL canvas (additive, 3.62.0): draw into a <canvas> with your own OpenGL calls
+ *
+ * The canvas is backed by a framebuffer object KUI owns; you draw into it with plain OpenGL (a
+ * compatibility context, GL 2.1 plus framebuffer objects -- ask kui_glcanvas_get_info for what the
+ * driver really gives) and KUI composites the result into the page like any other canvas, without
+ * copying pixels when the GPU allows it. This is the 3D / game / video path; kui_canvas2d_* (section
+ * 20) is the 2D drawing path. A canvas is either 2D, WebGL or a native GL canvas, never two of them.
+ *
+ * Platforms. Windows (WGL) and Linux (X11 / GLX). kui_glcanvas_is_supported reports 0 and
+ * kui_glcanvas_get returns KUI_ERR_NOT_SUPPORTED on macOS, and on Windows / Linux whenever the window
+ * has no real GPU renderer: KUI_FORCE_CPU=1, a failed GPU probe, or a software OpenGL (GDI Generic,
+ * Mesa llvmpipe / softpipe / swrast, a remote desktop session or a virtual machine without a GPU).
+ * The environment variable KUI_GL_CANVAS_ALLOW_SOFTWARE_GL=1 lets a software OpenGL through, on
+ * every platform alike; it is meant for tests and diagnostics (CI under Xvfb, a VM) and is slow --
+ * do not ship with it. Check first and fall back to kui_canvas2d_* when it says 0.
+ *
+ * When you may draw. OpenGL needs a current context, and KUI owns it, so you draw in exactly two places:
+ *   1. The draw callback (kui_glcanvas_set_draw_callback). KUI calls it on the main thread once per
+ *      frame after the page is laid out and before it is painted, with the context current and the
+ *      canvas framebuffer bound, but only when you asked for a frame: kui_glcanvas_request_frame (one
+ *      shot, like requestAnimationFrame -- ask again inside the callback to keep animating) or
+ *      kui_glcanvas_set_continuous (every frame; the window then never goes idle).
+ *   2. Between kui_glcanvas_begin and kui_glcanvas_end, to draw right now from an event or timer
+ *      callback. No nesting, and not inside the draw callback or while KUI paints
+ *      (KUI_ERR_NOT_SUPPORTED); end in the same call stack.
+ * Never call GL anywhere else, never make another context current, never SwapBuffers, and never
+ * delete or replace the canvas framebuffer or its texture (KUI owns both). OpenGL objects you create
+ * (shaders, buffers, textures) belong to a context that every window on the same thread shares, so
+ * they work in the canvases of all those windows.
+ *
+ * State. On entry (callback or begin) the canvas framebuffer is bound, the viewport is the whole
+ * canvas, scissor / blend / depth / stencil / cull are off, no program, vertex array, buffer or
+ * texture is bound, unpack and pack alignment are 4 and the GL error flag is clear. When you return
+ * (or call end) KUI unbinds all that again, resolves multisampling and makes Skia reload its own
+ * state, so you may leave the state as you like but must not change the settings the next paragraph
+ * lists. The color buffer is RGBA8 with premultiplied alpha as KUI composites it, row 0 at the
+ * bottom (origin_bottom_left is always 1; KUI flips it when compositing). Its content survives
+ * between frames until the size changes, so you may draw only what changed.
+ * Forbidden (undefined behaviour): GL_FRAMEBUFFER_SRGB, glPolygonMode other than fill, client-side
+ * vertex arrays, glDrawBuffer / glReadBuffer on the default framebuffer.
+ *
+ * Size. The bitmap is the canvas width / height attribute (kui_canvas_set_backing_size) unless
+ * auto_size is set: then it is the content box times the window's device pixel ratio and follows
+ * layout and DPI changes by itself (width / height attributes are then not used). Whatever changes
+ * the size discards the old content and fires KUI_GLCANVAS_EVENT_RESIZED; draw again.
+ * kui_canvas_get_backing_size reports the real size (also for auto_size). kui_canvas_read_pixels works
+ * on native GL canvases: it reads what has been drawn, a synchronous GPU read, so use it for
+ * screenshots, not every frame.
+ *
+ * Losing the context. When the window (or its renderer) goes away the canvas gets
+ * KUI_GLCANVAS_EVENT_LOST: stop issuing GL calls, every GL object you made in KUI's context is gone.
+ * kui_window_release itself sends it, from inside the call and while the GL context still exists, to every
+ * native GL canvas of the window's document -- also when you release the window long after the function
+ * that installed the event callback returned (see user_data below).
+ * Calls on the handle are safe and do nothing until a new renderer arrives (KUI_GLCANVAS_EVENT_RESTORED);
+ * then context_generation has gone up by one: rebuild every GL object you own. Compare
+ * context_generation with the value you built your objects for at the start of each draw callback.
+ *
+ * Handles and threads. A KuiGLCanvas is reference counted like every handle: kui_glcanvas_get
+ * returns one reference, kui_glcanvas_release drops it; the handle keeps the <canvas> alive and the
+ * context lives as long as the element. A second kui_glcanvas_get on the same canvas returns the
+ * same context and ignores the options. Main thread only, like the rest of this API (debug builds
+ * assert). Every callback takes user_data and an optional release_fn, which runs exactly once when
+ * KUI no longer references user_data (callback replaced or cleared, canvas destroyed); it may run
+ * while a document is being destroyed, so it must not call KUI. When a call fails release_fn is not
+ * called and user_data stays yours. Passing fn = NULL clears the callback.
+ * user_data must stay valid until KUI lets go of it (callback cleared or replaced, or release_fn has
+ * run): the callbacks belong to the canvas element, so kui_glcanvas_release does not remove them, and
+ * the event callback is still called with LOST when the window is released. A user_data that points at
+ * a local variable is only safe if you clear the callback (fn = NULL) before that variable goes out of
+ * scope; otherwise give it static or heap storage and free it in release_fn.
+ * ------------------------------------------------------------------------- */
+typedef struct KuiGLCanvas KuiGLCanvas;
+
+typedef struct KuiGLCanvasOptions {
+    size_t   struct_size;     /* sizeof(KuiGLCanvasOptions) */
+    int      depth_stencil;   /* nonzero: 24-bit depth + 8-bit stencil attachment (extra memory) */
+    int      auto_size;       /* nonzero: bitmap = content box x device pixel ratio, kept up to date */
+    uint32_t msaa_samples;    /* 0 = single sampled; N asks for N-sample multisampling, clamped to what
+                                 the driver supports (kui_glcanvas_get_info reports the result) */
+} KuiGLCanvasOptions;
+
+typedef struct KuiGLCanvasFrame {
+    size_t   struct_size;         /* sizeof(KuiGLCanvasFrame) */
+    uint32_t framebuffer;         /* the framebuffer to draw into -- already bound; with multisampling it
+                                     is the multisampled one, KUI resolves it afterwards */
+    uint32_t color_texture;       /* the single-sampled color texture behind it (read-only use) */
+    uint32_t width, height;       /* bitmap size in device pixels */
+    float    device_pixel_ratio;  /* window DPR (1.0, 1.25, 2.0 ...) */
+    double   time_ms;             /* milliseconds since the document's time origin, performance.now() style */
+    int      origin_bottom_left;  /* always 1 */
+    uint32_t context_generation;  /* starts at 1, +1 every time the context was lost and rebuilt */
+} KuiGLCanvasFrame;
+
+typedef enum KuiGLCanvasEvent {
+    KUI_GLCANVAS_EVENT_LOST     = 0,  /* GL context gone: no more GL calls; width / height are 0 */
+    KUI_GLCANVAS_EVENT_RESTORED = 1,  /* new context ready: rebuild your GL objects; width / height = size */
+    KUI_GLCANVAS_EVENT_RESIZED  = 2   /* bitmap size changed, old content discarded: draw again */
+} KuiGLCanvasEvent;
+
+typedef struct KuiGLCanvasInfo {
+    size_t   struct_size;         /* sizeof(KuiGLCanvasInfo) */
+    char     gl_version[96];      /* glGetString(GL_VERSION), NUL-terminated, cut if longer */
+    char     gl_renderer[96];     /* glGetString(GL_RENDERER) */
+    char     gl_vendor[96];       /* glGetString(GL_VENDOR) */
+    uint32_t max_texture_size;    /* GL_MAX_TEXTURE_SIZE */
+    uint32_t max_samples;         /* GL_MAX_SAMPLES; 0 = the driver has no multisampling */
+    uint32_t samples;             /* the multisampling this canvas really uses (0 = none) */
+} KuiGLCanvasInfo;
+
+/* Called on the main thread with the GL context current and the canvas framebuffer bound; see the state
+ * guarantees above. */
+typedef void (*KuiGLCanvasDrawFn)(KuiGLCanvas* canvas, const KuiGLCanvasFrame* frame, void* user_data);
+/* width / height: the new bitmap size (RESIZED, RESTORED) or 0 (LOST). */
+typedef void (*KuiGLCanvasEventFn)(KuiGLCanvas* canvas, KuiGLCanvasEvent event, uint32_t width,
+                                   uint32_t height, void* user_data);
+
+/* *out_supported = 1 when kui_glcanvas_get can work for canvases in this window (see Platforms), else 0.
+ * Call it after the window exists; it does not touch any canvas. */
+KUI_C_API KuiStatus kui_glcanvas_is_supported(KuiWindow* window, int* out_supported);
+
+/* The native GL context of a <canvas>. options may be NULL (defaults: no depth / stencil, bitmap from the
+ * width / height attributes, no multisampling); otherwise struct_size must be sizeof(KuiGLCanvasOptions).
+ * The first call locks the canvas to the native GL type and creates the framebuffer (cleared to
+ * transparent black). KUI_ERR_INVALID_ARG: NULL argument, not a <canvas>, a bad options struct.
+ * KUI_ERR_NOT_SUPPORTED: kui_glcanvas_is_supported would say 0, the document has no renderer yet, the
+ * canvas is already a 2D / WebGL canvas, or the framebuffer could not be created (for example a
+ * bitmap larger than the driver allows); the canvas stays usable for another context type then. */
+KUI_C_API KuiStatus kui_glcanvas_get(KuiElement* canvas, const KuiGLCanvasOptions* options,
+                                     KuiGLCanvas** out_ctx);
+KUI_C_API KuiStatus kui_glcanvas_release(KuiGLCanvas* ctx);
+
+KUI_C_API KuiStatus kui_glcanvas_set_draw_callback(KuiGLCanvas* ctx, KuiGLCanvasDrawFn fn,
+                                                   void* user_data, KuiTaskFn release_fn);
+KUI_C_API KuiStatus kui_glcanvas_set_event_callback(KuiGLCanvas* ctx, KuiGLCanvasEventFn fn,
+                                                    void* user_data, KuiTaskFn release_fn);
+
+/* Asks for one draw callback in the next frame and wakes an idle window. */
+KUI_C_API KuiStatus kui_glcanvas_request_frame(KuiGLCanvas* ctx);
+/* Nonzero: a draw callback every frame until switched off. */
+KUI_C_API KuiStatus kui_glcanvas_set_continuous(KuiGLCanvas* ctx, int enabled);
+
+/* Draw right now, outside the draw callback: begin makes the GL context current, binds the canvas
+ * framebuffer, sets the default state and fills *out (may be NULL; otherwise out->struct_size must be
+ * sizeof(KuiGLCanvasFrame)); end finishes (resolve, reset, repaint request) and restores the context that
+ * was current before begin. KUI_ERR_NOT_SUPPORTED: already between begin and end, inside the draw callback
+ * or while KUI paints, or there is no context (see Losing the context). end without begin:
+ * KUI_ERR_NOT_FOUND. */
+KUI_C_API KuiStatus kui_glcanvas_begin(KuiGLCanvas* ctx, KuiGLCanvasFrame* out);
+KUI_C_API KuiStatus kui_glcanvas_end(KuiGLCanvas* ctx);
+
+/* The address of an OpenGL function (core or extension), for loaders such as glad; *out is NULL when
+ * the lookup finds nothing (KUI_ERR_NOT_FOUND). Works anywhere on the main thread -- it makes the
+ * context current for the lookup and restores the previous one -- and the pointer stays valid as long
+ * as the window lives. On Windows a name the driver does not have gives NOT_FOUND. On Linux the lookup
+ * is glXGetProcAddress, which may return a non-NULL entry point for any name (a GLX rule; glvnd / Mesa
+ * do so), so success does not prove the driver has the function: check the GL version or extension
+ * string before calling an optional one. */
+KUI_C_API KuiStatus kui_glcanvas_get_proc_address(KuiGLCanvas* ctx, const char* name, void** out);
+/* out->struct_size must be sizeof(KuiGLCanvasInfo). KUI_ERR_NOT_SUPPORTED while the context is lost. */
+KUI_C_API KuiStatus kui_glcanvas_get_info(KuiGLCanvas* ctx, KuiGLCanvasInfo* out);
 
 /* ---------------------------------------------------------------------------
  * Host integration additions (appended in 3.x, nothing above changes).

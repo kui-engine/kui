@@ -21,6 +21,10 @@ add_library(kui_c_example_runtime STATIC
 target_include_directories(kui_c_example_runtime PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}/runtime")
 target_link_libraries(kui_c_example_runtime PUBLIC KuiC::C)
+if(UNIX AND NOT APPLE)
+    # 有的示例入口（3d_engine 的旋转 / 灯方向）直接用 libm 的 sin / cos / round；glibc 的数学函数在 libm 里，不显式链接会在 Linux 上报找不到
+    target_link_libraries(kui_c_example_runtime PUBLIC m)
+endif()
 if(MSVC)
     target_compile_options(kui_c_example_runtime PRIVATE /utf-8 /W4)
 endif()
@@ -57,14 +61,6 @@ if(EXISTS "${_kui_c_repo_root}/examples/html_loader/samples")
                 "${_kui_c_repo_root}/examples/html_loader/samples"
                 "${CMAKE_BINARY_DIR}/$<CONFIG>/assets/native_samples")
 endif()
-if(EXISTS "${_kui_c_repo_root}/tests/script/html")
-    # kui_script_example looks for assets/script_html next to the executable (a released C SDK carries it
-    # under examples/canonical/assets/script_html, so this copy is a no-op there).
-    add_custom_command(TARGET kui_c_example_assets POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${_kui_c_repo_root}/tests/script/html"
-                "${CMAKE_BINARY_DIR}/$<CONFIG>/assets/script_html")
-endif()
 if(EXISTS "${_kui_c_repo_root}/examples/native/animation/assets/pulse.json")
     add_custom_command(TARGET kui_c_example_assets POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory
@@ -91,14 +87,5 @@ if(EXISTS "${_kui_c_repo_root}/resources/3d models/stylized_tank.glb")
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${_kui_c_repo_root}/resources/3d models/stylized_tank.glb"
                 "${CMAKE_BINARY_DIR}/$<CONFIG>/assets/native_3d/stylized_tank.glb")
-endif()
-if(EXISTS "${_kui_c_repo_root}/examples/font_awesome_showcase/css")
-    add_custom_command(TARGET kui_c_example_assets POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${_kui_c_repo_root}/examples/font_awesome_showcase/css"
-                "${CMAKE_BINARY_DIR}/$<CONFIG>/assets/pages/css"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${_kui_c_repo_root}/examples/font_awesome_showcase/webfonts"
-                "${CMAKE_BINARY_DIR}/$<CONFIG>/assets/pages/webfonts")
 endif()
 add_dependencies(kui_c_example_assets ${KUI_C_PORT_TARGETS})

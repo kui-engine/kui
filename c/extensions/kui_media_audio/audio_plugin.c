@@ -16,6 +16,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>   /* MultiByteToWideChar：路径从 UTF-8 转成 UTF-16 */
+#endif
+
 enum {
     KUI_MEDIA_AUDIO_MAX_PLAYERS = 16,
     KUI_MEDIA_AUDIO_ERROR_CAPACITY = 1024
@@ -30,6 +37,9 @@ static const float KUI_MEDIA_AUDIO_VOLUME_MAX = 1.0f;
 static ma_engine g_engine;
 static ma_device g_device;
 static ma_spinlock g_engineLock = 0;
+/* 串行化 ma_sound 的初始化（见 kui_media_audio_load）。进程内第一次建引擎时初始化，之后一直留着（卸载插件时随进程回收）。 */
+static ma_mutex g_loadMutex;
+static ma_bool32 g_loadMutexInit = MA_FALSE;
 static ma_atomic_bool32 g_engineInit = {0};
 static ma_atomic_bool32 g_noDeviceMode = {0};
 static ma_atomic_bool32 g_deviceInit = {0};
@@ -42,9 +52,93 @@ static ma_bool32 g_deviceThreadCreated = MA_FALSE;
 static float* g_scratchBuffer = NULL;
 static size_t g_scratchCapacity = 0;
 
+/* 无设备模式的虚拟设备时钟状态，见 kui_media_audio_tick。 */
+static ma_spinlock g_pumpLock = 0;
+static ma_timer g_pumpTimer;
+static ma_bool32 g_pumpTimerInit = MA_FALSE;
+static double g_lastPumpSeconds = -1.0;   /* 上一次推进的时刻（g_pumpTimer 起算的秒）；< 0 = 还没推进过 */
+static double g_pumpFrameDebt = 0.0;      /* 已经过去、但还不够一个采样帧的零头 */
+
+/* 读进程「当前」的环境变量（UTF-8，调用方 free）；没有这个变量返回 NULL。
+ * Windows 上 CRT 的 getenv 读的是 C 运行库启动时从系统环境块拷的那份副本：宿主进程启动后用
+ * SetEnvironmentVariableW / Go os.Setenv / Rust env::set_var 设的值它看不到（只有 CRT 自己的 _putenv 才同步），
+ * 插件是独立 DLL、有自己的 CRT 视图，所以直接读系统环境块
+ * （T-BUG-EXTENSION-PLUGINS-ENV-CRT-COPY，与引擎内部的 kui::readEnv 同口径；插件不链接 kui 内部符号，各带一份）。
+ * 其它平台 getenv 本来就是进程当前环境，拷出值即可。 */
+static char* readEnvDup(const char* name) {
+#ifdef _WIN32
+    wchar_t wideName[128];
+    int attempt;
+    if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName, 128) <= 0) return NULL;
+    for (attempt = 0; attempt < 4; ++attempt) {
+        DWORD capacity = GetEnvironmentVariableW(wideName, NULL, 0); /* 含结尾 NUL；0 = 没有这个变量 */
+        wchar_t* wide;
+        DWORD copied;
+        int utf8Length;
+        char* utf8;
+        if (capacity == 0) return NULL;
+        wide = (wchar_t*)malloc(sizeof(wchar_t) * (size_t)capacity);
+        if (wide == NULL) return NULL;
+        copied = GetEnvironmentVariableW(wideName, wide, capacity);
+        if (copied >= capacity) { /* 两次调用之间值被别的线程改长了，重读 */
+            free(wide);
+            continue;
+        }
+        wide[copied] = L'\0';
+        utf8Length = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
+        utf8 = utf8Length > 0 ? (char*)malloc((size_t)utf8Length) : NULL;
+        if (utf8 != NULL) {
+            WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8, utf8Length, NULL, NULL);
+        }
+        free(wide);
+        return utf8;
+    }
+    return NULL;
+#else
+    const char* value = getenv(name);
+    size_t length;
+    char* copy;
+    if (value == NULL) return NULL;
+    length = strlen(value);
+    copy = (char*)malloc(length + 1);
+    if (copy != NULL) memcpy(copy, value, length + 1);
+    return copy;
+#endif
+}
+
 static ma_bool32 noDeviceRequested(void) {
-    const char* value = getenv("KUI_MEDIA_NO_DEVICE");
-    return value != NULL && value[0] != '\0' && value[0] != '0';
+    char* value = readEnvDup("KUI_MEDIA_NO_DEVICE");
+    ma_bool32 requested = value != NULL && value[0] != '\0' && value[0] != '0';
+    free(value);
+    return requested;
+}
+
+/* 路径是 UTF-8（KUI 的 C ABI 与引擎边界约定）。miniaudio 的窄字符接口在 Windows 上按 ANSI 代码页
+ * 打开文件，含中文等非 ASCII 字符的目录 / 文件名会被曲解成另一个名字、打不开
+ * （T-BUG-WIN-NARROW-FILE-OPEN-NON-ASCII-PATH）：Windows 上先转 UTF-16 走 *_w 接口。
+ * 不是合法 UTF-8 的字节串（遗留调用方传来的 ANSI 路径）退回按 ANSI 解释，行为与修复前一致。 */
+static ma_result initSoundFromUtf8Path(ma_sound* sound, const char* path) {
+#ifdef _WIN32
+    UINT codePage = CP_UTF8;
+    DWORD flags = MB_ERR_INVALID_CHARS;
+    int wideLength = MultiByteToWideChar(codePage, flags, path, -1, NULL, 0);
+    if (wideLength <= 0) {
+        codePage = CP_ACP;
+        flags = 0;
+        wideLength = MultiByteToWideChar(codePage, flags, path, -1, NULL, 0);
+    }
+    if (wideLength > 0) {
+        wchar_t* widePath = (wchar_t*)malloc(sizeof(wchar_t) * (size_t)wideLength);
+        if (widePath != NULL) {
+            ma_result result;
+            MultiByteToWideChar(codePage, flags, path, -1, widePath, wideLength);
+            result = ma_sound_init_from_file_w(&g_engine, widePath, 0, NULL, NULL, sound);
+            free(widePath);
+            return result;
+        }
+    }
+#endif
+    return ma_sound_init_from_file(&g_engine, path, 0, NULL, NULL, sound);
 }
 
 static float clampFloat(float value, float minimum, float maximum) {
@@ -115,6 +209,8 @@ static ma_bool32 ensureEngine(void) {
         ma_spinlock_unlock(&g_engineLock);
         return MA_FALSE;
     }
+
+    if (!g_loadMutexInit && ma_mutex_init(&g_loadMutex) == MA_SUCCESS) g_loadMutexInit = MA_TRUE;
 
     ma_atomic_bool32_set(&g_noDeviceMode, MA_TRUE);
     ma_atomic_bool32_set(&g_engineInit, MA_TRUE);
@@ -189,6 +285,8 @@ KUI_MEDIA_API void kui_media_shutdown(void) {
     free(g_scratchBuffer);
     g_scratchBuffer = NULL;
     g_scratchCapacity = 0;
+    g_lastPumpSeconds = -1.0;
+    g_pumpFrameDebt = 0.0;
     ma_atomic_bool32_set(&g_noDeviceMode, MA_TRUE);
     ma_spinlock_unlock(&g_engineLock);
 }
@@ -224,6 +322,14 @@ KUI_MEDIA_API void kui_media_audio_destroy(KuiAudioPlayer player) {
     ma_atomic_int32_fetch_sub(&g_playerCount, 1);
 }
 
+/* 宿主可以在它的工作线程里调 load（kui_media_api.h 里 kui_media_*_loadThreadSafe 的契约，
+ * T-PERF-MEDIA-METADATA-LOAD-RUNS-ON-MAIN-THREAD-IN-ONE-FRAME）：load 只碰这个播放器自己的状态，加上共享的 ma_engine 上
+ * 初始化一个 ma_sound——miniaudio 的 sound 初始化 / 销毁本来就和设备线程的混音并发（ma_node 的挂接 / 摘除是线程安全的），
+ * 换到宿主的工作线程只是多了一个并发的调用线程。例外是资源管理器对「同一个文件的并发同步加载」不安全（后到的不等先到的读完，
+ * 返回 MA_INVALID_ARGS），所以 load 里串行化了 ma_sound 的初始化（g_loadMutex）。destroy 同样不需要主线程
+ * （装载中被放弃的播放器由宿主的工作线程销毁）。 */
+KUI_MEDIA_API int kui_media_audio_loadThreadSafe(void) { return 1; }
+
 KUI_MEDIA_API KuiMediaError kui_media_audio_load(KuiAudioPlayer player,
                                                   const char* path) {
     AudioPlayerImpl* impl = validate(player);
@@ -239,8 +345,12 @@ KUI_MEDIA_API KuiMediaError kui_media_audio_load(KuiAudioPlayer player,
     impl->hasError = MA_FALSE;
     impl->errorMessage[0] = '\0';
 
-    result = ma_sound_init_from_file(&g_engine, path, 0, NULL, NULL,
-                                     &impl->sound);
+    /* 同一个文件的两次「同步」加载同时进行时，miniaudio 的资源管理器不会让后到的等先到的读完（节点还是 MA_BUSY 它就往下走，
+     * 返回 MA_INVALID_ARGS）。宿主现在在工作线程里并行装载多个 <audio>（它们常常指向同一个文件），所以 ma_sound 的初始化在这里串行：
+     * 仍然是在后台线程里读文件、不卡主线程，只是后台的几次装载排队。 */
+    if (g_loadMutexInit) ma_mutex_lock(&g_loadMutex);
+    result = initSoundFromUtf8Path(&impl->sound, path);
+    if (g_loadMutexInit) ma_mutex_unlock(&g_loadMutex);
     if (result != MA_SUCCESS) {
         impl->hasError = MA_TRUE;
         snprintf(impl->errorMessage, sizeof(impl->errorMessage),
@@ -399,12 +509,26 @@ KUI_MEDIA_API float kui_media_audio_getPitch(KuiAudioPlayer player) {
     return ma_sound_get_pitch(&impl->sound);
 }
 
+/* 无设备模式（KUI_MEDIA_NO_DEVICE=1，或没有声卡 / 设备没起来时的回落）的「虚拟设备」：
+ * 没有设备线程拉数据，播放位置靠宿主 tick 去泵进程级的混音引擎。tick 是按播放器登记的（宿主每帧对每个在播的
+ * <audio> 与每个在播的 AudioManager 槽位各调一次），但引擎只有一个：以前每次调用都按 dt 读一份 PCM，
+ * N 个播放器同时在播，位置就比真实时间快 N 倍（T-BUG-NO-DEVICE-AUDIO-CLOCK-PUMPED-PER-PLAYER）。
+ * 现在虚拟设备像真实设备一样跟着单调时钟走：每次调用只推进「自上次推进以来真实经过的时间」，同一帧里的 N 次调用
+ * 合起来仍是一帧的时间；不足一个采样帧的零头记在 g_pumpFrameDebt 里滚到下次，位置不会因取整而偏慢。
+ * 超过 KUI_NO_DEVICE_IDLE_GAP 没人 tick（窗口空闲、全部暂停）算虚拟设备停过：这一步改用宿主给的 dt（宿主按真实秒数传，
+ * 离谱的值退回 1/60 秒），不把空闲的那段时间一口气算成播放时间。 */
+#define KUI_NO_DEVICE_IDLE_GAP 0.5
+#define KUI_NO_DEVICE_MAX_HOST_STEP 0.25
+#define KUI_NO_DEVICE_PUMP_CHUNK_FRAMES 4096
+
 KUI_MEDIA_API void kui_media_audio_tick(KuiAudioPlayer player, double dt) {
     ma_uint32 sampleRate;
     ma_uint32 channels;
     ma_uint64 framesToRead;
     size_t needed;
     float* resized;
+    double now;
+    double elapsed;
     (void)player;
 
     if (!ma_atomic_bool32_get(&g_noDeviceMode) ||
@@ -412,18 +536,40 @@ KUI_MEDIA_API void kui_media_audio_tick(KuiAudioPlayer player, double dt) {
         return;
     }
 
+    ma_spinlock_lock(&g_pumpLock);
+    if (!g_pumpTimerInit) {
+        ma_timer_init(&g_pumpTimer);
+        g_pumpTimerInit = MA_TRUE;
+    }
+    now = ma_timer_get_time_in_seconds(&g_pumpTimer);
+    elapsed = g_lastPumpSeconds >= 0.0 ? now - g_lastPumpSeconds : -1.0;
+    g_lastPumpSeconds = now;
+    if (elapsed < 0.0 || elapsed > KUI_NO_DEVICE_IDLE_GAP) {
+        elapsed = (dt > 0.0 && dt <= KUI_NO_DEVICE_MAX_HOST_STEP) ? dt : 1.0 / 60.0;
+        g_pumpFrameDebt = 0.0;
+    }
+
     sampleRate = ma_engine_get_sample_rate(&g_engine);
     channels = ma_engine_get_channels(&g_engine);
-    framesToRead = (ma_uint64)(dt * sampleRate);
-    if (framesToRead == 0) framesToRead = sampleRate / 60;
-    if (framesToRead > 8192) framesToRead = 8192;
-    needed = (size_t)(framesToRead * channels);
+    g_pumpFrameDebt += elapsed * (double)sampleRate;
+    framesToRead = (ma_uint64)g_pumpFrameDebt;
+    g_pumpFrameDebt -= (double)framesToRead;
 
-    if (g_scratchCapacity < needed) {
+    needed = (size_t)KUI_NO_DEVICE_PUMP_CHUNK_FRAMES * channels;
+    if (framesToRead > 0 && g_scratchCapacity < needed) {
         resized = (float*)realloc(g_scratchBuffer, needed * sizeof(float));
-        if (resized == NULL) return;
+        if (resized == NULL) {
+            ma_spinlock_unlock(&g_pumpLock);
+            return;
+        }
         g_scratchBuffer = resized;
         g_scratchCapacity = needed;
     }
-    ma_engine_read_pcm_frames(&g_engine, g_scratchBuffer, framesToRead, NULL);
+    while (framesToRead > 0) {
+        ma_uint64 chunk = framesToRead > KUI_NO_DEVICE_PUMP_CHUNK_FRAMES
+                              ? KUI_NO_DEVICE_PUMP_CHUNK_FRAMES : framesToRead;
+        ma_engine_read_pcm_frames(&g_engine, g_scratchBuffer, chunk, NULL);
+        framesToRead -= chunk;
+    }
+    ma_spinlock_unlock(&g_pumpLock);
 }

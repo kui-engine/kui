@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Progress Bar</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个进度条组件：每根条都是 role="progressbar"，确定进度的带 aria-valuenow / aria-valuemin / aria-valuemax（宿主每次推进后同步写），
+   不确定进度的（不知道要多久）没有 aria-valuenow、只有 aria-busy，用一段来回扫的 CSS 动画表示。下载队列由一个 50 ms 的定时器推进，
+   分步进度只在点按钮时变。填充条的宽度、百分比文字、aria-valuenow 三处由宿主同时写，右边 State 把 aria-valuenow 读回来对照。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.meter { position: relative; flex: 1 1 0; min-width: 0; height: 8px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: 999px; overflow: hidden; }
+.meter-lg { height: 16px; }
+.fill { width: 0%; height: 100%; background: var(--kx-accent); border-radius: 999px; transition: width 0.08s linear; }
+.meter.done .fill { background: var(--kx-success); }
+.total { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.pct { width: 44px; flex: none; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.file { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); height: 36px; border-bottom: 1px solid var(--kx-border); }
+.file:last-child { border-bottom: none; }
+.fname { width: 104px; flex: none; font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.fsize { width: 48px; flex: none; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.file .kx-tag { width: 92px; flex: none; text-align: center; }
+.controls { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.controls .spacer { flex: 1 1 0; }
+.seg { display: flex; flex-direction: row; gap: 4px; }
+.seg-btn { min-width: 40px; text-align: center; }
+.seg-btn[aria-pressed="true"] { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.busy-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); }
+.ind { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; border-radius: 999px; background: var(--kx-info); opacity: 0.35; }
+.meter.busy .ind { opacity: 1; animation: sweep 1.1s ease-in-out infinite; }
+@keyframes sweep { from { left: -40%; } to { left: 100%; } }
+.steps { display: flex; flex-direction: row; gap: 4px; }
+.seg-step { flex: 1 1 0; height: 8px; border-radius: 4px; background: var(--kx-inset); border: 1px solid var(--kx-border); }
+.seg-step.done { background: var(--kx-success); border-color: var(--kx-success); }
+.seg-step.cur { background: var(--kx-accent); border-color: var(--kx-accent); }
+.step-label { margin: var(--kx-space-2) 0 var(--kx-space-3) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Progress Bar</h1>
+    <p class="kx-subtitle">Determinate, indeterminate and step progress bars.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Download queue</h2>
+      <div class="total">
+        <div id="total" class="meter meter-lg" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="totalFill" class="fill"></div></div>
+        <span id="totalText" class="pct">0%</span>
+      </div>
+      <div class="file"><span class="fname">kui-core.zip</span><span class="fsize">24 MB</span><div id="bar0" class="meter" role="progressbar" aria-label="kui-core.zip" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill0" class="fill"></div></div><span id="pct0" class="pct">0%</span><span id="st0" class="kx-tag">Queued</span></div>
+      <div class="file"><span class="fname">assets.pak</span><span class="fsize">96 MB</span><div id="bar1" class="meter" role="progressbar" aria-label="assets.pak" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill1" class="fill"></div></div><span id="pct1" class="pct">0%</span><span id="st1" class="kx-tag">Queued</span></div>
+      <div class="file"><span class="fname">symbols.dat</span><span class="fsize">310 MB</span><div id="bar2" class="meter" role="progressbar" aria-label="symbols.dat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill2" class="fill"></div></div><span id="pct2" class="pct">0%</span><span id="st2" class="kx-tag">Queued</span></div>
+      <div class="controls">
+        <button id="startBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Start</button>
+        <button id="pauseBtn" class="kx-btn kx-btn-sm" type="button" disabled>Pause</button>
+        <button id="resetBtn" class="kx-btn kx-btn-sm" type="button">Reset</button>
+        <span class="spacer"></span>
+        <div class="seg" role="group" aria-label="Speed">
+          <button id="speed1" class="kx-btn kx-btn-sm seg-btn" type="button" data-speed="1" aria-pressed="true">1x</button>
+          <button id="speed2" class="kx-btn kx-btn-sm seg-btn" type="button" data-speed="2" aria-pressed="false">2x</button>
+          <button id="speed4" class="kx-btn kx-btn-sm seg-btn" type="button" data-speed="4" aria-pressed="false">4x</button>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Indeterminate</h2>
+      <div class="busy-row">
+        <div id="busyBar" class="meter" role="progressbar" aria-label="Syncing" aria-busy="false"><div class="ind"></div></div>
+        <button id="busyBtn" class="kx-btn kx-btn-sm" type="button">Start syncing</button>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Setup steps</h2>
+      <div id="stepsBar" role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="Step 3 of 5: Plan">
+        <div class="steps"><div id="seg0" class="seg-step done"></div><div id="seg1" class="seg-step done"></div><div id="seg2" class="seg-step cur"></div><div id="seg3" class="seg-step"></div><div id="seg4" class="seg-step"></div></div>
+      </div>
+      <p id="stepLabel" class="step-label">Step 3 of 5: Plan</p>
+      <div class="controls" style="margin-top: 0;">
+        <button id="backBtn" class="kx-btn kx-btn-sm" type="button">Back</button>
+        <button id="nextBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Next</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Queue</span><span id="state" class="row-val">Idle</span></div>
+      <div class="row-kv"><span class="row-key">Overall (aria)</span><span id="ovr" class="row-val">0%</span></div>
+      <div class="row-kv"><span class="row-key">Files done</span><span id="doneCount" class="row-val">0 of 3</span></div>
+      <div class="row-kv"><span class="row-key">Speed</span><span id="speedInfo" class="row-val">1x</span></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

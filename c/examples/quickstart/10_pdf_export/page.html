@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI Quick Start — PDF Export</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 快速示例 10：窗口里这张页面就是被导出的文档。宿主一启动就把它导出成 PDF（系统临时目录），结果写进右边的卡片；Export again 再导出一次。
+   打印（导出 PDF）时 @media print 只留左边的报告：页头、按钮与结果卡都不进 PDF。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; align-items: flex-start; justify-content: center;
+         gap: var(--kx-space-5); padding: var(--kx-space-5); }
+.report { width: 380px; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-5); }
+.report h2 { margin: 0; font-size: var(--kx-text-xl); color: var(--kx-text); }
+.report p { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); line-height: 1.5; }
+.report ul { margin: 0; padding-left: 20px; font-size: var(--kx-text-sm); color: var(--kx-text); line-height: 1.6; }
+.result { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-5); }
+.value { font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.result .kx-btn { align-self: flex-start; white-space: nowrap; }
+@media print {
+  /* 纸面一律白底黑字（不随明暗主题），也不撑满窗口高度 */
+  .no-print { display: none; }
+  body.kx-page { height: auto; background: #ffffff; }
+  .stage { padding: 0; }
+  .report { width: auto; border: none; box-shadow: none; background: #ffffff; }
+  .report h2, .report ul { color: #111111; }
+  .report p { color: #444444; }
+}
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header no-print">
+  <div>
+    <h1 class="kx-title">KUI Quick Start — PDF Export</h1>
+    <p class="kx-subtitle">This page is the document: the program exports it to a PDF file in the temporary directory.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <article id="report" class="report kx-card" aria-label="Report">
+    <h2>Quarterly report</h2>
+    <p>Only this card goes into the PDF: the header, the buttons and the result card are hidden by an @media print rule.</p>
+    <ul>
+      <li>Revenue grew 12% over the last quarter.</li>
+      <li>Two new regions went live.</li>
+      <li>Support tickets fell by a third.</li>
+    </ul>
+  </article>
+  <section class="result kx-card no-print" aria-label="Export result">
+    <div class="kx-field">
+      <span class="kx-label">Status</span>
+      <div><span id="status" class="kx-tag kx-tag-warning">Not exported yet</span></div>
+    </div>
+    <div class="kx-field">
+      <span class="kx-label">File</span>
+      <span id="path" class="value">not written yet</span>
+    </div>
+    <div class="kx-field">
+      <span class="kx-label">Size</span>
+      <span id="size" class="value">0 bytes</span>
+    </div>
+    <button id="exportBtn" class="kx-btn kx-btn-primary" type="button">Export again</button>
+  </section>
+</div>
+</body>
+</html>

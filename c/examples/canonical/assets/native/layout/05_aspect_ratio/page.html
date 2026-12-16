@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Aspect Ratio</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：aspect-ratio——盒子的宽高比。宽度给定、高度 auto 时，高度 = 宽度 ÷ 比例；高度给定、宽度 auto 时（这里的盒子是 flex 项）宽度 = 高度 × 比例；
+   宽高都给定时比例不再起作用；放进三列 grid 的格子里（宽度由格子定）高度跟着格子宽度走，竖长的 9:16 会把整行撑高。
+   #ar 是演示的盒子，#stage 是它的容器；右边的下拉选比例与模式，滑块给宽度 / 高度，
+   左下角的读数是引擎排好版之后的真实结果：盒子的宽 × 高与实际的宽高比。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; flex-direction: row; align-items: flex-start; grid-template-columns: repeat(3, 1fr); gap: 12px; height: 272px; padding: 10px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.ar { display: flex; align-items: center; justify-content: center; width: 100px; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--kx-demo-1); color: #ffffff; font-size: var(--kx-text-sm); font-weight: 600; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Aspect Ratio</h1>
+    <p class="kx-subtitle">One declared ratio, four ways to size the box.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Box with aspect-ratio</h2>
+    <div id="stage" class="stage">
+      <div id="ar" class="ar"><span id="arLabel">16:9</span></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">box (w × h)</span><span id="rSize" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">ratio of the box (w ÷ h)</span><span id="rRatio" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">declared ratio</span><span id="rDeclared" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Ratio and sizing</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="ratio">aspect-ratio</label>
+          <select id="ratio" class="kx-select sm">
+            <option value="1 / 1">1:1</option>
+            <option value="16 / 9" selected>16:9</option>
+            <option value="4 / 3">4:3</option>
+            <option value="3 / 2">3:2</option>
+            <option value="21 / 9">21:9</option>
+            <option value="9 / 16">9:16</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="mode">Sizing</label>
+          <select id="mode" class="kx-select sm">
+            <option value="width" selected>width set, height auto</option>
+            <option value="height">height set, width auto</option>
+            <option value="both">width and height set</option>
+            <option value="grid">grid cell (width auto)</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="w">Width: <span id="wValue" class="kx-mono">100px</span></label>
+          <input id="w" class="kx-range" type="range" min="40" max="120" step="20" value="100">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="h">Height: <span id="hValue" class="kx-mono">80px</span></label>
+          <input id="h" class="kx-range" type="range" min="40" max="160" step="20" value="80">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

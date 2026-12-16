@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Print to PDF</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示：Document::printToPDF——窗口里这页就是被打印的文档。左边的报告（#report）有 12 个小节，右边的滑块决定打印前几个（#report 的 data-n 属性，下面 11 条规则把其余的小节隐藏）；
+   打印时引擎自动启用 @media print：页头、控件栏隐藏（.no-print）、报告不再限高滚动、每个小节后换页（最后一个除外），@page 带页眉页脚与页码。
+   Export 把文档写成 PDF，宿主再读回文件里的真实内容：文件大小、页数（页树根节点的 /Count）、纸张（/MediaBox）、标题（/Title）与耗时。
+   注意两处写法是为了绕开已登记的引擎缺陷（T-BUG-PRINT-TO-PDF-PAGE-BREAK-AFTER-ON-A-BLOCK-WITH-WHITESPACE-BETWEEN-ITS-CHILD-ELEMENTS-BREAKS-AFTER-EVERY-CHILD）：
+   每个小节里的子元素之间不留空白（压成一行），分页用 .sec + .sec 的 page-break-before 而不是 page-break-after（后者在子元素之间有缩进换行时会每个子元素后都换页）。 */
+.left { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-2); }
+.card-head .kx-card-title { margin: 0; }
+.report { height: 128px; overflow-y: auto; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.sec { padding: var(--kx-space-3) var(--kx-space-4); margin-bottom: var(--kx-space-3); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); color: var(--kx-text); }
+.sec h2 { margin: 0 0 6px 0; font-size: var(--kx-text-lg); color: var(--kx-accent); }
+.sec p { margin: 0 0 6px 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.sec ul { margin: 0 0 8px 0; padding-left: 20px; font-size: var(--kx-text-sm); }
+.mini { border-collapse: collapse; width: 100%; font-size: var(--kx-text-xs); }
+.mini th, .mini td { padding: 3px 8px; text-align: left; border: 1px solid var(--kx-border-strong); }
+.mini th { background: var(--kx-raised); }
+#report[data-n="1"] .sec:nth-child(n+2) { display: none; }
+#report[data-n="2"] .sec:nth-child(n+3) { display: none; }
+#report[data-n="3"] .sec:nth-child(n+4) { display: none; }
+#report[data-n="4"] .sec:nth-child(n+5) { display: none; }
+#report[data-n="5"] .sec:nth-child(n+6) { display: none; }
+#report[data-n="6"] .sec:nth-child(n+7) { display: none; }
+#report[data-n="7"] .sec:nth-child(n+8) { display: none; }
+#report[data-n="8"] .sec:nth-child(n+9) { display: none; }
+#report[data-n="9"] .sec:nth-child(n+10) { display: none; }
+#report[data-n="10"] .sec:nth-child(n+11) { display: none; }
+#report[data-n="11"] .sec:nth-child(n+12) { display: none; }
+.res { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2) var(--kx-space-4); }
+.res-row { display: flex; flex-direction: column; gap: 1px; padding-bottom: var(--kx-space-2); border-bottom: 1px solid var(--kx-border); }
+.res-row.wide { grid-column: 1 / span 2; border-bottom: none; padding-bottom: 0; }
+#rPath { font-size: 11px; line-height: 14px; }
+.res-name { font-size: var(--kx-text-xs); font-weight: 600; color: var(--kx-muted); }
+.res-val { font-size: var(--kx-text-sm); color: var(--kx-text); word-break: break-all; }
+.res-val.ok { color: var(--kx-success); }
+.res-val.fail { color: var(--kx-danger); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+@page { margin: 22mm 18mm 24mm 18mm; @top-left { content: "KUI Print to PDF"; font-size: 9pt; color: #555555; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 10pt; } }
+@media print {
+  body.kx-page { background: #ffffff; color: #1f2937; padding: 0; min-height: 0; }
+  .no-print { display: none; }
+  .report { height: auto; overflow: visible; padding: 0; background: #ffffff; border: none; }
+  .sec { margin: 0; padding: 0; background: #ffffff; border: none; color: #1f2937; }
+  .sec + .sec { page-break-before: always; }
+  .sec h2 { color: #2563eb; border-bottom: 1px solid #e5e7eb; font-size: 18pt; }
+  .sec p, .sec ul { color: #1f2937; font-size: 11pt; }
+  .mini { font-size: 10pt; }
+  .mini th, .mini td { border: 1px solid #9ca3af; }
+  .mini th { background: #eff6ff; }
+}
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header no-print">
+  <div>
+    <h1 class="kx-title">Print to PDF</h1>
+    <p class="kx-subtitle">The report below is the page that gets printed.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="left kx-grow">
+  <section class="kx-card">
+    <div class="kx-row card-head no-print">
+      <h2 class="kx-card-title">Report</h2>
+      <span id="count" class="kx-tag kx-tag-accent">6 sections</span>
+    </div>
+    <div id="report" class="report" data-n="6">
+        <section class="sec"><h2>Section 1</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 2</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 3</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 4</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 5</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 6</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 7</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 8</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 9</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 10</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 11</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+        <section class="sec"><h2>Section 12</h2><p>This section is one printed page: a heading, a paragraph, a list and a table, laid out by the same engine that draws this window.</p><ul><li>Public Document API only</li><li>Pagination with running page counters</li><li>Shared source for the native SDK, the C ABI and the bindings</li></ul><table class="mini"><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>DOM and style</td><td>enabled</td></tr><tr><td>Pagination</td><td>enabled</td></tr><tr><td>PDF metadata</td><td>enabled</td></tr></tbody></table></section>
+    </div>
+  </section>
+    <section class="kx-card no-print">
+    <h2 class="kx-card-title">Result</h2>
+    <div class="res">
+      <div class="res-row"><span class="res-name">status</span><span id="rStatus" class="res-val">Not exported yet</span></div>
+      <div class="res-row"><span class="res-name">in the file: pages · paper</span><span id="rFile" class="res-val kx-mono">-</span></div>
+      <div class="res-row"><span class="res-name">in the file: title</span><span id="rTitle" class="res-val">-</span></div>
+      <div class="res-row"><span class="res-name">size · time</span><span id="rSize" class="res-val kx-mono">-</span></div>
+      <div class="res-row wide"><span class="res-name">path</span><span id="rPath" class="res-val kx-mono">-</span></div>
+    </div>
+  </section>
+  </div>
+  <aside class="side no-print">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Export</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="sections">sections to print: <span id="sectionsValue" class="kx-mono">6</span></label>
+          <input id="sections" class="kx-range" type="range" min="1" max="12" step="1" value="6">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="paper">paper</label>
+          <select id="paper" class="kx-select sm">
+            <option value="a4" selected>A4 (595 × 842 pt)</option>
+            <option value="letter">Letter (612 × 792 pt)</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="docTitle">PDF title</label>
+          <input id="docTitle" class="kx-input" type="text" value="KUI report" spellcheck="false">
+        </div>
+        <button id="exportBtn" class="kx-btn kx-btn-primary" type="button">Export PDF</button>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

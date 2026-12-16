@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Class Toggling</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示 class 操作：#panel 的外观完全由它身上的 class 决定。四个 class 是 expanded（更大的内边距和标题）、highlight（蓝色左边条）、
+   danger（红色左边条）、dim（半透明）。highlight 和 danger 改的是同一组属性，样式表里 danger 写在后面，所以两个都在时红色赢——
+   谁赢看规则的先后，不看 class 属性里的顺序。宿主用 toggleClass / addClass / removeClass / hasClass / setClassName 改，读回 className。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { height: 132px; display: flex; align-items: center; justify-content: center; padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.panel { width: 100%; padding: 14px; background: var(--kx-surface); border: 1px solid var(--kx-border); border-left: 4px solid var(--kx-border-strong); border-radius: var(--kx-radius); color: var(--kx-text); transition: padding 0.2s ease, opacity 0.2s ease; }
+.panel .name { margin: 0 0 4px 0; font-size: var(--kx-text-md); font-weight: 700; }
+.panel .note { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.panel.expanded { padding: 28px; }
+.panel.expanded .name { font-size: var(--kx-text-lg); }
+.panel.highlight { border-left-color: var(--kx-info); background: var(--kx-info-soft); }
+.panel.danger { border-left-color: var(--kx-danger); background: var(--kx-danger-soft); }
+.panel.dim { opacity: 0.55; }
+.chips { display: flex; flex-direction: column; gap: 6px; }
+.chip { display: flex; flex-direction: row; justify-content: space-between; align-items: center; text-align: left; }
+.chip .state { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.chip.on { border-color: var(--kx-accent); background: var(--kx-accent-soft); }
+.chip.on .state { color: var(--kx-accent); font-weight: 700; }
+.act { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; gap: var(--kx-space-4); padding: 5px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+#log { height: 76px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Class Toggling</h1>
+    <p class="kx-subtitle">Switch CSS classes on one panel; the stylesheet decides the look.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Preview</h2>
+      <div class="stage">
+        <div id="panel" class="panel">
+          <h3 class="name">Target panel</h3>
+          <p class="note">Its look comes only from the classes on this element.</p>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Read back</h2>
+      <div class="row-kv"><span class="row-key">className</span><span id="classes" class="row-val">panel</span></div>
+      <div class="row-kv"><span class="row-key">hasClass</span><span id="contains" class="row-val">expanded=0 highlight=0 danger=0 dim=0</span></div>
+      <div class="row-kv"><span class="row-key">computed border-left-color</span><span id="computed" class="row-val">-</span></div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Classes</h2>
+      <div class="chips">
+        <button id="toggleExpanded" class="kx-btn kx-btn-sm chip" type="button" data-class="expanded">expanded <span class="state">off</span></button>
+        <button id="toggleHighlight" class="kx-btn kx-btn-sm chip" type="button" data-class="highlight">highlight <span class="state">off</span></button>
+        <button id="toggleDanger" class="kx-btn kx-btn-sm chip" type="button" data-class="danger">danger <span class="state">off</span></button>
+        <button id="toggleDim" class="kx-btn kx-btn-sm chip" type="button" data-class="dim">dim <span class="state">off</span></button>
+      </div>
+      <div class="act">
+        <button id="addAllBtn" class="kx-btn kx-btn-sm" type="button">Add all</button>
+        <button id="removeAllBtn" class="kx-btn kx-btn-sm" type="button">Remove all</button>
+        <button id="replaceBtn" class="kx-btn kx-btn-sm" type="button">Replace</button>
+        <button id="resetBtn" class="kx-btn kx-btn-danger kx-btn-sm" type="button">Reset</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

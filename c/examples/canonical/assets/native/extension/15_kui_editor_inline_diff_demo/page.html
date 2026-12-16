@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Inline Diff Review</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 在编辑器里审阅一段「别人（比如 AI 助手）提出的修改」：被改的旧行加红底、新行以一块绿色的「幻影行」（view zone：不属于文档、只占显示空间）预览在下面，
+   每个修改块上方钉着一行按钮（line widget：✓ Accept / ✕ Reject），点击由宿主轮询取走（consumeLineWidgetClick）。接受 = 把旧行真的换成新行并让后面的块跟着挪位置，拒绝 = 只撤掉预览。
+   右边 Review 列表是同一批修改块的宿主视图，按钮与编辑器里钉着的那一行等价；底部读的是编辑器里真实的幻影行 / 按钮行个数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.review { flex: 0 0 280px; min-width: 0; overflow: auto; padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.review .kx-card-title { margin: 0; }
+.hunk { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); background: var(--kx-inset); }
+.hunk-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.hunk-title { font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-text); }
+.hunk-what { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.hunk-btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.status { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2) var(--kx-space-5); margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.status b { color: var(--kx-text); font-weight: 600; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Inline Diff Review</h1>
+    <p class="kx-subtitle">Proposed edits shown inside the editor with Accept and Reject buttons pinned to the code they change.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Review commands">
+  <button id="propose" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Propose again</button>
+  <button id="acceptAll" class="kx-btn kx-btn-sm" type="button">Accept all</button>
+  <button id="rejectAll" class="kx-btn kx-btn-sm" type="button">Reject all</button>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="review kx-card" aria-label="Review">
+    <h2 class="kx-card-title">Review</h2>
+    <div id="hunks"></div>
+  </aside>
+</main>
+<footer class="status kx-card" aria-label="Editor status">
+  <span>Pending <b id="pending">0</b></span>
+  <span>Accepted <b id="accepted">0</b></span>
+  <span>Rejected <b id="rejected">0</b></span>
+  <span>Preview rows <b id="zones">0</b></span>
+  <span>Button rows <b id="widgets">0</b></span>
+  <span>Lines <b id="lines">0</b></span>
+</footer>
+
+<script type="text/lua">
+local sample = [[// Inline diff review sample.
+function sum(entries) {
+    let total = 0;
+    for (let i = 0; i < entries.length; i++) {
+        total += entries[i].value;
+    }
+    return total;
+}
+
+function main() {
+    const entries = loadEntries();
+    console.log("total:", sum(entries));
+}
+]]
+
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+-- 修改块：start = 当前缓冲区里受影响的第一行（0 起），remove = 要删掉的旧行数（0 = 纯插入），lines = 新行。
+-- 位置是「当前」行号：编辑器不会随编辑自动挪动锚点，所以每次接受之后宿主要把后面的块挪好再重新发布。
+local hunks = {}
+local function newHunks()
+  return {
+    { id = 1, title = "Use reduce", start = 2, remove = 5, state = "pending",
+      lines = { "    return entries.reduce((total, e) => total + e.value, 0);" } },
+    { id = 2, title = "Guard empty input", start = 11, remove = 0, state = "pending",
+      lines = { "    if (entries.length === 0) {", "        console.log(\"nothing to sum\");", "        return;", "    }" } },
+  }
+end
+
+-- 修改块的一句话说明：位置按「当前」行号（1 起）写，前面的块被接受之后后面的块会挪位置，说明跟着变。
+local function describe(h)
+  local n = #h.lines
+  if h.remove > 0 then
+    return string.format("Replace lines %d-%d with %d line%s", h.start + 1, h.start + h.remove, n, n == 1 and "" or "s")
+  end
+  return string.format("Insert %d line%s after line %d", n, n == 1 and "" or "s", h.start)
+end
+
+local BUTTONS = '{"buttons":[{"id":"accept","text":"Accept","tone":"positive"},{"id":"reject","text":"Reject","tone":"danger"}]}'
+
+local widgetHunk = {}      -- 按钮行 id → 修改块
+local decorated = {}       -- 画了红底的行
+local function clearPreview()
+  ed:clearViewZones()
+  ed:clearLineWidgets()
+  for line in pairs(decorated) do ed:setLineDecoration(line, 0) end
+  decorated = {}
+  widgetHunk = {}
+end
+
+local function renderPreview()
+  clearPreview()
+  for _, h in ipairs(hunks) do
+    if h.state == "pending" then
+      local rows = {}
+      for _, text in ipairs(h.lines) do rows[#rows + 1] = "+ " .. text end
+      if h.remove > 0 then
+        for line = h.start, h.start + h.remove - 1 do
+          ed:setLineDecoration(line, 11)
+          decorated[line] = true
+        end
+        ed:addViewZone(h.start + h.remove - 1, JSON.stringify(rows), 2)
+        widgetHunk[ed:addLineWidget(h.start, 0, BUTTONS)] = h
+      else
+        widgetHunk[ed:addLineWidget(h.start - 1, 1, BUTTONS)] = h
+        ed:addViewZone(h.start - 1, JSON.stringify(rows), 2)
+      end
+    end
+  end
+end
+
+local function shiftAfter(done, delta)
+  for _, h in ipairs(hunks) do
+    if h.state == "pending" and h.start > done.start then h.start = h.start + delta end
+  end
+end
+
+local function decide(h, accept)
+  if h.state ~= "pending" then return end
+  if accept then
+    -- 旧行整行换成新行（选区到下一行开头，新文本带结尾换行）。
+    local text = table.concat(h.lines, "\n") .. "\n"
+    if h.remove > 0 then
+      ed:setSelection(h.start, 0, h.start + h.remove, 0)
+      ed:insertText(text)
+    else
+      ed:setCaret(h.start, 0)
+      ed:insertText(text)
+    end
+    h.state = "accepted"
+    shiftAfter(h, #h.lines - h.remove)
+  else
+    h.state = "rejected"
+  end
+  renderPreview()
+end
+
+local listBox = byId("hunks")
+local function renderList()
+  listBox.textContent = ""
+  for _, h in ipairs(hunks) do
+    local card = document:createElement("div"); card.className = "hunk"; card:setAttribute("data-hunk", tostring(h.id))
+    local head = document:createElement("div"); head.className = "hunk-head"
+    local title = document:createElement("span"); title.className = "hunk-title"; title.textContent = "Hunk " .. h.id .. ": " .. h.title
+    local tag = document:createElement("span")
+    tag.className = "kx-tag " .. (h.state == "accepted" and "kx-tag-success" or (h.state == "rejected" and "kx-tag-danger" or "kx-tag-info"))
+    tag.textContent = h.state == "pending" and "Pending" or (h.state == "accepted" and "Accepted" or "Rejected")
+    head:appendChild(title); head:appendChild(tag)
+    local what = document:createElement("p"); what.className = "hunk-what"; what.textContent = describe(h)
+    local btns = document:createElement("div"); btns.className = "hunk-btns"
+    local accept = document:createElement("button"); accept.className = "kx-btn kx-btn-sm kx-btn-primary"; accept.textContent = "Accept"
+    accept:setAttribute("type", "button"); accept:setAttribute("data-act", "accept")
+    local reject = document:createElement("button"); reject.className = "kx-btn kx-btn-sm"; reject.textContent = "Reject"
+    reject:setAttribute("type", "button"); reject:setAttribute("data-act", "reject")
+    if h.state ~= "pending" then accept:setAttribute("disabled", "disabled"); reject:setAttribute("disabled", "disabled") end
+    accept:addEventListener("click", function() decide(h, true); ed:focus() end)
+    reject:addEventListener("click", function() decide(h, false); ed:focus() end)
+    btns:appendChild(accept); btns:appendChild(reject)
+    card:appendChild(head); card:appendChild(what); card:appendChild(btns)
+    listBox:appendChild(card)
+  end
+end
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then shown[id] = text; byId(id).textContent = text end
+end
+local listKey = nil
+local function refresh()
+  local counts = { pending = 0, accepted = 0, rejected = 0 }
+  local key = {}
+  for _, h in ipairs(hunks) do counts[h.state] = counts[h.state] + 1; key[#key + 1] = h.id .. h.state .. h.start end
+  show("pending", tostring(counts.pending)); show("accepted", tostring(counts.accepted)); show("rejected", tostring(counts.rejected))
+  show("zones", tostring(ed:getViewZoneCount())); show("widgets", tostring(ed:getLineWidgetCount()))
+  show("lines", tostring(ed:getLineCount()))
+  local joined = table.concat(key, ",")
+  if joined ~= listKey then listKey = joined; renderList() end
+end
+
+local function propose()
+  clearPreview()
+  ed:setValue(sample)
+  hunks = newHunks()
+  renderPreview()
+  refresh()
+end
+
+byId("propose"):addEventListener("click", function() propose(); ed:focus() end)
+byId("acceptAll"):addEventListener("click", function()
+  for _, h in ipairs(hunks) do decide(h, true) end
+  ed:focus()
+end)
+byId("rejectAll"):addEventListener("click", function()
+  for _, h in ipairs(hunks) do decide(h, false) end
+  ed:focus()
+end)
+
+ed:setLanguage("javascript")
+syncTheme()
+propose()
+ed:focus()
+setInterval(function()
+  local hit = ed:consumeLineWidgetClick()
+  if hit ~= "" then
+    local widgetId, buttonId = hit:match("^(%d+),(.+)$")
+    local h = widgetHunk[tonumber(widgetId)]
+    if h then decide(h, buttonId == "accept") end
+  end
+  refresh()
+end, 50)
+</script>
+</body>
+</html>

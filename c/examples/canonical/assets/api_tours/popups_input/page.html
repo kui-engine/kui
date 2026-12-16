@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI API — popups, toasts &amp; input pickers</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* API 巡览的页面骨架（14 个巡览同一套）：页头 + #tour-result 判定条 + 面板网格 + #tour-log 自检表。
+   宿主启动时把每个调用跑一遍、逐条写进 #tour-log，判定写进 #tour-result；面板按钮手动重复这些调用。 */
+.tour-lead { margin: 0 0 var(--kx-space-3) 0; color: var(--kx-muted); font-size: var(--kx-text-sm); max-width: 820px; }
+#tour-result { margin-bottom: var(--kx-space-4); padding: var(--kx-space-2) var(--kx-space-3); border-radius: var(--kx-radius);
+               background: var(--kx-raised); border: 1px solid var(--kx-border); font-weight: 600; font-family: var(--kx-font-mono); }
+#tour-result.pass { background: var(--kx-success-soft); color: var(--kx-success); border-color: transparent; }
+#tour-result.fail { background: var(--kx-danger-soft); color: var(--kx-danger); border-color: transparent; }
+.tour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--kx-space-4); }
+.tour-grid .kx-card { min-width: 0; padding: var(--kx-space-3); }
+.tour-grid .kx-card-title { margin-bottom: var(--kx-space-1); }
+.api { margin-bottom: var(--kx-space-2); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-accent); }
+.note { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.note code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--kx-space-2); margin: var(--kx-space-2) 0; }
+.out { min-height: 28px; padding: var(--kx-space-1) var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset);
+       font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.log-title { margin: var(--kx-space-5) 0 var(--kx-space-2) 0; font-size: var(--kx-text-lg); }
+#tour-log { width: 100%; border-collapse: collapse; background: var(--kx-surface); border: 1px solid var(--kx-border);
+            border-radius: var(--kx-radius); }
+#tour-log td { padding: 3px var(--kx-space-2); border-bottom: 1px solid var(--kx-border); font-family: var(--kx-font-mono);
+               font-size: var(--kx-text-xs); overflow-wrap: anywhere; }
+#tour-log td:first-child { width: 40%; color: var(--kx-muted); }
+#tour-log tr.bad td { color: var(--kx-danger); }
+#tour-log tr[data-result="skip"] td { color: var(--kx-faint); }
+
+/* ---- 本巡览演示用的样式（用例按元素的相对位置取样，改了要同步用例） ----
+   Tooltip 锚点：宿主在它下方显示 tooltip（锚点矩形读 boundingClientRect），下面留 44px 空白；用例在锚点下方 (0.5, 1.6) 取色。
+   锚点行与右键菜单框排在各自的按钮与输出之前：宿主先按它们的矩形开弹层、再写输出，输出折行不能把它们挪走。 */
+.wide { grid-column: span 2; }
+.tour-grid .note { min-height: 32px; }
+#tip-anchor { width: 160px; height: 28px; line-height: 28px; text-align: center; border-radius: var(--kx-radius-sm);
+              background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 600; }
+#tip-title { display: inline-block; margin-left: var(--kx-space-2); color: var(--kx-muted); text-decoration: underline; }
+.tip-row { display: flex; align-items: center; margin-bottom: 44px; }
+/* 宿主在这个框的左上角打开右键菜单；两个标记在菜单前两项落下的位置（每项 28px 高、上内边距 4px，菜单至少 140px 宽），
+   用例点它们来选菜单项。 */
+#menu-spot { position: relative; width: 220px; height: 96px; margin-bottom: var(--kx-space-2); border: 1px dashed var(--kx-border-strong);
+             border-radius: var(--kx-radius-sm); background: var(--kx-inset); color: var(--kx-faint); }
+#menu-spot .hint { position: absolute; left: 150px; top: 8px; width: 64px; font-size: var(--kx-text-xs); }
+.hit { position: absolute; left: 60px; width: 20px; height: 20px; }
+#menu-hit-1 { top: 8px; }
+#menu-hit-2 { top: 36px; }
+/* 输入选择器：按钮在左、输入框在右，面板（开在输入框下方）不会盖住按钮。 */
+.pick { display: flex; flex-wrap: wrap; gap: var(--kx-space-4); }
+.pick .left { flex: 1 1 280px; min-width: 0; }
+.pick .right { flex: 0 1 300px; min-width: 0; }
+.pick .out + .out { margin-top: var(--kx-space-2); }
+.field { display: flex; align-items: center; gap: var(--kx-space-2); margin-bottom: var(--kx-space-2); }
+.field label { width: 96px; flex: none; color: var(--kx-muted); font-size: var(--kx-text-xs); }
+.field .kx-input { width: 180px; min-width: 0; }
+.field input[type="color"] { width: 56px; height: 28px; padding: 0; border: none; }
+#scratch { display: none; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Popups, toasts &amp; input pickers</h1>
+    <p class="kx-subtitle">The document's floating layers driven from the host: toasts, tooltips, context menus and the &lt;input&gt; picker panel.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<p class="tour-lead">Tooltips and context menus are drawn over the page by the popup manager; the date / time / colour pickers are the
+panel of &lt;input&gt;. On start the host runs every call once and checks it against the state read back (the log at the bottom).
+API names are the C ABI's.</p>
+<div id="tour-result" data-total="0" data-failed="0">running…</div>
+
+<div class="tour-grid">
+  <section class="kx-card" id="p-toast">
+    <h2 class="kx-card-title">Toasts</h2>
+    <div class="api">show_toast · get_toast_count · dismiss_toast · dismiss_all_toasts</div>
+    <p class="note">In-document notifications (bottom-right). The count includes toasts still
+      playing their exit animation.</p>
+    <div class="toolbar">
+      <button id="btn-toast-show" class="kx-btn kx-btn-sm" type="button">Show toast</button>
+      <button id="btn-toast-dismiss" class="kx-btn kx-btn-sm" type="button">Dismiss last</button>
+      <button id="btn-toast-clear" class="kx-btn kx-btn-sm" type="button">Dismiss all</button>
+      <button id="btn-toast-count" class="kx-btn kx-btn-sm" type="button">Count</button>
+    </div>
+    <div class="out" id="toast-out">count=0</div>
+  </section>
+
+  <section class="kx-card" id="p-tip">
+    <h2 class="kx-card-title">Tooltip</h2>
+    <div class="api">show_tooltip · set/get_tooltip_theme · set/get_tooltip_delay · dismiss_popup</div>
+    <p class="note">A tooltip below the anchor (viewport rect). The delay applies to title=""
+      tooltips on hover.</p>
+    <div class="tip-row"><div id="tip-anchor">Anchor</div>
+      <span id="tip-title" title="A title tooltip, shown after the hover delay">hover me</span></div>
+    <div class="toolbar">
+      <button id="btn-tip-show" class="kx-btn kx-btn-sm" type="button">Show tooltip</button>
+      <button id="btn-tip-hide" class="kx-btn kx-btn-sm" type="button">Hide (dismiss_popup)</button>
+      <button id="btn-tip-theme" class="kx-btn kx-btn-sm" type="button">Toggle theme</button>
+      <button id="btn-tip-delay" class="kx-btn kx-btn-sm" type="button">Cycle delay</button>
+    </div>
+    <div class="out" id="tip-out">theme=default delay=500</div>
+  </section>
+
+  <section class="kx-card" id="p-menu">
+    <h2 class="kx-card-title">Context menu</h2>
+    <div class="api">show_context_menu · set/get_default_context_menu_enabled</div>
+    <p class="note">Right-click the box: the host's menu, or the built-in default menu when it
+      is enabled. Choosing an item reports its id.</p>
+    <div id="menu-spot"><span class="hint">right-click here</span>
+      <div class="hit" id="menu-hit-1"></div><div class="hit" id="menu-hit-2"></div></div>
+    <div class="toolbar">
+      <button id="btn-menu-show" class="kx-btn kx-btn-sm" type="button">Show menu</button>
+      <button id="btn-menu-default" class="kx-btn kx-btn-sm" type="button">Toggle default menu</button>
+    </div>
+    <div class="out" id="menu-out">default=off</div>
+  </section>
+
+  <section class="kx-card" id="p-popups">
+    <h2 class="kx-card-title">Popup layer state</h2>
+    <div class="api">has_popups · has_popup_of_type · dismiss_popups_of_type · dismiss_popup ·
+      dismiss_all_popups</div>
+    <p class="note">Shows the tooltip and the menu together, then removes them by type, by id or
+      all at once.</p>
+    <div class="toolbar">
+      <button id="btn-pop-both" class="kx-btn kx-btn-sm" type="button">Show both</button>
+      <button id="btn-pop-tip-off" class="kx-btn kx-btn-sm" type="button">Dismiss tooltips</button>
+      <button id="btn-pop-menu-id" class="kx-btn kx-btn-sm" type="button">Dismiss menu by id</button>
+      <button id="btn-pop-clear" class="kx-btn kx-btn-sm" type="button">Dismiss all</button>
+    </div>
+    <div class="out" id="pop-out">popups=0 tooltip=0 menu=0</div>
+  </section>
+
+  <section class="kx-card wide" id="p-pick">
+    <h2 class="kx-card-title">Input pickers</h2>
+    <div class="api">element_open_input_picker · get_input_picker_state · get_input_picker_target ·
+      set_input_picker_month / _time / _color_hsv · commit_input_picker · close_input_picker ·
+      set_input_picker_enabled</div>
+    <div class="pick">
+      <div class="left">
+        <p class="note">Each "pick" button opens the panel for an input, sets it and commits;
+          the input's current value is shown below.</p>
+        <div class="toolbar">
+          <button id="btn-pick-date" class="kx-btn kx-btn-sm" type="button">Open date picker</button>
+          <button id="btn-pick-close" class="kx-btn kx-btn-sm" type="button">Close picker</button>
+          <button id="btn-pick-time" class="kx-btn kx-btn-sm" type="button">Pick 18:45</button>
+          <button id="btn-pick-dtl" class="kx-btn kx-btn-sm" type="button">Pick 2027-01, 22:10</button>
+          <button id="btn-pick-color" class="kx-btn kx-btn-sm" type="button">Pick green</button>
+          <button id="btn-pick-toggle" class="kx-btn kx-btn-sm" type="button">Toggle enabled</button>
+        </div>
+        <div class="out" id="pick-out">open=0</div>
+        <div class="out" id="pick-values">-</div>
+      </div>
+      <div class="right">
+        <div class="field"><label>date</label><input class="kx-input" type="date" id="in-date" value="2025-03-21"></div>
+        <div class="field"><label>time</label><input class="kx-input" type="time" id="in-time" value="14:30"></div>
+        <div class="field"><label>datetime-local</label><input class="kx-input" type="datetime-local" id="in-dtl" value="2025-03-21T14:30"></div>
+        <div class="field"><label>color</label><input type="color" id="in-color" value="#3b82f6"></div>
+        <div class="field"><label>text</label><input class="kx-input" type="text" id="in-text" value="no panel"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="scratch"><div id="not-input">not an input</div></div>
+
+<h2 class="log-title">Self-check log</h2>
+<table id="tour-log"></table>
+</body>
+</html>

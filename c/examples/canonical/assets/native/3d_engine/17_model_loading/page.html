@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Model Loading</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 模型加载：用 loadGltf 把一个 .glb（随示例分发的带贴图坦克，与页面放在同一个目录）读进场景，得到资产句柄；setAssetTransform 摆放它，destroyAsset 卸载它。
+   Path 是相对页面所在目录的文件名（也可以写绝对路径）：写一个不存在的文件，loadGltf 返回 0，场景里原来的模型不受影响。Load 总是先加载新的、成功了才卸掉旧的。
+   读数是向扩展读回的：Assets = getSceneStats 的资产数，Clips = getAssetAnimationCount，Size / Center = getAssetBounds 读回的世界包围盒（含 Yaw / Scale / Offset 的摆放），Camera = getCameraInfo；
+   Frame 用读回的包围盒把相机对准模型。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 64px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-input { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); overflow-wrap: anywhere; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Model Loading</h1>
+    <p class="kx-subtitle">Load a glTF model that ships next to this page, place it and unload it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <dl class="facts">
+      <dt>Assets</dt><dd id="assetsInfo">—</dd>
+      <dt>Model</dt><dd id="modelInfo">—</dd>
+      <dt>Size</dt><dd id="sizeInfo">—</dd>
+      <dt>Center</dt><dd id="centerInfo">—</dd>
+      <dt>Camera</dt><dd id="cameraInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Model">
+      <h2 class="card-title">Model</h2>
+      <div class="line"><span class="lab">Path</span><input id="modelPath" class="kx-input" type="text" value="stylized_tank.glb" aria-label="Model file"></div>
+      <div class="btn-row">
+        <button id="load" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Load</button>
+        <button id="unload" class="kx-btn kx-btn-sm" type="button">Unload</button>
+        <button id="frame" class="kx-btn kx-btn-sm" type="button">Frame</button>
+      </div>
+      <p id="msg" class="info">—</p>
+    </section>
+    <section class="panel kx-card" aria-label="Placement">
+      <h2 class="card-title">Placement</h2>
+      <div class="line"><span class="lab">Yaw</span><input id="yaw" class="kx-range" type="range" min="-12" max="12" step="1" value="0"><span id="yawVal" class="val">0°</span></div>
+      <div class="line"><span class="lab">Scale</span><input id="scale" class="kx-range" type="range" min="2" max="8" step="1" value="4"><span id="scaleVal" class="val">1.00</span></div>
+      <div class="line"><span class="lab">Offset X</span><input id="offset" class="kx-range" type="range" min="-4" max="4" step="1" value="0"><span id="offsetVal" class="val">0.0 m</span></div>
+      <div class="btn-row">
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset placement</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

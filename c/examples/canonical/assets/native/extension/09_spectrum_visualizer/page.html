@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Spectrum Visualizer</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 频谱是扩展逐帧画的：<kui-hello mode="spectrum"> 每个 tick 把自己的帧号前进 speed 步并请求重画（onTick + scheduleRepaint），onPaint 按帧号画 LED 灯格与峰值帽。
+   扩展的 onNeedsTick 在暂停时回答「不要 tick」，页面就能睡眠：Pause 之后右边的 Ticks 不再涨——这是扩展生命周期里最容易被忽略的一环。Step 暂停并前进一帧，Reset 回到第 0 帧并暂停，
+   所以暂停时能停在一个确定的帧上看（读数 Levels 是宿主调扩展的 getSpectrum(frame, bands) 取回的同一组数）。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.viewcard { flex: none; width: 452px; }
+#spectrum { display: block; border-radius: var(--kx-radius-sm); }
+.controls { flex: 1 1 0; min-width: 0; }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.field { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.field .lab { flex: none; width: 56px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.field .kx-select { flex: 1 1 0; min-width: 0; }
+.field .kx-range { flex: 1 1 0; min-width: 0; }
+.field .val { flex: none; width: 28px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.readout { flex: none; margin-top: var(--kx-space-4); }
+.numbers { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.state { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Spectrum Visualizer</h1>
+    <p class="kx-subtitle">Tick values returned by the extension animate a spectrum display.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="viewcard panel kx-card" aria-label="Spectrum">
+    <h2 class="card-title">Spectrum</h2>
+    <kui-hello id="spectrum" mode="spectrum" bands="12" color="teal" speed="1"></kui-hello>
+  </section>
+  <section class="controls panel kx-card" aria-label="Controls">
+    <h2 class="card-title">Playback</h2>
+    <div class="btns">
+      <button id="run" class="kx-btn kx-btn-primary kx-btn-sm" type="button">Pause</button>
+      <button id="step" class="kx-btn kx-btn-sm" type="button">Step</button>
+      <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+    </div>
+    <p id="state" class="state">Running</p>
+    <div class="stats">
+      <div class="kx-stat"><span id="frame" class="kx-stat-value">—</span><span class="kx-stat-label">Frame</span></div>
+      <div class="kx-stat"><span id="ticks" class="kx-stat-value">—</span><span class="kx-stat-label">Ticks</span></div>
+      <div class="kx-stat"><span id="paints" class="kx-stat-value">—</span><span class="kx-stat-label">Paints</span></div>
+    </div>
+    <div class="field"><label class="lab" for="speed">speed</label><input id="speed" class="kx-range" type="range" min="1" max="8" step="1" value="1"><span id="speedVal" class="val">1</span></div>
+    <div class="field"><label class="lab" for="bands">bands</label><input id="bands" class="kx-range" type="range" min="4" max="24" step="1" value="12"><span id="bandsVal" class="val">12</span></div>
+    <div class="field"><label class="lab" for="color">color</label>
+      <select id="color" class="kx-select">
+        <option value="teal">teal</option>
+        <option value="blue">blue</option>
+        <option value="green">green</option>
+        <option value="orange">orange</option>
+        <option value="red">red</option>
+        <option value="purple">purple</option>
+        <option value="slate">slate</option>
+      </select></div>
+    <label class="kx-check"><input id="peak" type="checkbox" checked> Peak hold</label>
+  </section>
+</div>
+<section class="readout panel kx-card" aria-label="Levels">
+  <h2 class="card-title">Levels: getSpectrum(frame, bands)</h2>
+  <p id="levels" class="numbers">—</p>
+</section>
+</body>
+</html>

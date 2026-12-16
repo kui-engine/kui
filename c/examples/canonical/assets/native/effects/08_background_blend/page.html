@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Background Blend</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：把一层颜色混进背景图里（给图片 / 渐变「上色」）。KUI 还没有实现 background-blend-mode 属性，同样的效果用一个盖在背景上的颜色层加 mix-blend-mode 来做：
+   #photo 是背景图（四层渐变叠出来的日落：天空、太阳、两条山脊），#tint 是盖在它上面的纯色层，#frame 是 isolation: isolate 的叠层，混合只发生在两者之间。
+   下拉选颜色与混合模式，滑块给这层颜色的浓度（opacity）。宿主把它们写成 #tint 的内联样式，再读引擎给出的颜色与 opacity 计算值。舞台里的颜色都写死，所以明暗两套主题下图的像素是一样的。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { display: flex; align-items: center; justify-content: center; height: 248px; background: #1e293b; border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.frame { position: relative; width: 320px; height: 176px; isolation: isolate; }
+.photo { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background:
+    radial-gradient(circle at 72% 34%, #fde68a 0px, #fde68a 24px, rgba(253, 230, 138, 0) 25px),
+    linear-gradient(0deg, #0f3d22 0%, #0f3d22 12%, rgba(15, 61, 34, 0) 12%),
+    linear-gradient(0deg, #166534 0%, #166534 26%, rgba(22, 101, 52, 0) 26%),
+    linear-gradient(180deg, #38bdf8 0%, #fde68a 62%, #f97316 100%); }
+.tint { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #3b82f6; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 104px; flex: 0 0 104px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: 8px; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Background Blend</h1>
+    <p class="kx-subtitle">Tint a background picture with a blended colour layer. (KUI has no background-blend-mode yet.)</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">A picture and a tint layer</h2>
+    <div id="stage" class="stage">
+      <div id="frame" class="frame">
+        <div id="photo" class="photo"></div>
+        <div id="tint" class="tint"></div>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">You wrote</span><span id="rWrote" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Tint colour</span><span id="rColor" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Tint opacity</span><span id="rOpacity" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tint</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="tintColor">Colour</label>
+          <select id="tintColor" class="kx-select sm">
+            <option value="#3b82f6" selected>Blue</option>
+            <option value="#f97316">Orange</option>
+            <option value="#22c55e">Green</option>
+            <option value="#ec4899">Pink</option>
+            <option value="#8b5cf6">Purple</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="mode">Blend mode</label>
+          <select id="mode" class="kx-select sm">
+            <option value="multiply" selected>multiply</option>
+            <option value="screen">screen</option>
+            <option value="overlay">overlay</option>
+            <option value="soft-light">soft-light</option>
+            <option value="color">color</option>
+            <option value="luminosity">luminosity</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="amt">Strength: <span id="amtValue" class="kx-mono">60</span> %</label>
+          <input id="amt" class="kx-range" type="range" min="0" max="100" step="10" value="60">
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

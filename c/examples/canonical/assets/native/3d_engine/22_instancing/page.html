@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Instancing</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* GPU 实例化：同样一片「列 x 行」个盒子，两种画法对照——One instanced batch 是一次 createInstancedBoxes，整片只有 1 个渲染实体，每个盒子是批里的一个实例；
+   Separate boxes 是每个盒子各 createBox 一个实体。宿主逐帧给每个盒子写同一份波浪高度（批模式 setInstanceTransform、独立模式 setEntityTransform），所以两种画法画面相同、渲染实体数不同。
+   读数全是向扩展读回的：实例数与设备上限 getInstanceInfo、整片的包围盒 getEntityBounds、第一个 / 最后一个盒子的高度 getInstanceTransform（批）或 getEntityTransform（独立盒子）、渲染实体数 getSceneStats。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 44px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 70px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Instancing</h1>
+    <p class="kx-subtitle">One instanced batch or many entities, driven by the same wave.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Boxes">
+    <h2 class="card-title">Boxes <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="boxes" class="kx-stat-value">—</span><span class="kx-stat-label">Boxes</span></div>
+      <div class="kx-stat"><span id="renderables" class="kx-stat-value">—</span><span class="kx-stat-label">Renderables</span></div>
+      <div class="kx-stat"><span id="frame" class="kx-stat-value">—</span><span class="kx-stat-label">Wave frame</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Batch</dt><dd id="batchInfo">—</dd>
+      <dt>Bounds</dt><dd id="boundsInfo">—</dd>
+      <dt>Heights</dt><dd id="heightInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Layout">
+      <h2 class="card-title">Layout</h2>
+      <div class="line"><span class="lab">Draw as</span>
+        <select id="mode" class="kx-select" aria-label="Draw as">
+          <option value="batch" selected>One instanced batch</option>
+          <option value="separate">Separate boxes</option>
+        </select></div>
+      <div class="line"><span class="lab">Columns</span><input id="cols" class="kx-range" type="range" min="1" max="8" step="1" value="8"><span id="colsVal" class="val">8</span></div>
+      <div class="line"><span class="lab">Rows</span><input id="rows" class="kx-range" type="range" min="1" max="8" step="1" value="8"><span id="rowsVal" class="val">8</span></div>
+      <div class="line"><span class="lab">Spacing</span><input id="spacing" class="kx-range" type="range" min="5" max="10" step="1" value="7"><span id="spacingVal" class="val">0.70 m</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Wave">
+      <h2 class="card-title">Wave</h2>
+      <div class="line"><span class="lab">Amplitude</span><input id="amp" class="kx-range" type="range" min="0" max="6" step="1" value="3"><span id="ampVal" class="val">0.30 m</span></div>
+      <div class="btn-row">
+        <button id="play" class="kx-btn kx-btn-sm" type="button">Pause</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+      <div class="btn-row">
+        <button id="step1" class="kx-btn kx-btn-sm" type="button">Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button">Step x10</button>
+      </div>
+      <p id="msg" class="info">Each box: y = A sin(2π · 0.5 Hz · t − 0.8 (column + row)).</p>
+    </section>
+  </div>
+</div>
+</body>
+</html>

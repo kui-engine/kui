@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Camera Orbit</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 相机绕一个点环绕：宿主按「方位角、半径、高度」算出眼睛位置，每帧用 setCameraLookAt 写给扩展，视野用 setCameraProjection。
+   页面上的 Eye / Target / Lens 不是宿主记的账，而是向扩展读回的相机状态（getCameraInfo）；Distance 由读回的眼睛与目标位置算出来。
+   「Orbit around」选环绕的中心：原点、红球或蓝盒。选球或盒时，它在画面里始终停在正中央。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 52px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 76px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 52px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Camera Orbit</h1>
+    <p class="kx-subtitle">A camera circling a scene; its eye, target and lens are read back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Orbiting</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="azimuth" class="kx-stat-value">0°</span><span class="kx-stat-label">Azimuth</span></div>
+      <div class="kx-stat"><span id="distance" class="kx-stat-value">—</span><span class="kx-stat-label">Distance</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Eye</dt><dd id="eye">—</dd>
+      <dt>Target</dt><dd id="target">—</dd>
+      <dt>Lens</dt><dd id="lens">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Orbit">
+      <h2 class="card-title">Orbit</h2>
+      <div class="btn-row">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step 15°</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+      <div class="line"><span class="lab">Orbit around</span>
+        <select id="center" class="kx-select" aria-label="Orbit around">
+          <option value="origin" selected>Origin</option>
+          <option value="sphere">Red sphere</option>
+          <option value="box">Blue box</option>
+        </select></div>
+      <div class="line"><span class="lab">Azimuth</span><input id="azimuthRange" class="kx-range" type="range" min="0" max="345" step="15" value="0" disabled><span id="azimuthVal" class="val">0°</span></div>
+      <div class="line"><span class="lab">Speed</span><input id="speed" class="kx-range" type="range" min="0" max="180" step="15" value="30"><span id="speedVal" class="val">30°/s</span></div>
+      <p class="hint">Pause to drag the Azimuth slider or press Step; while it orbits the host advances the azimuth by speed x elapsed time.</p>
+    </section>
+    <section class="panel kx-card" aria-label="Camera">
+      <h2 class="card-title">Camera</h2>
+      <div class="line"><span class="lab">Radius</span><input id="radius" class="kx-range" type="range" min="4" max="10" step="1" value="7"><span id="radiusVal" class="val">7.0</span></div>
+      <div class="line"><span class="lab">Height</span><input id="height" class="kx-range" type="range" min="0" max="8" step="1" value="4"><span id="heightVal" class="val">4.0</span></div>
+      <div class="line"><span class="lab">Field of view</span><input id="fov" class="kx-range" type="range" min="30" max="90" step="15" value="60"><span id="fovVal" class="val">60°</span></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

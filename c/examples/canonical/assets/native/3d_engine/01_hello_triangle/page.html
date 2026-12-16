@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Minimal 3D Scene</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 最小的 3D 场景：一台相机、一盏方向光、一个程序化三角形。<kui-3d-view> 是扩展 kui_ext_3d 注册的元素（Filament 渲染），
+   渲染缓冲区的大小就是它的 width / height 属性（页面不再另写 CSS 尺寸，扩展报告固有尺寸）；场景里的一切都由宿主经扩展的方法搭起来：
+   createTriangle / createDirectionalLight / setCameraLookAt / setCameraProjection / setSkyboxColor。
+   下面所有读数（实体数、相机、三角形的颜色与缩放）都是向扩展现读的真实状态：getSceneStats / getCameraInfo / getEntityTransform / getMaterialProperties。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 76px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 56px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 44px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Minimal 3D Scene</h1>
+    <p class="kx-subtitle">A camera, a light and one procedural triangle, built through the extension's methods.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="renderables" class="kx-stat-value">—</span><span class="kx-stat-label">Renderables</span></div>
+      <div class="kx-stat"><span id="inScene" class="kx-stat-value">—</span><span class="kx-stat-label">In scene</span></div>
+      <div class="kx-stat"><span id="lights" class="kx-stat-value">—</span><span class="kx-stat-label">Lights</span></div>
+      <div class="kx-stat"><span id="frames" class="kx-stat-value">—</span><span class="kx-stat-label">Frames</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Camera</dt><dd id="camera">—</dd>
+      <dt>Triangle</dt><dd id="triangle">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Controls">
+      <h2 class="card-title">Triangle</h2>
+      <label class="kx-check"><input id="visible" type="checkbox" checked> Visible in the scene</label>
+      <div class="line"><span class="lab">Red</span><input id="red" class="kx-range" type="range" min="0" max="100" step="5" value="15"><span id="redVal" class="val">0.15</span></div>
+      <div class="line"><span class="lab">Green</span><input id="green" class="kx-range" type="range" min="0" max="100" step="5" value="65"><span id="greenVal" class="val">0.65</span></div>
+      <div class="line"><span class="lab">Blue</span><input id="blue" class="kx-range" type="range" min="0" max="100" step="5" value="100"><span id="blueVal" class="val">1.00</span></div>
+      <div class="line"><span class="lab">Scale</span><input id="scale" class="kx-range" type="range" min="50" max="200" step="25" value="125"><span id="scaleVal" class="val">1.25</span></div>
+      <h2 class="card-title">Camera and environment</h2>
+      <div class="line"><span class="lab">Distance</span><input id="distance" class="kx-range" type="range" min="3" max="9" step="1" value="4"><span id="distanceVal" class="val">4.0</span></div>
+      <div class="line"><span class="lab">FOV</span><input id="fov" class="kx-range" type="range" min="30" max="90" step="5" value="55"><span id="fovVal" class="val">55°</span></div>
+      <div class="line"><span class="lab">Sky</span>
+        <select id="sky" class="kx-select" aria-label="Sky colour">
+          <option value="night" selected>Night</option>
+          <option value="dusk">Dusk</option>
+          <option value="day">Day</option>
+        </select></div>
+      <div class="line"><label class="kx-check"><input id="light" type="checkbox" checked> Directional light</label><button id="reset" class="kx-btn kx-btn-sm" type="button">Reset scene</button></div>
+    </section>
+</div>
+</body>
+</html>

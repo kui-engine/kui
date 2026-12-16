@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Clipboard</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示系统剪贴板的文本读写：Copy 把输入框里的文字写进剪贴板，Paste 把剪贴板里的文字读出来（字符 / 字节 / 行数现算），
+   Paste into field 把它填回输入框，右边「Clipboard now」随时反映剪贴板现状（获得焦点时自动刷新）。读出来的文字一律用 textContent 写进页面，
+   不当成标记解析。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.work { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 270px; flex: none; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.field-text { width: 100%; height: 76px; resize: none; }
+.actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.status { flex: 1 1 0; min-width: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.result { height: 64px; overflow-y: auto; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); white-space: pre-wrap; word-break: break-all; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kx-space-3); margin-top: var(--kx-space-3); }
+.metrics .kx-stat-value { font-size: var(--kx-text-lg); }
+.now-line { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--kx-space-3); margin-bottom: var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.preview { min-height: 40px; max-height: 84px; overflow: hidden; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); white-space: pre-wrap; word-break: break-all; }
+.history-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.history { flex: 1 1 0; min-height: 48px; height: auto; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Clipboard</h1>
+    <p class="kx-subtitle">Write text to the system clipboard and read it back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="work">
+    <section class="kx-card" aria-label="Copy">
+      <h2 class="kx-card-title">Copy to the clipboard</h2>
+      <textarea id="copyInput" class="kx-textarea field-text" aria-label="Text to copy">Hello from KUI!</textarea>
+      <div class="actions">
+        <button id="copyBtn" class="kx-btn kx-btn-primary" type="button">Copy</button>
+        <span id="copyStatus" class="status">Nothing copied yet.</span>
+      </div>
+    </section>
+    <section class="kx-card" aria-label="Paste">
+      <h2 class="kx-card-title">Paste from the clipboard</h2>
+      <div id="pasteResult" class="result">Pasted content will appear here...</div>
+      <div class="metrics">
+        <div class="kx-stat"><span id="pasteChars" class="kx-stat-value">0</span><span class="kx-stat-label">Characters</span></div>
+        <div class="kx-stat"><span id="pasteBytes" class="kx-stat-value">0</span><span class="kx-stat-label">Bytes (UTF-8)</span></div>
+        <div class="kx-stat"><span id="pasteLines" class="kx-stat-value">0</span><span class="kx-stat-label">Lines</span></div>
+      </div>
+      <div class="actions">
+        <button id="pasteBtn" class="kx-btn kx-btn-primary" type="button">Paste</button>
+        <button id="pasteIntoBtn" class="kx-btn" type="button">Paste into field</button>
+      </div>
+    </section>
+  </div>
+  <div class="side">
+    <section class="kx-card" aria-label="Clipboard now">
+      <h2 class="kx-card-title">Clipboard now</h2>
+      <div class="now-line"><span>Holds text: <b id="hasText">-</b></span><button id="refreshBtn" class="kx-btn kx-btn-sm" type="button">Refresh</button></div>
+      <div id="preview" class="preview"></div>
+    </section>
+    <section class="kx-card history-card" aria-label="History">
+      <h2 class="kx-card-title">History</h2>
+      <div id="history" class="kx-log history"></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

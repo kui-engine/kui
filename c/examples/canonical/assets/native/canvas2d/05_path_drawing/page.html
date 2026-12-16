@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Canvas 2D Path Drawing</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的元素：<canvas> 的路径 API（moveTo / lineTo / arc / arcTo / quadraticCurveTo / bezierCurveTo / closePath、fill 规则、描边样式、命中测试）。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.board-card { display: flex; flex-direction: column; }
+.board-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.board-head .kx-card-title { margin: 0; }
+#board { display: block; width: 448px; height: 300px; background: #0f172a; outline: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); cursor: crosshair; }
+.readout { display: flex; flex-direction: column; gap: var(--kx-space-1); margin-top: var(--kx-space-3); font-size: var(--kx-text-sm); }
+.shapes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-2); }
+.shapes .kx-btn { padding-left: 0; padding-right: 0; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.pair { display: grid; grid-template-columns: 5fr 6fr; gap: var(--kx-space-2); }
+.pair .kx-select { padding: var(--kx-space-1) var(--kx-space-2); font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Canvas 2D Path Drawing</h1>
+    <p class="kx-subtitle">Build a path from lines, arcs and curves, then fill and stroke it. Click to hit-test.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow board-card">
+    <div class="kx-row board-head">
+      <h2 class="kx-card-title">Path</h2>
+      <span id="shapeTag" class="kx-tag kx-tag-accent">Star</span>
+    </div>
+    <canvas id="board" width="448" height="300"></canvas>
+    <div class="readout kx-mono">
+      <span id="call" class="kx-muted">–</span>
+      <span id="hit">Click the board to test a point</span>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Shape</h2>
+      <div class="shapes">
+        <button class="kx-btn kx-btn-sm kx-btn-primary shape" data-shape="star" type="button">Star</button>
+        <button class="kx-btn kx-btn-sm shape" data-shape="polygon" type="button">Polygon</button>
+        <button class="kx-btn kx-btn-sm shape" data-shape="heart" type="button">Heart</button>
+        <button class="kx-btn kx-btn-sm shape" data-shape="wave" type="button">Wave</button>
+        <button class="kx-btn kx-btn-sm shape" data-shape="wedge" type="button">Wedge</button>
+        <button class="kx-btn kx-btn-sm shape" data-shape="rounded" type="button">Rounded</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Style</h2>
+      <div class="kx-stack">
+        <div class="checks">
+          <label class="kx-check"><input id="fill" type="checkbox" checked> Fill</label>
+          <label class="kx-check"><input id="stroke" type="checkbox" checked> Stroke</label>
+          <label class="kx-check"><input id="close" type="checkbox" checked> Close</label>
+          <label class="kx-check"><input id="dash" type="checkbox"> Dash</label>
+        </div>
+        <div class="kx-field kx-hidden" id="sidesField">
+          <label class="kx-label" for="sides">Sides: <span id="sidesValue" class="kx-mono">6</span></label>
+          <input id="sides" class="kx-range" type="range" min="3" max="10" step="1" value="6">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="width">Line width: <span id="widthValue" class="kx-mono">4</span></label>
+          <input id="width" class="kx-range" type="range" min="1" max="12" step="1" value="4">
+        </div>
+        <div class="pair">
+          <div class="kx-field">
+            <label class="kx-label" for="join">Join</label>
+            <select id="join" class="kx-select">
+              <option value="miter" selected>miter</option>
+              <option value="round">round</option>
+              <option value="bevel">bevel</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="rule">Fill rule</label>
+            <select id="rule" class="kx-select">
+              <option value="nonzero" selected>nonzero</option>
+              <option value="evenodd">evenodd</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 路径实验台：每个形状都只用「开路径」的方式建（moveTo + lineTo / arc / arcTo / 曲线），Close 开关决定要不要 closePath()，
+-- 所以不勾 Close 时描边会缺最后一条边（fill 总会把路径隐式闭合）；Fill rule 只对自交的路径有区别（五角星的中心：nonzero 填满、evenodd 留空）。
+-- 点击画板用 isPointInPath / isPointInStroke 判断那个点在不在填充区、在不在描边上（命中测试放在一个离屏画布的上下文里做，不污染画板）。
+local W, H = 448, 300
+local CX, CY = 224, 150
+local board = document:getElementById("board")
+local ctx = board:getContext("2d")
+local probe = OffscreenCanvas.new(W, H)
+local pctx = probe:getContext("2d")
+local FILL, STROKE = "#3b82f6", "#facc15"
+local NAMES = { star = "Star", polygon = "Polygon", heart = "Heart", wave = "Wave", wedge = "Wedge", rounded = "Rounded" }
+local state = { shape = "star", sides = 6, fill = true, stroke = true, close = true, dash = false, width = 4, join = "miter", rule = "nonzero" }
+
+local function byId(id) return document:getElementById(id) end
+
+-- 每个形状：往给定上下文里建路径，返回一句话描述用了哪些调用。
+local BUILD = {}
+function BUILD.star(c)
+  local pts = {}
+  for k = 0, 4 do
+    local a = -math.pi / 2 + 2 * math.pi * k / 5
+    pts[k] = { CX + 110 * math.cos(a), CY + 110 * math.sin(a) }
+  end
+  c:moveTo(pts[0][1], pts[0][2])
+  for _, k in ipairs({ 2, 4, 1, 3 }) do c:lineTo(pts[k][1], pts[k][2]) end
+  return "moveTo + 4 × lineTo"
+end
+function BUILD.polygon(c)
+  local n = state.sides
+  for k = 0, n - 1 do
+    local a = -math.pi / 2 + 2 * math.pi * k / n
+    local x, y = CX + 100 * math.cos(a), CY + 100 * math.sin(a)
+    if k == 0 then c:moveTo(x, y) else c:lineTo(x, y) end
+  end
+  return "moveTo + " .. (n - 1) .. " × lineTo"
+end
+function BUILD.heart(c)
+  c:moveTo(CX, CY + 70)
+  c:bezierCurveTo(CX - 130, CY - 10, CX - 70, CY - 100, CX, CY - 40)
+  c:bezierCurveTo(CX + 70, CY - 100, CX + 130, CY - 10, CX, CY + 70)
+  return "moveTo + 2 × bezierCurveTo"
+end
+function BUILD.wave(c)
+  c:moveTo(48, 150)
+  c:quadraticCurveTo(110, 40, 172, 150)
+  c:quadraticCurveTo(234, 260, 296, 150)
+  c:quadraticCurveTo(358, 40, 420, 150)
+  return "moveTo + 3 × quadraticCurveTo"
+end
+function BUILD.wedge(c)
+  c:moveTo(CX, CY)
+  c:arc(CX, CY, 100, math.pi * 0.25, math.pi * 1.75)
+  return "moveTo + arc"
+end
+function BUILD.rounded(c)
+  local x, y, w, h, r = 84, 60, 280, 180, 36
+  c:moveTo(x + r, y)
+  c:arcTo(x + w, y, x + w, y + h, r)
+  c:arcTo(x + w, y + h, x, y + h, r)
+  c:arcTo(x, y + h, x, y, r)
+  c:arcTo(x, y, x + w, y, r)
+  return "moveTo + 4 × arcTo"
+end
+
+local function applyStyle(c)
+  c.lineWidth = state.width
+  c.lineJoin = state.join
+  c.lineCap = "butt"
+  c:setLineDash(state.dash and { 10, 6 } or {})
+end
+
+local function render()
+  ctx:clearRect(0, 0, W, H)
+  ctx:save()
+  applyStyle(ctx)
+  ctx:beginPath()
+  local calls = BUILD[state.shape](ctx)
+  if state.close then ctx:closePath(); calls = calls .. " + closePath" end
+  if state.fill then
+    ctx.fillStyle = FILL
+    ctx:fill(state.rule)
+    calls = calls .. (state.rule == "evenodd" and " + fill(\"evenodd\")" or " + fill()")
+  end
+  if state.stroke then
+    ctx.strokeStyle = STROKE
+    ctx:stroke()
+    calls = calls .. " + stroke()"
+  end
+  ctx:restore()
+  byId("call").textContent = calls
+  byId("shapeTag").textContent = NAMES[state.shape]
+end
+
+-- 命中测试：在离屏上下文里把同一条路径再建一遍（fill 一次让它按当前规则记住填充类型），然后问这个点在不在里面。
+local function test(x, y)
+  pctx:clearRect(0, 0, W, H)
+  pctx.lineWidth = state.width
+  pctx:beginPath()
+  BUILD[state.shape](pctx)
+  if state.close then pctx:closePath() end
+  pctx:fill(state.rule)
+  local inside = pctx:isPointInPath(x, y)
+  local onStroke = pctx:isPointInStroke(x, y)
+  byId("hit").textContent = string.format("(%d, %d) · fill: %s · stroke: %s", x, y, inside and "inside" or "outside", onStroke and "on" or "off")
+end
+
+board:addEventListener("click", function(e)
+  test(math.floor(e.offsetX + 0.5), math.floor(e.offsetY + 0.5))
+end)
+
+-- ---- 控件 ------------------------------------------------------------------------------------
+local shapes = document:querySelectorAll(".shape")
+for i = 0, shapes.length - 1 do
+  local btn = shapes[i]
+  btn:addEventListener("click", function()
+    state.shape = btn:getAttribute("data-shape")
+    for j = 0, shapes.length - 1 do
+      if shapes[j]:getAttribute("data-shape") == state.shape then shapes[j].classList:add("kx-btn-primary") else shapes[j].classList:remove("kx-btn-primary") end
+    end
+    if state.shape == "polygon" then byId("sidesField").classList:remove("kx-hidden") else byId("sidesField").classList:add("kx-hidden") end
+    byId("hit").textContent = "Click the board to test a point"
+    render()
+  end)
+end
+for _, name in ipairs({ "fill", "stroke", "close", "dash" }) do
+  byId(name):addEventListener("change", function(e) state[name] = e.target.checked; render() end)
+end
+byId("sides"):addEventListener("input", function(e)
+  state.sides = tonumber(e.target.value)
+  byId("sidesValue").textContent = tostring(state.sides)
+  render()
+end)
+byId("width"):addEventListener("input", function(e)
+  state.width = tonumber(e.target.value)
+  byId("widthValue").textContent = tostring(state.width)
+  render()
+end)
+byId("join"):addEventListener("change", function(e) state.join = e.target.value; render() end)
+byId("rule"):addEventListener("change", function(e) state.rule = e.target.value; render() end)
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+render()
+</script>
+</body>
+</html>

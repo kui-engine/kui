@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tooltip Component</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个自己用 DOM + CSS 搭的提示组件（没有用 title 属性，也没有用引擎内建的提示）：每个触发器旁边一个 role=tooltip 的元素（默认 visibility:hidden），
+   触发器用 aria-describedby 指向它；四个放置方向由 data-placement 决定，小三角用旋转 45° 的伪元素方块画；显示由宿主决定：显示时给外层包装加 .on 类（悬停 / 键盘焦点触发，Esc 关闭）。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.demo { display: flex; flex-direction: row; align-items: center; justify-content: space-around; height: 104px; }
+.demo.tall { height: 120px; }
+.tip-wrap { position: relative; display: inline-block; }
+.tip { position: absolute; z-index: 20; padding: 6px 12px; background: var(--kx-text); color: var(--kx-bg); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-xs); font-weight: 600; line-height: 1.5; white-space: nowrap; text-align: left; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity 0.12s ease; }
+.tip-wrap.on .tip { visibility: visible; opacity: 1; }
+.tip::after { content: ""; position: absolute; width: 10px; height: 10px; background: var(--kx-text); transform: rotate(45deg); }
+.tip[data-placement="top"] { bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); }
+.tip[data-placement="top"]::after { bottom: -4px; left: 50%; margin-left: -5px; }
+.tip[data-placement="bottom"] { top: calc(100% + 10px); left: 50%; transform: translateX(-50%); }
+.tip[data-placement="bottom"]::after { top: -4px; left: 50%; margin-left: -5px; }
+.tip[data-placement="right"] { left: calc(100% + 10px); top: 50%; transform: translateY(-50%); }
+.tip[data-placement="right"]::after { left: -4px; top: 10px; }
+.tip[data-placement="left"] { right: calc(100% + 10px); top: 50%; transform: translateY(-50%); }
+.tip[data-placement="left"]::after { right: -4px; top: 10px; }
+.tip.wide { width: 220px; white-space: normal; font-weight: 500; }
+.tip-title { display: block; font-weight: 700; }
+.keycap { display: inline-block; padding: 0 5px; margin-left: 4px; border: 1px solid var(--kx-bg); border-radius: 4px; font-family: var(--kx-font-mono); font-size: 11px; }
+.wrap-focus { padding: 2px; border-radius: var(--kx-radius-sm); }
+.wrap-focus:focus-visible { outline: 2px solid var(--kx-focus-ring); outline-offset: 2px; }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tooltip Component</h1>
+    <p class="kx-subtitle">A tooltip built from DOM and CSS: placement, hover and focus.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Placement</h2>
+      <div class="demo">
+        <span id="wrapTop" class="tip-wrap"><button id="btnTop" class="kx-btn kx-btn-sm" type="button" aria-describedby="tipTop">Top</button><span id="tipTop" class="tip" role="tooltip" data-placement="top">Shown above</span></span>
+        <span id="wrapRight" class="tip-wrap"><button id="btnRight" class="kx-btn kx-btn-sm" type="button" aria-describedby="tipRight">Right</button><span id="tipRight" class="tip" role="tooltip" data-placement="right">Shown to the right</span></span>
+        <span id="wrapBottom" class="tip-wrap"><button id="btnBottom" class="kx-btn kx-btn-sm" type="button" aria-describedby="tipBottom">Bottom</button><span id="tipBottom" class="tip" role="tooltip" data-placement="bottom">Shown below</span></span>
+        <span id="wrapLeft" class="tip-wrap"><button id="btnLeft" class="kx-btn kx-btn-sm" type="button" aria-describedby="tipLeft">Left</button><span id="tipLeft" class="tip" role="tooltip" data-placement="left">Shown to the left</span></span>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Content</h2>
+      <div class="demo tall">
+        <span id="wrapShort" class="tip-wrap"><button id="btnShort" class="kx-btn kx-btn-sm" type="button" aria-describedby="tipShort">Short</button><span id="tipShort" class="tip" role="tooltip" data-placement="top">Hi!</span></span>
+        <span id="wrapLong" class="tip-wrap"><button id="btnLong" class="kx-btn kx-btn-sm" type="button" aria-describedby="tipLong">Long text</button><span id="tipLong" class="tip wide" role="tooltip" data-placement="top">A longer description that wraps onto a second line.</span></span>
+        <span id="wrapRich" class="tip-wrap"><button id="btnRich" class="kx-btn kx-btn-sm kx-btn-primary" type="button" aria-describedby="tipRich">Save</button><span id="tipRich" class="tip wide" role="tooltip" data-placement="top"><span class="tip-title">Save changes</span>Writes the file to disk.<span class="keycap">Ctrl S</span></span></span>
+        <span id="wrapDisabled" class="tip-wrap wrap-focus" tabindex="0"><button id="btnDisabled" class="kx-btn kx-btn-sm" type="button" disabled aria-describedby="tipDisabled">Disabled</button><span id="tipDisabled" class="tip" role="tooltip" data-placement="top">Nothing to save yet</span></span>
+      </div>
+      <p class="hint" style="margin: 0;">A disabled button gets no mouse events, so the last tooltip hangs on its wrapper, which also takes keyboard focus.</p>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tooltip state</h2>
+      <div class="row-kv"><span class="row-key">Visible</span><span id="visible" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Opened by</span><span id="openedBy" class="row-val">-</span></div>
+      <div class="row-kv"><span class="row-key">Described by</span><span id="describedBy" class="row-val">-</span></div>
+      <div class="row-kv"><span class="row-key">Dismissed (Esc)</span><span id="dismissed" class="row-val">-</span></div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Triggers</h2>
+      <div class="kx-stack" style="gap: 8px;">
+        <label class="kx-check"><input id="onHover" type="checkbox" checked><span>Show on hover</span></label>
+        <label class="kx-check"><input id="onFocus" type="checkbox" checked><span>Show on focus</span></label>
+      </div>
+      <p class="hint">Esc hides the tooltip until you enter the trigger again.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — CSS Grid</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：CSS Grid——grid-template-columns（等分、固定 + 弹性、auto-fill + minmax）、grid-template-areas、跨行跨列（grid-column / grid-row: span 2）、
+   grid-auto-flow（row / column / row dense）与 gap。#grid 是 display: grid 的容器（高度固定 140px，行高 44px），里面 6 个格子；右边的控件把这些属性写成 #grid 与格子的内联样式，
+   「Cell rectangles」是引擎排好版之后每个可见格子相对容器的真实位置与大小（getBoundingClientRect）。 */
+:root, :root[data-theme="light"] { --gd-ink: #ffffff; }
+:root[data-theme="dark"] { --gd-ink: #07122b; }
+
+.side { width: 300px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-card { display: flex; flex-direction: column; }
+.card-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.card-head .kx-card-title { margin: 0; }
+.stage { padding: var(--kx-space-2); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.gridbox { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 44px; align-content: start; gap: 8px; height: 140px; background-color: var(--kx-surface); border-radius: 4px; }
+.cell { display: flex; align-items: center; justify-content: center; font-size: var(--kx-text-sm); font-weight: 700; color: var(--gd-ink); border-radius: 6px; }
+#c1 { background: var(--kx-demo-1); }
+#c2 { background: var(--kx-demo-2); }
+#c3 { background: var(--kx-demo-3); }
+#c4 { background: var(--kx-demo-4); }
+#c5 { background: var(--kx-demo-5); }
+#c6 { background: var(--kx-info); }
+.rects { margin: var(--kx-space-2) 0 0 0; height: 132px; padding: var(--kx-space-2) var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-muted); white-space: pre; overflow: hidden; }
+.css-text { margin: var(--kx-space-3) 0 0 0; min-height: 58px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.6; color: var(--kx-text); white-space: pre-wrap; }
+.grid2 { display: flex; flex-direction: row; gap: var(--kx-space-3); flex-wrap: nowrap; }
+.grid2 .kx-field { min-width: 0; }
+.grid2 .kx-field:first-child { flex: 3; }
+.grid2 .kx-field:last-child { flex: 2; }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side > .kx-card { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">CSS Grid</h1>
+    <p class="kx-subtitle">Tracks, areas, spans and auto-flow: change the grid and read the cells back.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row card-head">
+      <h2 class="kx-card-title">Grid container</h2>
+      <span id="tracks" class="kx-tag kx-tag-accent">Columns 3 · Rows 2</span>
+    </div>
+    <div class="stage">
+      <div id="grid" class="gridbox">
+        <div id="c1" class="cell">1</div>
+        <div id="c2" class="cell">2</div>
+        <div id="c3" class="cell">3</div>
+        <div id="c4" class="cell">4</div>
+        <div id="c5" class="cell">5</div>
+        <div id="c6" class="cell">6</div>
+      </div>
+    </div>
+    <pre id="css" class="css-text">grid-template-columns: repeat(3, 1fr);
+grid-auto-flow: row; gap: 8px;</pre>
+    <pre id="rects" class="rects"></pre>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Grid properties</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="template">grid-template</label>
+          <select id="template" class="kx-select sm">
+            <option value="equal" selected>3 equal columns: repeat(3, 1fr)</option>
+            <option value="mixed">fixed + flexible: 120px 1fr 80px</option>
+            <option value="autofill">auto-fill: minmax(96px, 1fr)</option>
+            <option value="areas">named areas: 4 regions</option>
+          </select>
+        </div>
+        <div class="grid2">
+          <div class="kx-field">
+            <label class="kx-label" for="flow">grid-auto-flow</label>
+            <select id="flow" class="kx-select sm">
+              <option value="row" selected>row</option>
+              <option value="row dense">row dense</option>
+              <option value="column">column</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="gap">gap: <span id="gapValue" class="kx-mono">8px</span></label>
+            <input id="gap" class="kx-range" type="range" min="0" max="24" step="4" value="8">
+          </div>
+        </div>
+        <label class="kx-check"><input id="span1" type="checkbox"> Cell 1 spans 2 columns</label>
+        <label class="kx-check"><input id="span4" type="checkbox"> Cell 4 spans 2 rows</label>
+        <p class="kx-card-hint">Spans and auto-flow apply to the three track templates; the named-areas template places the cells by name (cells 5 and 6 are hidden).</p>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

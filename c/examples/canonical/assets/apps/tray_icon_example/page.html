@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tray Icon Example</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 左列：托盘图标的现读状态与操作、四种托盘事件；右列：与托盘右键菜单同一套命令、事件日志。 */
+.cols { align-items: flex-start; }
+.side { width: 300px; flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.main-col { display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.kx-card { padding: var(--kx-space-3) var(--kx-space-4); }
+.kx-card-title { margin-bottom: var(--kx-space-2); }
+.readout { display: grid; grid-template-columns: auto 1fr; column-gap: var(--kx-space-4); row-gap: 2px; margin: 0 0 var(--kx-space-3) 0; font-size: var(--kx-text-sm); }
+.readout dt { color: var(--kx-muted); }
+.readout dd { margin: 0; font-family: var(--kx-font-mono); color: var(--kx-text); }
+.readout dd.off { color: var(--kx-warning); }
+.btn-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.counters { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--kx-space-2); }
+.counter { display: flex; flex-direction: column; align-items: stretch; gap: var(--kx-space-1); padding: var(--kx-space-2); text-align: center; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.counter .kx-btn { white-space: nowrap; padding-left: var(--kx-space-1); padding-right: var(--kx-space-1); }
+.counter .kx-stat-value { color: var(--kx-accent); }
+.menu { display: flex; flex-direction: column; gap: 2px; }
+.menu .kx-btn { text-align: left; justify-content: flex-start; }
+.menu hr { width: 100%; margin: var(--kx-space-1) 0; border: 0; border-top: 1px solid var(--kx-border); }
+#log { height: 112px; margin: 0; list-style: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.4; }
+#log li { white-space: pre-wrap; }
+#log li:first-child { color: var(--kx-accent); }
+.hint { margin: var(--kx-space-2) 0 0 0; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tray Icon Example</h1>
+    <p class="kx-subtitle">Tooltip, menu, balloons and tray events. Closing the window hides it to the tray.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split cols">
+  <div class="kx-grow main-col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tray icon</h2>
+      <dl class="readout">
+        <dt>Installed</dt><dd id="trayActive">–</dd>
+        <dt>Icon</dt><dd id="trayVisible">–</dd>
+        <dt>Tooltip</dt><dd id="tooltipText">–</dd>
+        <dt>Context menu</dt><dd id="menuState">–</dd>
+        <dt>Window</dt><dd id="windowState">–</dd>
+      </dl>
+      <div class="btn-row">
+        <button id="btnTooltip" class="kx-btn kx-btn-sm" type="button">Cycle tooltip</button>
+        <button id="btnIcon" class="kx-btn kx-btn-sm" type="button">Hide icon</button>
+        <button id="btnHide" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Hide to tray</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tray events</h2>
+      <div class="counters">
+        <div class="counter"><span id="cntClick" class="kx-stat-value">0</span><button id="simClick" class="kx-btn kx-btn-sm" type="button">Click</button></div>
+        <div class="counter"><span id="cntDouble" class="kx-stat-value">0</span><button id="simDouble" class="kx-btn kx-btn-sm" type="button">Double-click</button></div>
+        <div class="counter"><span id="cntRight" class="kx-stat-value">0</span><button id="simRight" class="kx-btn kx-btn-sm" type="button">Right-click</button></div>
+        <div class="counter"><span id="cntBalloon" class="kx-stat-value">0</span><button id="simBalloon" class="kx-btn kx-btn-sm" type="button">Balloon click</button></div>
+      </div>
+      <p class="hint kx-muted">Each button fires the tray icon's own handler, as if you clicked the icon.</p>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title" title="The same commands as the tray icon's right-click menu">Tray menu</h2>
+      <div class="menu">
+        <button id="menuToggle" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Show / Hide Window</button>
+        <hr>
+        <button id="menuInfo" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Send Info Balloon</button>
+        <button id="menuWarn" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Send Warning Balloon</button>
+        <button id="menuError" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Send Error Balloon</button>
+        <hr>
+        <button id="menuAbout" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">About…</button>
+        <hr>
+        <button id="menuQuit" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Quit</button>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Event log</h2>
+      <ul id="log" class="kx-log"></ul>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

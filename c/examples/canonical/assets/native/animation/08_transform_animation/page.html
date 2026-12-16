@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Transform Animation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：@keyframes 里把 translate / rotate / scale 组合进同一个 transform 列表。
+   每个关键帧都写 translate(-50%, -50%) 把方块放回舞台正中，再接 translateX、rotate、scale；
+   没勾选的变换在两帧里写中性值（0px / 0deg / 1），列表形状不变，函数一一对应插值。 */
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.stage-head .kx-card-title { margin: 0; }
+.stage-card { display: flex; flex-direction: column; }
+.stage-note { margin: auto 0 0 0; padding-top: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+
+.arenas { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.arena-wrap { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.arena-label { font-size: var(--kx-text-sm); font-weight: 600; color: var(--kx-muted); }
+.arena { position: relative; height: 170px; overflow: hidden; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+.axis-h { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--kx-border); }
+.axis-v { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--kx-border); }
+
+.box { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; overflow: hidden; background: var(--kx-demo-1); border-radius: 10px; transform: translate(-50%, -50%); }
+.mark { position: absolute; left: 0; right: 0; top: 0; height: 14px; background: var(--kx-demo-3); }
+
+.readout { margin-top: var(--kx-space-3); display: flex; flex-direction: column; gap: 2px; font-size: var(--kx-text-sm); }
+.readout-row { display: flex; flex-direction: row; justify-content: space-between; }
+
+@keyframes tf-r   { from { transform: translate(-50%, -50%) translateX(0px)   rotate(0deg)   scale(1);   } to { transform: translate(-50%, -50%) translateX(0px)  rotate(360deg) scale(1);   } }
+@keyframes tf-s   { from { transform: translate(-50%, -50%) translateX(0px)   rotate(0deg)   scale(0.8); } to { transform: translate(-50%, -50%) translateX(0px)  rotate(0deg)   scale(1.2); } }
+@keyframes tf-t   { from { transform: translate(-50%, -50%) translateX(-40px) rotate(0deg)   scale(1);   } to { transform: translate(-50%, -50%) translateX(40px) rotate(0deg)   scale(1);   } }
+@keyframes tf-rs  { from { transform: translate(-50%, -50%) translateX(0px)   rotate(0deg)   scale(0.8); } to { transform: translate(-50%, -50%) translateX(0px)  rotate(360deg) scale(1.2); } }
+@keyframes tf-rt  { from { transform: translate(-50%, -50%) translateX(-40px) rotate(0deg)   scale(1);   } to { transform: translate(-50%, -50%) translateX(40px) rotate(360deg) scale(1);   } }
+@keyframes tf-st  { from { transform: translate(-50%, -50%) translateX(-40px) rotate(0deg)   scale(0.8); } to { transform: translate(-50%, -50%) translateX(40px) rotate(0deg)   scale(1.2); } }
+@keyframes tf-rst { from { transform: translate(-50%, -50%) translateX(-40px) rotate(0deg)   scale(0.8); } to { transform: translate(-50%, -50%) translateX(40px) rotate(360deg) scale(1.2); } }
+
+#lab .box { animation-duration: 2400ms; animation-timing-function: linear; animation-iteration-count: infinite; animation-direction: alternate; }
+/* Frame 方块一出生就是暂停的：负的 animation-delay 把它停在 Frame 滑块指定的进度（宿主改的就是这个 delay）。 */
+#lab #frameBox { animation-play-state: paused; animation-fill-mode: both; animation-delay: -600ms; }
+#lab[data-combo="r"] .box { animation-name: tf-r; }
+#lab[data-combo="s"] .box { animation-name: tf-s; }
+#lab[data-combo="t"] .box { animation-name: tf-t; }
+#lab[data-combo="rs"] .box { animation-name: tf-rs; }
+#lab[data-combo="rt"] .box { animation-name: tf-rt; }
+#lab[data-combo="st"] .box { animation-name: tf-st; }
+#lab[data-combo="rst"] .box { animation-name: tf-rst; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Transform Animation</h1>
+    <p class="kx-subtitle">One @keyframes can move, spin and scale a box at once: pick the transforms, watch the live run, scrub a single frame.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow stage-card">
+    <div class="kx-row stage-head">
+      <h2 class="kx-card-title">Stage</h2>
+      <span id="combo" class="kx-tag kx-tag-accent">rotate + scale + translate</span>
+    </div>
+    <div id="lab" data-combo="rst">
+      <div class="arenas">
+        <div class="arena-wrap">
+          <span class="arena-label">Live</span>
+          <div id="liveArena" class="arena"><div class="axis-h"></div><div class="axis-v"></div><div id="liveBox" class="box"><div class="mark"></div></div></div>
+        </div>
+        <div class="arena-wrap">
+          <span id="frameLabel" class="arena-label">Frame at 25%</span>
+          <div id="frameArena" class="arena"><div class="axis-h"></div><div class="axis-v"></div><div id="frameBox" class="box"><div class="mark"></div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="readout">
+      <div class="readout-row"><span class="kx-muted">translateX</span><span id="rowTranslate" class="kx-mono">-20 px</span></div>
+      <div class="readout-row"><span class="kx-muted">rotate</span><span id="rowRotate" class="kx-mono">90 deg</span></div>
+      <div class="readout-row"><span class="kx-muted">scale</span><span id="rowScale" class="kx-mono">0.90</span></div>
+    </div>
+    <p class="stage-note">The left box runs the animation back and forth; the right box is paused on the frame chosen with the slider.</p>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Controls</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <span class="kx-label">Transforms</span>
+          <label class="kx-check"><input id="chkRotate" type="checkbox" checked> rotate</label>
+          <label class="kx-check"><input id="chkScale" type="checkbox" checked> scale</label>
+          <label class="kx-check"><input id="chkTranslate" type="checkbox" checked> translate</label>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="frame">Frame at: <span id="frameValue" class="kx-mono">25%</span></label>
+          <input id="frame" class="kx-range" type="range" min="5" max="95" step="5" value="25">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

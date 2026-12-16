@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Media Player</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<style>
+/* 真播放器：播放列表里是真的文件（开局两首是页面旁的 sample_audio.mp3 / sample_video.mp4，Add files 用系统对话框加，也可以把文件拖进窗口），
+   一个 <audio> 和一个 <video> 按当前曲目的类型轮流上场，宿主（C++ / C / Go / Rust）用元素自己的接口播放、跳转、调音量，
+   每 200 毫秒把元素的真实状态读回页面。页面只负责样子，没有脚本；列表行由宿主整段写入，行里的子元素不接鼠标，点击的目标总是行本身。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; padding: var(--kx-space-4); }
+.kx-header { flex: none; margin-bottom: var(--kx-space-3); }
+#themeBtn { flex: none; }
+.shell { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+
+/* 左边：画面 / 音频卡片 + 走带控制 */
+.player { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3); }
+.screen { flex: 1 1 0; min-height: 120px; position: relative; border-radius: var(--kx-radius-sm); overflow: hidden; background: #000; }
+#video { display: block; width: 100%; height: 100%; background: #000; }
+.audio-card { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+              gap: var(--kx-space-2); background: var(--kx-inset); color: var(--kx-muted); }
+.disc { width: 72px; height: 72px; border-radius: 36px; border: 10px solid var(--kx-accent-soft); background: var(--kx-accent); }
+.screen.video .audio-card { display: none; }
+.screen.audio #video, .screen.empty #video { visibility: hidden; }
+.screen.empty .disc { background: var(--kx-border-strong); }
+.now { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); min-width: 0; }
+#nowName { flex: 1 1 0; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.seekbar { flex: none; width: 100%; }
+.bar { flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.bar .kx-btn { flex: none; white-space: nowrap; }
+.bar .kx-range { flex: 1 1 0; min-width: 40px; width: auto; }
+#time, #volumeText { flex: none; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); white-space: nowrap; }
+#time { margin-left: auto; }
+#volumeText { width: 36px; text-align: right; }
+
+/* 右边：播放列表 */
+.playlist { flex: none; width: 290px; display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3); }
+.playlist.over { box-shadow: 0 0 0 2px var(--kx-accent); }
+.pl-head { flex: none; display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; }
+.pl-head .kx-card-title { margin: 0; }
+#count { color: var(--kx-muted); font-size: var(--kx-text-xs); }
+#tracks { flex: 1 1 0; min-height: 0; overflow-y: auto; border-top: 1px solid var(--kx-border); }
+.track { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); height: 32px; padding: 0 var(--kx-space-2);
+         border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); cursor: pointer; }
+.track > * { pointer-events: none; }
+.track:hover { background: var(--kx-raised); }
+.track.current { background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 600; }
+.t-no { flex: none; width: 18px; color: var(--kx-faint); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); text-align: right; }
+.t-name { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.t-kind { flex: none; color: var(--kx-muted); font-size: var(--kx-text-xs); font-weight: 400; }
+.t-dur { flex: none; min-width: 40px; text-align: right; white-space: nowrap; color: var(--kx-muted); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); font-weight: 400; }
+.track.broken .t-dur { color: var(--kx-danger); font-family: var(--kx-font); }
+.empty-list { padding: var(--kx-space-3); color: var(--kx-muted); font-size: var(--kx-text-sm); }
+.pl-actions { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-1); }
+.pl-actions .kx-btn { white-space: nowrap; }
+#message { flex: none; min-height: 1.4em; color: var(--kx-faint); font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Media Player</h1>
+    <p class="kx-subtitle">A playlist of real audio and video files: add, reorder, play through and repeat.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+
+<div class="shell">
+  <section class="kx-card player" aria-label="Player">
+    <div id="screen" class="screen empty">
+      <video id="video" preload="auto"></video>
+      <div class="audio-card"><div class="disc"></div><span id="screenText">Add files to start</span></div>
+      <audio id="audio" preload="auto"></audio>
+    </div>
+    <div class="now"><span id="nowName">No track</span><span id="nowKind" class="kx-tag">—</span><span id="state" class="kx-tag kx-tag-info">No track</span></div>
+    <input id="seek" class="kx-range seekbar" type="range" min="0" max="1000" step="1" value="0" aria-label="Position">
+    <div class="bar">
+      <button id="prevBtn" class="kx-btn kx-btn-sm" type="button">Prev</button>
+      <button id="playBtn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Play</button>
+      <button id="stopBtn" class="kx-btn kx-btn-sm" type="button">Stop</button>
+      <button id="nextBtn" class="kx-btn kx-btn-sm" type="button">Next</button>
+      <span id="time">0:00 / 0:00</span>
+    </div>
+    <div class="bar">
+      <button id="muteBtn" class="kx-btn kx-btn-sm" type="button">Mute</button>
+      <input id="volume" class="kx-range" type="range" min="0" max="100" step="1" value="80" aria-label="Volume">
+      <span id="volumeText">80%</span>
+      <button id="repeatBtn" class="kx-btn kx-btn-sm" type="button">Repeat: Off</button>
+    </div>
+  </section>
+
+  <aside id="playlist" class="kx-card playlist" aria-label="Playlist">
+    <div class="pl-head"><h2 class="kx-card-title">Playlist</h2><span id="count">0 tracks</span></div>
+    <div id="tracks" role="list"></div>
+    <div class="pl-actions">
+      <button id="addBtn" class="kx-btn kx-btn-sm" type="button">Add files</button>
+      <button id="removeBtn" class="kx-btn kx-btn-sm" type="button">Remove</button>
+      <button id="upBtn" class="kx-btn kx-btn-sm" type="button">Up</button>
+      <button id="downBtn" class="kx-btn kx-btn-sm" type="button">Down</button>
+    </div>
+    <div id="message">Drop audio or video files anywhere in the window.</div>
+  </aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Font Awesome Showcase</title>
+<link rel="stylesheet" href="../../_shared/kui-example.css">
+<!-- Font Awesome Free 6.5.1，原样放在页面旁的 css/ 与 webfonts/（图标 CC BY 4.0、字体 SIL OFL 1.1、代码 MIT，见 css/all.min.css 文件头）。 -->
+<link rel="stylesheet" href="css/all.min.css">
+<style>
+/* 图标字体就是普通的 @font-face + ::before 伪元素：all.min.css 用 url(../webfonts/fa-*.ttf) 声明三套字体（Solid 900、Regular 400、Brands），
+   每个 .fa-<名字>::before 的 content 是一个私有区码位。网格是静态标记（每个按钮带名字、码位、有哪些风格），宿主按搜索词与风格过滤、换 <i> 的风格类、
+   用 CSS 变量 --icon-size 改字号，点一个图标在右边显示详情并把类名复制到剪贴板。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+#themeBtn { flex: none; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.right { width: 230px; flex: none; display: flex; flex-direction: column; }
+.toolbar { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-3); }
+.toolbar .kx-input { width: 170px; }
+.seg { display: flex; flex-direction: row; gap: 2px; }
+.seg .kx-btn { white-space: nowrap; }
+.seg .kx-btn.on { background: var(--kx-accent); border-color: var(--kx-accent); color: var(--kx-accent-text); }
+.size { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.size .kx-range { width: 96px; }
+.read { font-size: var(--kx-text-xs); color: var(--kx-muted); font-family: var(--kx-font-mono); white-space: nowrap; }
+.grid-wrap { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: var(--kx-space-2); background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius); }
+#grid { --icon-size: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: var(--kx-space-2); }
+.icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kx-space-1); min-height: 72px; padding: var(--kx-space-2) var(--kx-space-1);
+        background: var(--kx-raised); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); color: var(--kx-text); font-family: var(--kx-font); cursor: pointer; }
+.icon:hover { border-color: var(--kx-accent); }
+.icon.selected { background: var(--kx-accent-soft); border-color: var(--kx-accent); }
+.icon.off { display: none; }
+.icon i { font-size: var(--icon-size); color: var(--kx-accent); }
+.icon span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--kx-muted); }
+.right .kx-card { display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.preview { height: 96px; display: flex; align-items: center; justify-content: center; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+#previewIcon { font-size: 56px; color: var(--kx-accent); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--kx-space-1) var(--kx-space-3); font-size: var(--kx-text-sm); }
+.facts dt { color: var(--kx-muted); }
+.facts dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kx-text); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); }
+#copyRead { font-size: var(--kx-text-xs); color: var(--kx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Font Awesome Showcase</h1>
+    <p class="kx-subtitle">Font Awesome 6 Free from css/all.min.css and the webfonts next to the page.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <div class="left">
+    <div class="toolbar">
+      <input id="search" class="kx-input" type="text" placeholder="Search icons" aria-label="Search icons">
+      <div class="seg" role="group" aria-label="Style">
+        <button id="styleSolid" class="kx-btn kx-btn-sm on" type="button">Solid</button>
+        <button id="styleRegular" class="kx-btn kx-btn-sm" type="button">Regular</button>
+        <button id="styleBrands" class="kx-btn kx-btn-sm" type="button">Brands</button>
+      </div>
+      <div class="size">
+        <input id="size" class="kx-range" type="range" min="16" max="48" step="4" value="24" aria-label="Icon size">
+        <span id="sizeRead" class="read">24px</span>
+      </div>
+      <span id="count" class="read">140 of 200 icons</span>
+    </div>
+    <div class="grid-wrap">
+      <div id="grid">
+        <button class="icon off" type="button" data-name="font-awesome" data-code="f2b4" data-styles="brands"><i class="fa-brands fa-font-awesome"></i><span>font-awesome</span></button>
+        <button class="icon" type="button" data-name="user" data-code="f007" data-styles="solid regular"><i class="fa-solid fa-user"></i><span>user</span></button>
+        <button class="icon" type="button" data-name="user-group" data-code="f500" data-styles="solid"><i class="fa-solid fa-user-group"></i><span>user-group</span></button>
+        <button class="icon" type="button" data-name="users" data-code="f0c0" data-styles="solid"><i class="fa-solid fa-users"></i><span>users</span></button>
+        <button class="icon" type="button" data-name="user-plus" data-code="f234" data-styles="solid"><i class="fa-solid fa-user-plus"></i><span>user-plus</span></button>
+        <button class="icon" type="button" data-name="user-minus" data-code="f503" data-styles="solid"><i class="fa-solid fa-user-minus"></i><span>user-minus</span></button>
+        <button class="icon" type="button" data-name="user-check" data-code="f4fc" data-styles="solid"><i class="fa-solid fa-user-check"></i><span>user-check</span></button>
+        <button class="icon" type="button" data-name="user-shield" data-code="f505" data-styles="solid"><i class="fa-solid fa-user-shield"></i><span>user-shield</span></button>
+        <button class="icon" type="button" data-name="user-gear" data-code="f4fe" data-styles="solid"><i class="fa-solid fa-user-gear"></i><span>user-gear</span></button>
+        <button class="icon" type="button" data-name="address-card" data-code="f2bb" data-styles="solid regular"><i class="fa-solid fa-address-card"></i><span>address-card</span></button>
+        <button class="icon" type="button" data-name="id-badge" data-code="f2c1" data-styles="solid regular"><i class="fa-solid fa-id-badge"></i><span>id-badge</span></button>
+        <button class="icon" type="button" data-name="people-group" data-code="e533" data-styles="solid"><i class="fa-solid fa-people-group"></i><span>people-group</span></button>
+        <button class="icon" type="button" data-name="person" data-code="f183" data-styles="solid"><i class="fa-solid fa-person"></i><span>person</span></button>
+        <button class="icon" type="button" data-name="house" data-code="f015" data-styles="solid"><i class="fa-solid fa-house"></i><span>house</span></button>
+        <button class="icon" type="button" data-name="magnifying-glass" data-code="f002" data-styles="solid"><i class="fa-solid fa-magnifying-glass"></i><span>magnifying-glass</span></button>
+        <button class="icon" type="button" data-name="bars" data-code="f0c9" data-styles="solid"><i class="fa-solid fa-bars"></i><span>bars</span></button>
+        <button class="icon" type="button" data-name="xmark" data-code="f00d" data-styles="solid"><i class="fa-solid fa-xmark"></i><span>xmark</span></button>
+        <button class="icon" type="button" data-name="check" data-code="f00c" data-styles="solid"><i class="fa-solid fa-check"></i><span>check</span></button>
+        <button class="icon" type="button" data-name="plus" data-code="2b" data-styles="solid regular"><i class="fa-solid fa-plus"></i><span>plus</span></button>
+        <button class="icon" type="button" data-name="minus" data-code="f068" data-styles="solid"><i class="fa-solid fa-minus"></i><span>minus</span></button>
+        <button class="icon" type="button" data-name="gear" data-code="f013" data-styles="solid"><i class="fa-solid fa-gear"></i><span>gear</span></button>
+        <button class="icon" type="button" data-name="sliders" data-code="f1de" data-styles="solid"><i class="fa-solid fa-sliders"></i><span>sliders</span></button>
+        <button class="icon" type="button" data-name="ellipsis" data-code="f141" data-styles="solid"><i class="fa-solid fa-ellipsis"></i><span>ellipsis</span></button>
+        <button class="icon" type="button" data-name="filter" data-code="f0b0" data-styles="solid"><i class="fa-solid fa-filter"></i><span>filter</span></button>
+        <button class="icon" type="button" data-name="sort" data-code="f0dc" data-styles="solid"><i class="fa-solid fa-sort"></i><span>sort</span></button>
+        <button class="icon" type="button" data-name="arrow-left" data-code="f060" data-styles="solid"><i class="fa-solid fa-arrow-left"></i><span>arrow-left</span></button>
+        <button class="icon" type="button" data-name="arrow-right" data-code="f061" data-styles="solid"><i class="fa-solid fa-arrow-right"></i><span>arrow-right</span></button>
+        <button class="icon" type="button" data-name="arrow-up" data-code="f062" data-styles="solid"><i class="fa-solid fa-arrow-up"></i><span>arrow-up</span></button>
+        <button class="icon" type="button" data-name="arrow-down" data-code="f063" data-styles="solid"><i class="fa-solid fa-arrow-down"></i><span>arrow-down</span></button>
+        <button class="icon" type="button" data-name="chevron-left" data-code="f053" data-styles="solid"><i class="fa-solid fa-chevron-left"></i><span>chevron-left</span></button>
+        <button class="icon" type="button" data-name="chevron-right" data-code="f054" data-styles="solid"><i class="fa-solid fa-chevron-right"></i><span>chevron-right</span></button>
+        <button class="icon" type="button" data-name="chevron-up" data-code="f077" data-styles="solid"><i class="fa-solid fa-chevron-up"></i><span>chevron-up</span></button>
+        <button class="icon" type="button" data-name="chevron-down" data-code="f078" data-styles="solid"><i class="fa-solid fa-chevron-down"></i><span>chevron-down</span></button>
+        <button class="icon" type="button" data-name="angles-left" data-code="f100" data-styles="solid"><i class="fa-solid fa-angles-left"></i><span>angles-left</span></button>
+        <button class="icon" type="button" data-name="angles-right" data-code="f101" data-styles="solid"><i class="fa-solid fa-angles-right"></i><span>angles-right</span></button>
+        <button class="icon" type="button" data-name="rotate" data-code="f2f1" data-styles="solid"><i class="fa-solid fa-rotate"></i><span>rotate</span></button>
+        <button class="icon" type="button" data-name="grip" data-code="f58d" data-styles="solid"><i class="fa-solid fa-grip"></i><span>grip</span></button>
+        <button class="icon" type="button" data-name="envelope" data-code="f0e0" data-styles="solid regular"><i class="fa-solid fa-envelope"></i><span>envelope</span></button>
+        <button class="icon" type="button" data-name="phone" data-code="f095" data-styles="solid"><i class="fa-solid fa-phone"></i><span>phone</span></button>
+        <button class="icon" type="button" data-name="comment" data-code="f075" data-styles="solid regular"><i class="fa-solid fa-comment"></i><span>comment</span></button>
+        <button class="icon" type="button" data-name="comments" data-code="f086" data-styles="solid regular"><i class="fa-solid fa-comments"></i><span>comments</span></button>
+        <button class="icon" type="button" data-name="message" data-code="f27a" data-styles="solid regular"><i class="fa-solid fa-message"></i><span>message</span></button>
+        <button class="icon" type="button" data-name="paper-plane" data-code="f1d8" data-styles="solid regular"><i class="fa-solid fa-paper-plane"></i><span>paper-plane</span></button>
+        <button class="icon" type="button" data-name="bell" data-code="f0f3" data-styles="solid regular"><i class="fa-solid fa-bell"></i><span>bell</span></button>
+        <button class="icon" type="button" data-name="inbox" data-code="f01c" data-styles="solid"><i class="fa-solid fa-inbox"></i><span>inbox</span></button>
+        <button class="icon" type="button" data-name="share" data-code="f064" data-styles="solid"><i class="fa-solid fa-share"></i><span>share</span></button>
+        <button class="icon" type="button" data-name="share-nodes" data-code="f1e0" data-styles="solid"><i class="fa-solid fa-share-nodes"></i><span>share-nodes</span></button>
+        <button class="icon" type="button" data-name="reply" data-code="f3e5" data-styles="solid"><i class="fa-solid fa-reply"></i><span>reply</span></button>
+        <button class="icon" type="button" data-name="at" data-code="40" data-styles="solid regular"><i class="fa-solid fa-at"></i><span>at</span></button>
+        <button class="icon" type="button" data-name="image" data-code="f03e" data-styles="solid regular"><i class="fa-solid fa-image"></i><span>image</span></button>
+        <button class="icon" type="button" data-name="camera" data-code="f030" data-styles="solid"><i class="fa-solid fa-camera"></i><span>camera</span></button>
+        <button class="icon" type="button" data-name="video" data-code="f03d" data-styles="solid"><i class="fa-solid fa-video"></i><span>video</span></button>
+        <button class="icon" type="button" data-name="music" data-code="f001" data-styles="solid"><i class="fa-solid fa-music"></i><span>music</span></button>
+        <button class="icon" type="button" data-name="film" data-code="f008" data-styles="solid"><i class="fa-solid fa-film"></i><span>film</span></button>
+        <button class="icon" type="button" data-name="play" data-code="f04b" data-styles="solid"><i class="fa-solid fa-play"></i><span>play</span></button>
+        <button class="icon" type="button" data-name="pause" data-code="f04c" data-styles="solid"><i class="fa-solid fa-pause"></i><span>pause</span></button>
+        <button class="icon" type="button" data-name="stop" data-code="f04d" data-styles="solid"><i class="fa-solid fa-stop"></i><span>stop</span></button>
+        <button class="icon" type="button" data-name="volume-high" data-code="f028" data-styles="solid"><i class="fa-solid fa-volume-high"></i><span>volume-high</span></button>
+        <button class="icon" type="button" data-name="file" data-code="f15b" data-styles="solid regular"><i class="fa-solid fa-file"></i><span>file</span></button>
+        <button class="icon" type="button" data-name="file-lines" data-code="f15c" data-styles="solid regular"><i class="fa-solid fa-file-lines"></i><span>file-lines</span></button>
+        <button class="icon" type="button" data-name="file-pdf" data-code="f1c1" data-styles="solid regular"><i class="fa-solid fa-file-pdf"></i><span>file-pdf</span></button>
+        <button class="icon" type="button" data-name="file-code" data-code="f1c9" data-styles="solid regular"><i class="fa-solid fa-file-code"></i><span>file-code</span></button>
+        <button class="icon" type="button" data-name="file-zipper" data-code="f1c6" data-styles="solid regular"><i class="fa-solid fa-file-zipper"></i><span>file-zipper</span></button>
+        <button class="icon" type="button" data-name="folder" data-code="f07b" data-styles="solid regular"><i class="fa-solid fa-folder"></i><span>folder</span></button>
+        <button class="icon" type="button" data-name="folder-open" data-code="f07c" data-styles="solid regular"><i class="fa-solid fa-folder-open"></i><span>folder-open</span></button>
+        <button class="icon" type="button" data-name="download" data-code="f019" data-styles="solid"><i class="fa-solid fa-download"></i><span>download</span></button>
+        <button class="icon" type="button" data-name="upload" data-code="f093" data-styles="solid"><i class="fa-solid fa-upload"></i><span>upload</span></button>
+        <button class="icon" type="button" data-name="cloud-arrow-up" data-code="f0ee" data-styles="solid"><i class="fa-solid fa-cloud-arrow-up"></i><span>cloud-arrow-up</span></button>
+        <button class="icon" type="button" data-name="cloud-arrow-down" data-code="f0ed" data-styles="solid"><i class="fa-solid fa-cloud-arrow-down"></i><span>cloud-arrow-down</span></button>
+        <button class="icon" type="button" data-name="copy" data-code="f0c5" data-styles="solid regular"><i class="fa-solid fa-copy"></i><span>copy</span></button>
+        <button class="icon" type="button" data-name="paste" data-code="f0ea" data-styles="solid regular"><i class="fa-solid fa-paste"></i><span>paste</span></button>
+        <button class="icon" type="button" data-name="scissors" data-code="f0c4" data-styles="solid"><i class="fa-solid fa-scissors"></i><span>scissors</span></button>
+        <button class="icon" type="button" data-name="lock" data-code="f023" data-styles="solid"><i class="fa-solid fa-lock"></i><span>lock</span></button>
+        <button class="icon" type="button" data-name="unlock" data-code="f09c" data-styles="solid"><i class="fa-solid fa-unlock"></i><span>unlock</span></button>
+        <button class="icon" type="button" data-name="key" data-code="f084" data-styles="solid"><i class="fa-solid fa-key"></i><span>key</span></button>
+        <button class="icon" type="button" data-name="shield-halved" data-code="f3ed" data-styles="solid"><i class="fa-solid fa-shield-halved"></i><span>shield-halved</span></button>
+        <button class="icon" type="button" data-name="fingerprint" data-code="f577" data-styles="solid"><i class="fa-solid fa-fingerprint"></i><span>fingerprint</span></button>
+        <button class="icon" type="button" data-name="eye" data-code="f06e" data-styles="solid regular"><i class="fa-solid fa-eye"></i><span>eye</span></button>
+        <button class="icon" type="button" data-name="eye-slash" data-code="f070" data-styles="solid regular"><i class="fa-solid fa-eye-slash"></i><span>eye-slash</span></button>
+        <button class="icon" type="button" data-name="ban" data-code="f05e" data-styles="solid"><i class="fa-solid fa-ban"></i><span>ban</span></button>
+        <button class="icon" type="button" data-name="cart-shopping" data-code="f07a" data-styles="solid"><i class="fa-solid fa-cart-shopping"></i><span>cart-shopping</span></button>
+        <button class="icon" type="button" data-name="bag-shopping" data-code="f290" data-styles="solid"><i class="fa-solid fa-bag-shopping"></i><span>bag-shopping</span></button>
+        <button class="icon" type="button" data-name="credit-card" data-code="f09d" data-styles="solid regular"><i class="fa-solid fa-credit-card"></i><span>credit-card</span></button>
+        <button class="icon" type="button" data-name="money-bill" data-code="f0d6" data-styles="solid"><i class="fa-solid fa-money-bill"></i><span>money-bill</span></button>
+        <button class="icon" type="button" data-name="wallet" data-code="f555" data-styles="solid"><i class="fa-solid fa-wallet"></i><span>wallet</span></button>
+        <button class="icon" type="button" data-name="receipt" data-code="f543" data-styles="solid"><i class="fa-solid fa-receipt"></i><span>receipt</span></button>
+        <button class="icon" type="button" data-name="tags" data-code="f02c" data-styles="solid"><i class="fa-solid fa-tags"></i><span>tags</span></button>
+        <button class="icon" type="button" data-name="barcode" data-code="f02a" data-styles="solid"><i class="fa-solid fa-barcode"></i><span>barcode</span></button>
+        <button class="icon" type="button" data-name="store" data-code="f54e" data-styles="solid"><i class="fa-solid fa-store"></i><span>store</span></button>
+        <button class="icon" type="button" data-name="truck" data-code="f0d1" data-styles="solid"><i class="fa-solid fa-truck"></i><span>truck</span></button>
+        <button class="icon" type="button" data-name="box" data-code="f466" data-styles="solid"><i class="fa-solid fa-box"></i><span>box</span></button>
+        <button class="icon" type="button" data-name="gift" data-code="f06b" data-styles="solid"><i class="fa-solid fa-gift"></i><span>gift</span></button>
+        <button class="icon" type="button" data-name="chart-bar" data-code="f080" data-styles="solid regular"><i class="fa-solid fa-chart-bar"></i><span>chart-bar</span></button>
+        <button class="icon" type="button" data-name="chart-line" data-code="f201" data-styles="solid"><i class="fa-solid fa-chart-line"></i><span>chart-line</span></button>
+        <button class="icon" type="button" data-name="chart-pie" data-code="f200" data-styles="solid"><i class="fa-solid fa-chart-pie"></i><span>chart-pie</span></button>
+        <button class="icon" type="button" data-name="chart-simple" data-code="e473" data-styles="solid"><i class="fa-solid fa-chart-simple"></i><span>chart-simple</span></button>
+        <button class="icon" type="button" data-name="database" data-code="f1c0" data-styles="solid"><i class="fa-solid fa-database"></i><span>database</span></button>
+        <button class="icon" type="button" data-name="table" data-code="f0ce" data-styles="solid"><i class="fa-solid fa-table"></i><span>table</span></button>
+        <button class="icon" type="button" data-name="list" data-code="f03a" data-styles="solid"><i class="fa-solid fa-list"></i><span>list</span></button>
+        <button class="icon" type="button" data-name="list-check" data-code="f0ae" data-styles="solid"><i class="fa-solid fa-list-check"></i><span>list-check</span></button>
+        <button class="icon" type="button" data-name="code" data-code="f121" data-styles="solid"><i class="fa-solid fa-code"></i><span>code</span></button>
+        <button class="icon" type="button" data-name="terminal" data-code="f120" data-styles="solid"><i class="fa-solid fa-terminal"></i><span>terminal</span></button>
+        <button class="icon" type="button" data-name="bug" data-code="f188" data-styles="solid"><i class="fa-solid fa-bug"></i><span>bug</span></button>
+        <button class="icon" type="button" data-name="globe" data-code="f0ac" data-styles="solid"><i class="fa-solid fa-globe"></i><span>globe</span></button>
+        <button class="icon" type="button" data-name="server" data-code="f233" data-styles="solid"><i class="fa-solid fa-server"></i><span>server</span></button>
+        <button class="icon" type="button" data-name="microchip" data-code="f2db" data-styles="solid"><i class="fa-solid fa-microchip"></i><span>microchip</span></button>
+        <button class="icon" type="button" data-name="wifi" data-code="f1eb" data-styles="solid"><i class="fa-solid fa-wifi"></i><span>wifi</span></button>
+        <button class="icon" type="button" data-name="desktop" data-code="f390" data-styles="solid"><i class="fa-solid fa-desktop"></i><span>desktop</span></button>
+        <button class="icon" type="button" data-name="laptop" data-code="f109" data-styles="solid"><i class="fa-solid fa-laptop"></i><span>laptop</span></button>
+        <button class="icon" type="button" data-name="mobile" data-code="f3ce" data-styles="solid"><i class="fa-solid fa-mobile"></i><span>mobile</span></button>
+        <button class="icon" type="button" data-name="tablet" data-code="f3fb" data-styles="solid"><i class="fa-solid fa-tablet"></i><span>tablet</span></button>
+        <button class="icon" type="button" data-name="calendar" data-code="f133" data-styles="solid regular"><i class="fa-solid fa-calendar"></i><span>calendar</span></button>
+        <button class="icon" type="button" data-name="clock" data-code="f017" data-styles="solid regular"><i class="fa-solid fa-clock"></i><span>clock</span></button>
+        <button class="icon" type="button" data-name="location-dot" data-code="f3c5" data-styles="solid"><i class="fa-solid fa-location-dot"></i><span>location-dot</span></button>
+        <button class="icon" type="button" data-name="map" data-code="f279" data-styles="solid regular"><i class="fa-solid fa-map"></i><span>map</span></button>
+        <button class="icon" type="button" data-name="compass" data-code="f14e" data-styles="solid regular"><i class="fa-solid fa-compass"></i><span>compass</span></button>
+        <button class="icon" type="button" data-name="bookmark" data-code="f02e" data-styles="solid regular"><i class="fa-solid fa-bookmark"></i><span>bookmark</span></button>
+        <button class="icon" type="button" data-name="pen" data-code="f304" data-styles="solid"><i class="fa-solid fa-pen"></i><span>pen</span></button>
+        <button class="icon" type="button" data-name="pencil" data-code="f303" data-styles="solid"><i class="fa-solid fa-pencil"></i><span>pencil</span></button>
+        <button class="icon" type="button" data-name="trash" data-code="f1f8" data-styles="solid"><i class="fa-solid fa-trash"></i><span>trash</span></button>
+        <button class="icon" type="button" data-name="trash-can" data-code="f2ed" data-styles="solid regular"><i class="fa-solid fa-trash-can"></i><span>trash-can</span></button>
+        <button class="icon" type="button" data-name="print" data-code="f02f" data-styles="solid"><i class="fa-solid fa-print"></i><span>print</span></button>
+        <button class="icon" type="button" data-name="link" data-code="f0c1" data-styles="solid"><i class="fa-solid fa-link"></i><span>link</span></button>
+        <button class="icon" type="button" data-name="palette" data-code="f53f" data-styles="solid"><i class="fa-solid fa-palette"></i><span>palette</span></button>
+        <button class="icon" type="button" data-name="lightbulb" data-code="f0eb" data-styles="solid regular"><i class="fa-solid fa-lightbulb"></i><span>lightbulb</span></button>
+        <button class="icon" type="button" data-name="wrench" data-code="f0ad" data-styles="solid"><i class="fa-solid fa-wrench"></i><span>wrench</span></button>
+        <button class="icon" type="button" data-name="hammer" data-code="f6e3" data-styles="solid"><i class="fa-solid fa-hammer"></i><span>hammer</span></button>
+        <button class="icon" type="button" data-name="plug" data-code="f1e6" data-styles="solid"><i class="fa-solid fa-plug"></i><span>plug</span></button>
+        <button class="icon" type="button" data-name="battery-full" data-code="f240" data-styles="solid"><i class="fa-solid fa-battery-full"></i><span>battery-full</span></button>
+        <button class="icon" type="button" data-name="sun" data-code="f185" data-styles="solid regular"><i class="fa-solid fa-sun"></i><span>sun</span></button>
+        <button class="icon" type="button" data-name="moon" data-code="f186" data-styles="solid regular"><i class="fa-solid fa-moon"></i><span>moon</span></button>
+        <button class="icon" type="button" data-name="cloud" data-code="f0c2" data-styles="solid"><i class="fa-solid fa-cloud"></i><span>cloud</span></button>
+        <button class="icon" type="button" data-name="umbrella" data-code="f0e9" data-styles="solid"><i class="fa-solid fa-umbrella"></i><span>umbrella</span></button>
+        <button class="icon" type="button" data-name="trophy" data-code="f091" data-styles="solid"><i class="fa-solid fa-trophy"></i><span>trophy</span></button>
+        <button class="icon" type="button" data-name="medal" data-code="f5a2" data-styles="solid"><i class="fa-solid fa-medal"></i><span>medal</span></button>
+        <button class="icon" type="button" data-name="flag" data-code="f024" data-styles="solid regular"><i class="fa-solid fa-flag"></i><span>flag</span></button>
+        <button class="icon" type="button" data-name="rocket" data-code="f135" data-styles="solid"><i class="fa-solid fa-rocket"></i><span>rocket</span></button>
+        <button class="icon" type="button" data-name="seedling" data-code="f4d8" data-styles="solid"><i class="fa-solid fa-seedling"></i><span>seedling</span></button>
+        <button class="icon" type="button" data-name="leaf" data-code="f06c" data-styles="solid"><i class="fa-solid fa-leaf"></i><span>leaf</span></button>
+        <button class="icon" type="button" data-name="tree" data-code="f1bb" data-styles="solid"><i class="fa-solid fa-tree"></i><span>tree</span></button>
+        <button class="icon" type="button" data-name="paw" data-code="f1b0" data-styles="solid"><i class="fa-solid fa-paw"></i><span>paw</span></button>
+        <button class="icon off" type="button" data-name="github" data-code="f09b" data-styles="brands"><i class="fa-brands fa-github"></i><span>github</span></button>
+        <button class="icon off" type="button" data-name="twitter" data-code="f099" data-styles="brands"><i class="fa-brands fa-twitter"></i><span>twitter</span></button>
+        <button class="icon off" type="button" data-name="facebook" data-code="f09a" data-styles="brands"><i class="fa-brands fa-facebook"></i><span>facebook</span></button>
+        <button class="icon off" type="button" data-name="instagram" data-code="f16d" data-styles="brands"><i class="fa-brands fa-instagram"></i><span>instagram</span></button>
+        <button class="icon off" type="button" data-name="linkedin" data-code="f08c" data-styles="brands"><i class="fa-brands fa-linkedin"></i><span>linkedin</span></button>
+        <button class="icon off" type="button" data-name="youtube" data-code="f167" data-styles="brands"><i class="fa-brands fa-youtube"></i><span>youtube</span></button>
+        <button class="icon off" type="button" data-name="discord" data-code="f392" data-styles="brands"><i class="fa-brands fa-discord"></i><span>discord</span></button>
+        <button class="icon off" type="button" data-name="slack" data-code="f198" data-styles="brands"><i class="fa-brands fa-slack"></i><span>slack</span></button>
+        <button class="icon off" type="button" data-name="google" data-code="f1a0" data-styles="brands"><i class="fa-brands fa-google"></i><span>google</span></button>
+        <button class="icon off" type="button" data-name="apple" data-code="f179" data-styles="brands"><i class="fa-brands fa-apple"></i><span>apple</span></button>
+        <button class="icon off" type="button" data-name="microsoft" data-code="f3ca" data-styles="brands"><i class="fa-brands fa-microsoft"></i><span>microsoft</span></button>
+        <button class="icon off" type="button" data-name="amazon" data-code="f270" data-styles="brands"><i class="fa-brands fa-amazon"></i><span>amazon</span></button>
+        <button class="icon off" type="button" data-name="spotify" data-code="f1bc" data-styles="brands"><i class="fa-brands fa-spotify"></i><span>spotify</span></button>
+        <button class="icon off" type="button" data-name="twitch" data-code="f1e8" data-styles="brands"><i class="fa-brands fa-twitch"></i><span>twitch</span></button>
+        <button class="icon off" type="button" data-name="reddit" data-code="f1a1" data-styles="brands"><i class="fa-brands fa-reddit"></i><span>reddit</span></button>
+        <button class="icon off" type="button" data-name="stack-overflow" data-code="f16c" data-styles="brands"><i class="fa-brands fa-stack-overflow"></i><span>stack-overflow</span></button>
+        <button class="icon off" type="button" data-name="docker" data-code="f395" data-styles="brands"><i class="fa-brands fa-docker"></i><span>docker</span></button>
+        <button class="icon off" type="button" data-name="python" data-code="f3e2" data-styles="brands"><i class="fa-brands fa-python"></i><span>python</span></button>
+        <button class="icon off" type="button" data-name="js" data-code="f3b8" data-styles="brands"><i class="fa-brands fa-js"></i><span>js</span></button>
+        <button class="icon off" type="button" data-name="react" data-code="f41b" data-styles="brands"><i class="fa-brands fa-react"></i><span>react</span></button>
+        <button class="icon off" type="button" data-name="vuejs" data-code="f41f" data-styles="brands"><i class="fa-brands fa-vuejs"></i><span>vuejs</span></button>
+        <button class="icon off" type="button" data-name="angular" data-code="f420" data-styles="brands"><i class="fa-brands fa-angular"></i><span>angular</span></button>
+        <button class="icon off" type="button" data-name="node-js" data-code="f3d3" data-styles="brands"><i class="fa-brands fa-node-js"></i><span>node-js</span></button>
+        <button class="icon off" type="button" data-name="npm" data-code="f3d4" data-styles="brands"><i class="fa-brands fa-npm"></i><span>npm</span></button>
+        <button class="icon off" type="button" data-name="git-alt" data-code="f841" data-styles="brands"><i class="fa-brands fa-git-alt"></i><span>git-alt</span></button>
+        <button class="icon off" type="button" data-name="linux" data-code="f17c" data-styles="brands"><i class="fa-brands fa-linux"></i><span>linux</span></button>
+        <button class="icon off" type="button" data-name="windows" data-code="f17a" data-styles="brands"><i class="fa-brands fa-windows"></i><span>windows</span></button>
+        <button class="icon off" type="button" data-name="android" data-code="f17b" data-styles="brands"><i class="fa-brands fa-android"></i><span>android</span></button>
+        <button class="icon off" type="button" data-name="chrome" data-code="f268" data-styles="brands"><i class="fa-brands fa-chrome"></i><span>chrome</span></button>
+        <button class="icon off" type="button" data-name="firefox" data-code="f269" data-styles="brands"><i class="fa-brands fa-firefox"></i><span>firefox</span></button>
+        <button class="icon off" type="button" data-name="safari" data-code="f267" data-styles="brands"><i class="fa-brands fa-safari"></i><span>safari</span></button>
+        <button class="icon off" type="button" data-name="edge" data-code="f282" data-styles="brands"><i class="fa-brands fa-edge"></i><span>edge</span></button>
+        <button class="icon off" type="button" data-name="html5" data-code="f13b" data-styles="brands"><i class="fa-brands fa-html5"></i><span>html5</span></button>
+        <button class="icon off" type="button" data-name="css3-alt" data-code="f38b" data-styles="brands"><i class="fa-brands fa-css3-alt"></i><span>css3-alt</span></button>
+        <button class="icon off" type="button" data-name="sass" data-code="f41e" data-styles="brands"><i class="fa-brands fa-sass"></i><span>sass</span></button>
+        <button class="icon off" type="button" data-name="bootstrap" data-code="f836" data-styles="brands"><i class="fa-brands fa-bootstrap"></i><span>bootstrap</span></button>
+        <button class="icon off" type="button" data-name="figma" data-code="f799" data-styles="brands"><i class="fa-brands fa-figma"></i><span>figma</span></button>
+        <button class="icon off" type="button" data-name="wordpress" data-code="f19a" data-styles="brands"><i class="fa-brands fa-wordpress"></i><span>wordpress</span></button>
+        <button class="icon off" type="button" data-name="shopify" data-code="e057" data-styles="brands"><i class="fa-brands fa-shopify"></i><span>shopify</span></button>
+        <button class="icon off" type="button" data-name="stripe" data-code="f429" data-styles="brands"><i class="fa-brands fa-stripe"></i><span>stripe</span></button>
+        <button class="icon off" type="button" data-name="paypal" data-code="f1ed" data-styles="brands"><i class="fa-brands fa-paypal"></i><span>paypal</span></button>
+        <button class="icon off" type="button" data-name="bitcoin" data-code="f379" data-styles="brands"><i class="fa-brands fa-bitcoin"></i><span>bitcoin</span></button>
+        <button class="icon off" type="button" data-name="ethereum" data-code="f42e" data-styles="brands"><i class="fa-brands fa-ethereum"></i><span>ethereum</span></button>
+        <button class="icon off" type="button" data-name="telegram" data-code="f2c6" data-styles="brands"><i class="fa-brands fa-telegram"></i><span>telegram</span></button>
+        <button class="icon off" type="button" data-name="whatsapp" data-code="f232" data-styles="brands"><i class="fa-brands fa-whatsapp"></i><span>whatsapp</span></button>
+        <button class="icon off" type="button" data-name="tiktok" data-code="e07b" data-styles="brands"><i class="fa-brands fa-tiktok"></i><span>tiktok</span></button>
+        <button class="icon off" type="button" data-name="pinterest" data-code="f0d2" data-styles="brands"><i class="fa-brands fa-pinterest"></i><span>pinterest</span></button>
+        <button class="icon off" type="button" data-name="dribbble" data-code="f17d" data-styles="brands"><i class="fa-brands fa-dribbble"></i><span>dribbble</span></button>
+        <button class="icon off" type="button" data-name="behance" data-code="f1b4" data-styles="brands"><i class="fa-brands fa-behance"></i><span>behance</span></button>
+        <button class="icon off" type="button" data-name="medium" data-code="f23a" data-styles="brands"><i class="fa-brands fa-medium"></i><span>medium</span></button>
+        <button class="icon off" type="button" data-name="rust" data-code="e07a" data-styles="brands"><i class="fa-brands fa-rust"></i><span>rust</span></button>
+        <button class="icon off" type="button" data-name="golang" data-code="e40f" data-styles="brands"><i class="fa-brands fa-golang"></i><span>golang</span></button>
+        <button class="icon off" type="button" data-name="java" data-code="f4e4" data-styles="brands"><i class="fa-brands fa-java"></i><span>java</span></button>
+        <button class="icon off" type="button" data-name="php" data-code="f457" data-styles="brands"><i class="fa-brands fa-php"></i><span>php</span></button>
+        <button class="icon off" type="button" data-name="swift" data-code="f8e1" data-styles="brands"><i class="fa-brands fa-swift"></i><span>swift</span></button>
+        <button class="icon off" type="button" data-name="unity" data-code="e049" data-styles="brands"><i class="fa-brands fa-unity"></i><span>unity</span></button>
+        <button class="icon off" type="button" data-name="steam" data-code="f1b6" data-styles="brands"><i class="fa-brands fa-steam"></i><span>steam</span></button>
+        <button class="icon off" type="button" data-name="playstation" data-code="f3df" data-styles="brands"><i class="fa-brands fa-playstation"></i><span>playstation</span></button>
+        <button class="icon off" type="button" data-name="xbox" data-code="f412" data-styles="brands"><i class="fa-brands fa-xbox"></i><span>xbox</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="right">
+    <section class="kx-card" aria-label="Details">
+      <h2 class="kx-card-title">Details</h2>
+      <div class="preview"><i id="previewIcon" class="fa-solid fa-hand-pointer"></i></div>
+      <dl class="facts">
+        <dt>Name</dt><dd id="detailName">-</dd>
+        <dt>Class</dt><dd id="detailClass">-</dd>
+        <dt>Code</dt><dd id="detailCode">-</dd>
+        <dt>Styles</dt><dd id="detailStyles">-</dd>
+      </dl>
+      <button id="copyBtn" class="kx-btn kx-btn-sm" type="button" disabled>Copy class</button>
+      <span id="copyRead">Pick an icon</span>
+    </section>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Transparent Window</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 透明窗口：窗口用 WindowConfig::transparent 创建（逐像素 alpha），页面背景是透明的——页面没画东西的地方（卡片四周、卡片的圆角外）桌面和后面的程序直接透出来；
+   「玻璃卡片」是页面自己画的（半透明底色加投影），Window::setOpacity 还能再把整个窗口（含内容）淡出一层。卡片顶部整条是拖拽区（拖它移动窗口），按钮与控件是 no-drag。 */
+:root { --glass-bg: rgba(15, 23, 42, 0.52); --glass-edge: rgba(255, 255, 255, 0.22); }
+:root[data-theme="light"] { --glass-bg: rgba(255, 255, 255, 0.5); --glass-edge: rgba(255, 255, 255, 0.7); }
+body.kx-page { margin: 0; min-height: 0; height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--kx-space-4); font-family: var(--kx-font); font-size: var(--kx-text-md); color: var(--kx-text); background: transparent; }
+body.kx-page, body.kx-page * { box-sizing: border-box; }
+.glass { width: 100%; max-width: 520px; padding: 0 var(--kx-space-5) var(--kx-space-5) var(--kx-space-5); border-radius: 20px; background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
+.glass.solid { background: var(--kx-surface); border-color: var(--kx-border-strong); }
+.grab { -kui-app-region: drag; -webkit-app-region: drag; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: var(--kx-space-4) 0 var(--kx-space-3) 0; cursor: move; }
+.grab h1 { flex: 1 1 0; margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.chip { -kui-app-region: no-drag; -webkit-app-region: no-drag; padding: 3px var(--kx-space-3); border: 1px solid var(--kx-border-strong); border-radius: 999px; background: var(--kx-raised); color: var(--kx-muted); font-family: var(--kx-font); font-size: var(--kx-text-xs); cursor: pointer; }
+.chip:hover { color: var(--kx-text); border-color: var(--kx-accent); }
+.x { -kui-app-region: no-drag; -webkit-app-region: no-drag; position: relative; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 14px; background: transparent; cursor: pointer; }
+.x:hover { background: var(--kx-danger); }
+.x::before, .x::after { content: ""; position: absolute; left: 8px; top: 13px; width: 12px; height: 1px; background: var(--kx-muted); }
+.x::before { transform: rotate(45deg); }
+.x::after { transform: rotate(-45deg); }
+.x:hover::before, .x:hover::after { background: var(--kx-accent-text); }
+.lead { margin: 0 0 var(--kx-space-4) 0; font-size: var(--kx-text-sm); line-height: 1.55; color: var(--kx-muted); }
+.slider-head { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; margin-bottom: var(--kx-space-1); }
+.slider-head .kx-label { color: var(--kx-text); }
+.slider-head .pct { font-family: var(--kx-font-mono); font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.presets { display: flex; flex-direction: row; gap: var(--kx-space-2); margin: var(--kx-space-3) 0 var(--kx-space-4) 0; }
+.presets .kx-btn { flex: 1 1 0; padding: var(--kx-space-2) var(--kx-space-2); font-size: var(--kx-text-sm); }
+.facts { display: flex; flex-direction: column; margin-top: var(--kx-space-4); }
+.fact { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--glass-edge); }
+.fact:last-child { border-bottom-width: 0; }
+.fact-key { font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.fact-val { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.note { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<main id="card" class="glass">
+  <div class="grab">
+    <h1>Transparent Window</h1>
+    <button id="themeBtn" class="chip" type="button" title="Switch theme">Light theme</button>
+    <button id="btn-close" class="x" type="button" title="Close" aria-label="Close"></button>
+  </div>
+  <p class="lead">Drag this header to move the window. The window is created transparent: wherever this page paints nothing, the desktop shows through. The slider fades the whole window on top of that.</p>
+  <div class="slider-head"><label class="kx-label" for="opacity">Window opacity</label><span id="opacityText" class="pct">85%</span></div>
+  <input id="opacity" class="kx-range" type="range" min="30" max="100" step="5" value="85">
+  <div class="presets">
+    <button id="presetSolid" class="kx-btn" type="button">Solid 100%</button>
+    <button id="presetGlass" class="kx-btn" type="button">Glass 75%</button>
+    <button id="presetGhost" class="kx-btn" type="button">Ghost 40%</button>
+  </div>
+  <label class="kx-check"><input id="frosted" type="checkbox" checked> Glass card (translucent background)</label>
+  <div class="facts">
+    <div class="fact"><span class="fact-key">Window opacity</span><span id="opacityFact" class="fact-val">85%</span></div>
+    <div class="fact"><span class="fact-key">Empty areas see-through</span><span id="seeFact" class="fact-val">Yes</span></div>
+    <div class="fact"><span class="fact-key">Card</span><span id="cardFact" class="fact-val">Glass</span></div>
+  </div>
+  <p class="note">The area around the card and its rounded corners are not painted: with transparent = true the window has a per-pixel alpha channel, so the desktop shows through exactly there. The card is drawn by this page.</p>
+</main>
+</body>
+</html>

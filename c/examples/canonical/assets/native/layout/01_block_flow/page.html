@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Block Flow</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的布局：块级流——相邻兄弟的上下外边距折叠（取较大值而不是相加）、第一个子元素的上外边距穿过没有 padding / border 的父元素、
+   块宽度的 width / max-width 约束。#wrap 是父元素，里面是块 A 和块 B；#bC 是它后面的块。右边的控件把这些写成内联样式，
+   左下角的读数是引擎排好版之后的真实结果（getBoundingClientRect）：A 与 B 之间的间距、A 在父元素里的位置、父元素在舞台里的位置、C 的宽度。
+   「Parent display: flex」让 #wrap 变成纵向 flex 容器：flex 项的外边距不折叠，间距变成两个外边距之和。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flow-root; height: 208px; padding: 0 12px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.wrap { background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-accent); }
+.blk { display: flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 6px; font-size: var(--kx-text-xs); font-weight: 600; color: #ffffff; }
+.blk-a { background: var(--kx-demo-1); margin: 16px 0 24px 0; }
+.blk-b { background: var(--kx-demo-2); margin: 16px 0 0 0; }
+.blk-c { background: var(--kx-demo-3); height: 28px; margin: 12px 0 0 0; width: 60%; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Block Flow</h1>
+    <p class="kx-subtitle">Margin collapsing, parent padding and block width limits.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Stacked blocks</h2>
+    <div id="stage" class="stage">
+      <div id="wrap" class="wrap">
+        <div id="bA" class="blk blk-a">Block A</div>
+        <div id="bB" class="blk blk-b">Block B</div>
+      </div>
+      <div id="bC" class="blk blk-c">Block C</div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">gap between A and B</span><span id="rGap" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">A inside its parent (top)</span><span id="rIn" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">parent inside the stage (top)</span><span id="rOut" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">C width</span><span id="rC" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Margins and width</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="mA">A margin-bottom: <span id="mAValue" class="kx-mono">24px</span></label>
+          <input id="mA" class="kx-range" type="range" min="0" max="40" step="8" value="24">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="mB">B margin-top: <span id="mBValue" class="kx-mono">16px</span></label>
+          <input id="mB" class="kx-range" type="range" min="0" max="40" step="8" value="16">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="mT">A margin-top: <span id="mTValue" class="kx-mono">16px</span></label>
+          <input id="mT" class="kx-range" type="range" min="0" max="32" step="8" value="16">
+        </div>
+        <label class="kx-check"><input id="pad" type="checkbox"> Parent padding (8px)</label>
+        <div class="kx-field">
+          <label class="kx-label" for="disp">Parent display</label>
+          <select id="disp" class="kx-select sm">
+            <option value="block" selected>block</option>
+            <option value="flex">flex (column)</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="wC">C width: <span id="wCValue" class="kx-mono">60%</span></label>
+          <input id="wC" class="kx-range" type="range" min="20" max="100" step="20" value="60">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="maxC">C max-width</label>
+          <select id="maxC" class="kx-select sm">
+            <option value="none" selected>none</option>
+            <option value="240px">240px</option>
+            <option value="160px">160px</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

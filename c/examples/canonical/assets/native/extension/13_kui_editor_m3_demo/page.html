@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Git, Blame and Snippets</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器里和「项目」有关的几样东西：Git 行标（新增 / 修改 / 删除，画在行号旁）、行尾 blame（谁在什么时候改的）、粘性滚动（滚走了的外层函数钉在顶上）、括号配对着色与缩进参考线、
+   面包屑（光标所在的作用域路径）、代码片段（带占位符的模板，Tab 在占位符之间跳）。编辑器只负责画：Git 差异与 blame 记录由宿主提供（本页是手写的样例数据，真实应用里来自 git），
+   其余（粘性滚动、括号着色、面包屑、片段）是编辑器自己算出来的。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.grp { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-1); }
+.grp .lab { margin-right: var(--kx-space-1); font-size: var(--kx-text-xs); color: var(--kx-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.grp .kx-select { width: 96px; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.editor-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.status { flex: none; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--kx-space-5); margin-top: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-muted); white-space: nowrap; overflow: hidden; }
+.status b { color: var(--kx-text); font-weight: 600; }
+.status .scope { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .fixed { flex: none; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Git, Blame and Snippets</h1>
+    <p class="kx-subtitle">Git markers and blame supplied by the host, structure drawn by the editor, templates with tab stops.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Editor commands">
+  <div class="grp"><span class="lab">Git</span>
+    <button id="gitMark" class="kx-btn kx-btn-sm" type="button">Mark changes</button>
+    <button id="gitClear" class="kx-btn kx-btn-sm" type="button">Clear</button></div>
+  <div class="grp"><span class="lab">Blame</span>
+    <button id="blameLoad" class="kx-btn kx-btn-sm" type="button">Load</button>
+    <select id="blameMode" class="kx-select"><option value="off">off</option><option value="caret" selected>caret</option><option value="all">all</option></select></div>
+  <div class="grp"><span class="lab">View</span>
+    <button id="sticky" class="kx-btn kx-btn-sm" type="button">Sticky scroll</button>
+    <button id="bpc" class="kx-btn kx-btn-sm" type="button">Bracket colors</button>
+    <button id="guides" class="kx-btn kx-btn-sm" type="button">Indent guides</button></div>
+  <div class="grp"><span class="lab">Snippets</span>
+    <button id="snipFn" class="kx-btn kx-btn-sm" type="button">function</button>
+    <button id="snipFor" class="kx-btn kx-btn-sm" type="button">for</button>
+    <button id="snipNext" class="kx-btn kx-btn-sm" type="button">Next stop</button>
+    <button id="snipCancel" class="kx-btn kx-btn-sm" type="button">Cancel</button></div>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+</main>
+<footer class="status kx-card" aria-label="Editor status">
+  <span class="scope">Scope <b id="scope">(top level)</b></span>
+  <span class="fixed">Snippet <b id="snippet">inactive</b></span>
+  <span class="fixed">Caret <b id="caret">0:0</b></span>
+  <span class="fixed">Git <b id="git">none</b></span>
+  <span class="fixed">Blame <b id="blame">caret</b></span>
+</footer>
+
+<script type="text/lua">
+local sample = [[// Entries demo: a class and a main function.
+class Demo {
+    constructor(config) {
+        this.config = config;
+        this.entries = [];
+    }
+    addEntry(name, value) {
+        if (!name) {
+            throw new Error("name required");
+        }
+        this.entries.push({ name: name, value: value });
+    }
+    sum() {
+        let total = 0;
+        for (let i = 0; i < this.entries.length; i++) {
+            total += this.entries[i].value;
+        }
+        return total;
+    }
+}
+
+function main() {
+    const demo = new Demo({ verbose: true });
+    demo.addEntry("alpha", 1);
+    demo.addEntry("beta",  2);
+    demo.addEntry("gamma", 3);
+    console.log("total:", demo.sum());
+}
+
+main();
+]]
+
+-- 宿主提供的 Git 差异（行号从 0 起）与 blame 记录；真实应用里这是 git diff / git blame 的结果。
+local GIT_ADDED, GIT_MODIFIED, GIT_DELETED_AFTER = "[7,8,9,10]", "[4,22]", "[17]"
+local BLAME = [=[[
+  { "startLine": 0,  "endLine": 5,  "author": "Alice", "date": "2026-05-10", "commit": "abc1234" },
+  { "startLine": 6,  "endLine": 19, "author": "Bob",   "date": "2026-05-12", "commit": "def5678" },
+  { "startLine": 20, "endLine": 30, "author": "Carol", "date": "2026-05-14", "commit": "9012abc" }
+]]=]
+
+local BLAME_NAMES = { [0] = "off", [1] = "caret", [2] = "all" }   -- getBlameMode 返回的编号
+
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+local function command(id, fn)
+  byId(id):addEventListener("click", function() fn(); ed:focus() end)
+end
+
+command("gitMark", function()
+  ed:setGitAddedLines(GIT_ADDED)
+  ed:setGitModifiedLines(GIT_MODIFIED)
+  ed:setGitDeletedAfterLines(GIT_DELETED_AFTER)
+end)
+command("gitClear", function() ed:clearGitDiff() end)
+command("blameLoad", function()
+  ed:setBlameRecordsJson(BLAME)
+  if byId("blameMode").value == "off" then
+    byId("blameMode").value = "caret"
+    ed:setBlameMode("caret")
+  end
+end)
+byId("blameMode"):addEventListener("change", function() ed:setBlameMode(byId("blameMode").value); ed:focus() end)
+command("sticky", function() ed:setStickyVisible(not ed:getStickyVisible()) end)
+command("bpc", function() ed:setBracketColorsEnabled(not ed:getBracketColorsEnabled()) end)
+command("guides", function() ed:setIndentGuidesEnabled(not ed:getIndentGuidesEnabled()) end)
+-- 编辑器自己不把 Tab 当作「下一个占位符」；宿主在片段活跃期间用 captureKeys 保留 Tab，自己处理：Tab 前进、Shift+Tab 后退，片段结束就把 Tab 还给编辑器。
+local function insertSnippet(body)
+  ed:insertSnippet(body)
+  if ed:snippetIsActive() then ed:captureKeys("Tab") end
+end
+ed:addEventListener("keydown", function(e)
+  if e.key ~= "Tab" then return end
+  if ed:snippetIsActive() then
+    if e.shiftKey then ed:snippetPrev() else ed:snippetNext() end
+  else
+    -- 片段刚结束（比如点了 Next stop）而 Tab 还没还回去：还回去，并补上编辑器本来会做的缩进。
+    ed:releaseKeys()
+    ed:insertText("    ")
+  end
+  e:preventDefault()
+  if not ed:snippetIsActive() then ed:releaseKeys() end
+end)
+command("snipFn", function() insertSnippet("function ${1:name}(${2:args}) {\n    $0\n}") end)
+command("snipFor", function() insertSnippet("for (let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n    $0\n}") end)
+command("snipNext", function() ed:snippetNext() end)
+command("snipCancel", function() ed:snippetCancel(); ed:releaseKeys() end)
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then
+    shown[id] = text
+    byId(id).textContent = text
+  end
+end
+local function toggleClass(id, on)
+  local btn = byId(id)
+  local want = on and "on" or "off"
+  if shown["cls" .. id] ~= want then
+    shown["cls" .. id] = want
+    if on then btn.classList:add("kx-btn-primary") else btn.classList:remove("kx-btn-primary") end
+  end
+end
+
+local function refresh()
+  if not ed:snippetIsActive() and ed:isKeyCaptured("Tab") then ed:releaseKeys() end    -- 片段结束了（不论怎么结束）就把 Tab 还给编辑器
+  local line, col = ed:getCaretLine(), ed:getCaretCol()
+  show("caret", line .. ":" .. col)
+  local crumb = ed:getBreadcrumbText(line, 40)
+  show("scope", (crumb and crumb ~= "") and crumb or "(top level)")
+  show("snippet", ed:snippetIsActive() and ("stop " .. ed:snippetActiveIndex()) or "inactive")
+  local counts = ed:getGitDiffCounts()
+  local a, m, d = counts:match("(%d+),(%d+),(%d+)")
+  show("git", (a == "0" and m == "0" and d == "0") and "none" or ("+" .. a .. " ~" .. m .. " -" .. d))
+  show("blame", BLAME_NAMES[ed:getBlameMode()] or "off")
+  toggleClass("sticky", ed:getStickyVisible())
+  toggleClass("bpc", ed:getBracketColorsEnabled())
+  toggleClass("guides", ed:getIndentGuidesEnabled())
+end
+
+ed:setValue(sample)
+ed:setLanguage("javascript")
+syncTheme()
+ed:focus()
+refresh()
+setInterval(refresh, 80)
+</script>
+</body>
+</html>

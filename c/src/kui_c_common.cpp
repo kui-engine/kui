@@ -32,10 +32,11 @@ inline KuiStatus yieldElement(kui::Element* value, KuiElement** out) {
     return KUI_OK;
 }
 
-// The native insertBefore / replaceChild only assert that the reference node is
-// a child; a release build would then corrupt the sibling links. Inserting an
-// ancestor under its own descendant would create a cycle. Both are caller
-// errors that C must report instead.
+// The native insertBefore / replaceChild / appendChild now reject both caller errors
+// themselves (a reference node that is not a child, an ancestor inserted under its own
+// descendant) and return nullptr with the tree untouched. The C layer still checks first
+// so each error keeps its own status code (KUI_ERR_NOT_FOUND / KUI_ERR_INVALID_ARG)
+// instead of a generic failure.
 inline bool isInclusiveAncestor(const kui::Node* candidate, const kui::Node* node) {
     for (const kui::Node* current = node; current; current = current->parentNode())
         if (current == candidate) return true;

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — HTML over 3D</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* HTML 叠在 3D 上：转盘上三个物体（红球、蓝盒、绿圆柱），每个物体头顶有一个普通的 HTML 标签跟着它走——宿主每一帧把物体上方的锚点经扩展的 worldToScreen 换成视图里的像素，写进标签的 left / top；
+   锚点出了视口就把标签藏起来。Occlusion 打开时，对物体中心的屏幕点调 pickEntity：先打到的是别的物体，说明它被挡住了，标签变暗并写上 behind。
+   点标签（普通 DOM 点击）选中那个物体（底色换成高亮色）；点画面用 offsetX / offsetY 调 pickEntity，点到物体选中它、点到地面或天空清空选择。左上角的两个按钮本身也是叠在画面上的 HTML。
+   标签宽 110、高 32 像素，锚点在标签底边中点。读数全是向扩展读回的：标签里的坐标与视深 worldToScreen、转盘上红球的位置 getEntityTransform、相机 getCameraInfo、选中物体 getEntityKind / getMaterialProperties。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.stage { position: relative; width: 384px; height: 288px; overflow: hidden; border-radius: var(--kx-radius-sm); }
+kui-3d-view { display: block; }
+.tag { position: absolute; left: 0; top: 0; width: 110px; height: 32px; box-sizing: border-box; padding: 2px 6px; border-radius: 6px;
+       background: rgba(11, 18, 32, 0.78); border: 1px solid rgba(255, 255, 255, 0.35); color: #f2f5fa; cursor: pointer; overflow: hidden; }
+.tag .name { display: block; font-size: 11px; font-weight: 600; line-height: 14px; white-space: nowrap; }
+.tag .xy { display: block; font-family: var(--kx-font-mono); font-size: 10px; line-height: 12px; color: #c8d2e4; white-space: nowrap; }
+.tag.occluded { opacity: 0.45; }
+.tag.selected { border-color: #ffd34d; background: rgba(60, 46, 6, 0.85); }
+.toolbar { position: absolute; right: 6px; bottom: 6px; display: flex; flex-direction: row; gap: 4px; }
+.toolbar .kx-btn { padding: 2px 8px; font-size: 11px; }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 76px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.info { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">HTML over 3D</h1>
+    <p class="kx-subtitle">Labels follow objects on a turntable and dim when hidden.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <div id="stage" class="stage">
+      <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+      <div id="tagSphere" class="tag"><span id="tagSphereName" class="name">Sphere</span><span id="tagSphereXY" class="xy">—</span></div>
+      <div id="tagBox" class="tag"><span id="tagBoxName" class="name">Box</span><span id="tagBoxXY" class="xy">—</span></div>
+      <div id="tagCylinder" class="tag"><span id="tagCylinderName" class="name">Cylinder</span><span id="tagCylinderXY" class="xy">—</span></div>
+      <div class="toolbar">
+        <button id="labelsBtn" class="kx-btn kx-btn-sm" type="button">Labels on</button>
+        <button id="occlusionBtn" class="kx-btn kx-btn-sm" type="button">Occlusion on</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="kx-stat"><span id="shown" class="kx-stat-value">—</span><span class="kx-stat-label">Labels shown</span></div>
+      <div class="kx-stat"><span id="behind" class="kx-stat-value">—</span><span class="kx-stat-label">Behind</span></div>
+      <div class="kx-stat"><span id="objects" class="kx-stat-value">—</span><span class="kx-stat-label">Objects</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Turntable</dt><dd id="turnInfo">—</dd>
+      <dt>Camera</dt><dd id="camInfo">—</dd>
+      <dt>Selected</dt><dd id="selInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Turntable">
+      <h2 class="card-title">Turntable</h2>
+      <div class="btn-row">
+        <button id="play" class="kx-btn kx-btn-sm" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button">Step 15°</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+      <p id="angle" class="info">Angle 0°</p>
+    </section>
+    <section class="panel kx-card" aria-label="Camera">
+      <h2 class="card-title">Camera</h2>
+      <div class="line"><span class="lab">Height</span><input id="camHeight" class="kx-range" type="range" min="1" max="8" step="1" value="4"><span id="camHeightVal" class="val">2.0 m</span></div>
+      <div class="line"><span class="lab">Field of view</span><input id="fov" class="kx-range" type="range" min="3" max="12" step="1" value="9"><span id="fovVal" class="val">45°</span></div>
+    </section>
+    <p id="msg" class="info">Click a label or an object to select it.</p>
+  </div>
+</div>
+</body>
+</html>

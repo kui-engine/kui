@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Entity Lifecycle</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* ECS 基础：扩展里有一个 ECS 世界（实体 = 带版本号的句柄，组件 = 挂在实体上的数据）。六个槽位对应六个实体：Spawn 建实体并挂 Transform + Renderable（Renderable 绑定一个盒子渲染实体），
+   Destroy 销毁实体（连带绑定的渲染实体），Transform / Renderable 按钮挂 / 摘组件，Raise 改 Transform 的高度。
+   页面上的读数全是向 ECS 读回的：Entities = ecsEntityCount，Matching = ecsQuery("Transform", "Renderable") 的数量，Boxes = getSceneStats 的渲染实体数；
+   实体清单里的名字 / 句柄 / 组件来自 ecsGetName / ecsIsAlive / ecsHasComponent；「Last destroyed」是销毁时留下的旧句柄：槽位再次 Spawn 会复用下标，但版本号变大（销毁时加一、再创建时再加一），旧句柄永远失效。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.legend { margin-left: var(--kx-space-2); font-weight: 400; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+.elist { display: flex; flex-direction: column; gap: 2px; }
+.erow { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px var(--kx-space-2); border-radius: var(--kx-radius-sm);
+        border: 1px solid transparent; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); cursor: pointer; }
+.erow:hover { background: var(--kx-inset); }
+.erow.selected { border-color: var(--kx-accent); background: var(--kx-accent-soft); }
+.erow .slot { flex: none; width: 14px; color: var(--kx-faint); }
+.erow .ename { flex: none; width: 54px; }
+.erow .eid { flex: none; width: 58px; }
+.erow .ecomp { flex: 1 1 0; min-width: 0; color: var(--kx-muted); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+.btn-row.tight .kx-btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.btn-row .sel { flex: none; width: 56px; text-align: center; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Entity Lifecycle</h1>
+    <p class="kx-subtitle">Create, destroy and query ECS entities and their components.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="status" class="kx-tag kx-tag-success">Loaded</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="entities" class="kx-stat-value">—</span><span class="kx-stat-label">Entities</span></div>
+      <div class="kx-stat"><span id="matching" class="kx-stat-value">—</span><span class="kx-stat-label">Matching</span></div>
+      <div class="kx-stat"><span id="boxes" class="kx-stat-value">—</span><span class="kx-stat-label">Boxes</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Selected</dt><dd id="selInfo">—</dd>
+      <dt>Query</dt><dd id="queryInfo">—</dd>
+      <dt>Destroyed</dt><dd id="deadInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Entities">
+      <h2 class="card-title">Entities <span class="legend">T Transform · R Renderable</span></h2>
+      <div class="elist">
+        <div id="row1" class="erow" role="button" tabindex="0"><span class="slot">1</span><span id="eName1" class="ename">—</span><span id="eId1" class="eid">—</span><span id="eComp1" class="ecomp">—</span></div>
+        <div id="row2" class="erow" role="button" tabindex="0"><span class="slot">2</span><span id="eName2" class="ename">—</span><span id="eId2" class="eid">—</span><span id="eComp2" class="ecomp">—</span></div>
+        <div id="row3" class="erow" role="button" tabindex="0"><span class="slot">3</span><span id="eName3" class="ename">—</span><span id="eId3" class="eid">—</span><span id="eComp3" class="ecomp">—</span></div>
+        <div id="row4" class="erow" role="button" tabindex="0"><span class="slot">4</span><span id="eName4" class="ename">—</span><span id="eId4" class="eid">—</span><span id="eComp4" class="ecomp">—</span></div>
+        <div id="row5" class="erow" role="button" tabindex="0"><span class="slot">5</span><span id="eName5" class="ename">—</span><span id="eId5" class="eid">—</span><span id="eComp5" class="ecomp">—</span></div>
+        <div id="row6" class="erow" role="button" tabindex="0"><span class="slot">6</span><span id="eName6" class="ename">—</span><span id="eId6" class="eid">—</span><span id="eComp6" class="ecomp">—</span></div>
+      </div>
+      <div class="btn-row">
+        <button id="prev" class="kx-btn kx-btn-sm" type="button">Previous</button>
+        <span id="selLabel" class="sel">1 / 6</span>
+        <button id="next" class="kx-btn kx-btn-sm" type="button">Next</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Lifecycle">
+      <h2 class="card-title">Lifecycle</h2>
+      <div class="btn-row">
+        <button id="spawn" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Spawn</button>
+        <button id="destroy" class="kx-btn kx-btn-sm kx-btn-danger" type="button">Destroy</button>
+        <button id="raise" class="kx-btn kx-btn-sm" type="button">Raise</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Components">
+      <h2 class="card-title">Components</h2>
+      <div class="btn-row tight">
+        <button id="toggleTransform" class="kx-btn kx-btn-sm" type="button">Remove Transform</button>
+        <button id="toggleRenderable" class="kx-btn kx-btn-sm" type="button">Remove Renderable</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

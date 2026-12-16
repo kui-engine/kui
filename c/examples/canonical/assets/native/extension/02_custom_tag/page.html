@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Custom Tag</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 扩展 kui_ext_hello 向文档注册了 <kui-hello> 这个标签：页面里写它、脚本 createElement 它、insertAdjacentHTML 解析它、cloneNode 复制它，得到的都是扩展管的元素——
+   每个实例有自己的属性（name、color）和自己的画面：扩展的 onPaint 往元素的内容盒里画，盒子多大：页面不写 CSS 就是扩展报告的固有尺寸（onIntrinsicSize，banner 180 x 36，即 medium），写了 CSS 就听页面的（右下的 Size 换 small / large 两档 CSS 尺寸，同一个实例立刻重画成新的大小）。
+   没注册的标签（<kui-unknown>）只是普通的未知元素：扩展看不见它。下面的 Registry 把「文档里有几个 <kui-hello>」与「扩展自己数到在场几个」两个数摆在一起。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage-row { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.create { flex: none; width: 300px; }
+.create .kx-field { margin: 0; }
+.fields { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.fields .grow { flex: 1 1 0; min-width: 0; }
+.fields .narrow { flex: none; width: 112px; }
+.fields .kx-input, .fields .kx-select { width: 100%; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.btns .kx-btn { padding-left: var(--kx-space-2); padding-right: var(--kx-space-2); }
+.inst { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#stage { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: var(--kx-space-2); padding: var(--kx-space-2); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); overflow: auto; }
+#stage kui-hello { display: block; cursor: pointer; }
+#stage.s-sm kui-hello { width: 120px; height: 28px; }
+#stage.s-lg kui-hello { width: 240px; height: 48px; }
+.plain { padding: 6px 10px; border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); color: var(--kx-muted); font-size: var(--kx-text-sm); }
+.registry { flex: none; display: flex; flex-direction: row; gap: var(--kx-space-4); align-items: flex-start; }
+.registry .facts { flex: none; width: 300px; display: grid; grid-template-columns: 124px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; align-content: start; }
+.registry dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.registry dd { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+#owner { display: block; width: 100%; }
+.listwrap { flex: 1 1 0; min-width: 0; }
+.list { height: 104px; margin: 0; }
+.opts { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-3); }
+.opts .size { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.opts .kx-select { width: 112px; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Custom Tag</h1>
+    <p class="kx-subtitle">A tag registered by an extension: four ways to create it, one inert unregistered tag.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage-row">
+  <section class="create panel kx-card" aria-label="Create">
+    <h2 class="card-title">Create an instance</h2>
+    <div class="fields">
+      <div class="kx-field grow">
+        <label class="kx-label" for="name">name</label>
+        <input id="name" class="kx-input" type="text" value="Ada" spellcheck="false">
+      </div>
+      <div class="kx-field narrow">
+        <label class="kx-label" for="color">color</label>
+        <select id="color" class="kx-select">
+          <option value="teal">teal</option>
+          <option value="blue">blue</option>
+          <option value="green">green</option>
+          <option value="orange">orange</option>
+          <option value="red">red</option>
+          <option value="purple">purple</option>
+          <option value="slate">slate</option>
+        </select>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="addDom" class="kx-btn kx-btn-primary" type="button">createElement</button>
+      <button id="addMarkup" class="kx-btn" type="button">insertAdjacentHTML</button>
+      <button id="addClone" class="kx-btn" type="button">cloneNode(true)</button>
+      <button id="addUnknown" class="kx-btn" type="button">Unregistered tag</button>
+    </div>
+    <p class="hint">The first three make a registered &lt;kui-hello&gt; (cloneNode copies the last one); the fourth makes a tag nobody registered.</p>
+  </section>
+  <section class="inst panel kx-card" aria-label="Instances">
+    <h2 class="card-title">Instances <span class="kx-muted">(click one to remove it)</span></h2>
+    <div id="stage" class="s-md"><kui-hello id="h1" name="Ada" color="teal" data-via="markup"></kui-hello></div>
+    <div class="opts">
+      <label class="size">Size
+        <select id="size" class="kx-select">
+          <option value="sm">small 120 x 28</option>
+          <option value="md" selected>medium 180 x 36</option>
+          <option value="lg">large 240 x 48</option>
+        </select>
+      </label>
+      <button id="clear" class="kx-btn kx-btn-sm" type="button">Clear all</button>
+    </div>
+  </section>
+</div>
+<section class="registry panel kx-card" aria-label="Registry">
+  <dl class="facts">
+    <dt>In the DOM</dt><dd id="inDom">—</dd>
+    <dt>Extension sees</dt><dd id="seen">—</dd>
+    <dt>Unregistered</dt><dd id="unregistered">—</dd>
+    <dt>Created by host</dt><dd id="created">—</dd>
+  </dl>
+  <div class="listwrap">
+    <kui-hello id="owner" name="Registered by kui_ext_hello" color="slate" data-via="markup"></kui-hello>
+    <div id="list" class="kx-log list" role="log"></div>
+  </div>
+</section>
+</body>
+</html>

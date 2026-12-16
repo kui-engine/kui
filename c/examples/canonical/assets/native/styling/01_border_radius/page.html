@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Border Radius</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：border-radius——四个角各自的半径（简写按顺时针 左上 右上 右下 左下）、px 与 % 两种单位、椭圆角（斜杠后面写纵向半径）、
+   相邻两角半径之和超过边长时四个半径整体等比缩小、有边框时内圈半径 = 外圈半径 − 边框宽度，以及 overflow: hidden 把子元素裁成圆角。
+   #rb 是被演示的盒子，里面的 #rc 是占上半部分的橙色子块（它自己没有圆角，上面两个角的圆弧是父盒子裁出来的）。
+   右边的控件把半径写成 #rb 的内联 border-radius 简写，左下角的读数是引擎给出的四个角的计算值，以及按规则算出的「相邻角重叠时的缩小比例」。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; display: flex; align-items: center; justify-content: center; height: 220px; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.rb { position: relative; width: 180px; height: 120px; box-sizing: border-box; overflow: hidden; background: var(--kx-demo-1); border-style: solid; border-color: var(--kx-demo-5); border-width: 0; }
+.rc { height: 50%; background: var(--kx-demo-3); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 170px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.pair { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.pair .kx-field { flex: 1; min-width: 0; }
+.pair .kx-field.narrow { flex: 0 0 72px; }
+.side .kx-stack { gap: 8px; }
+.side .kx-check { font-size: var(--kx-text-sm); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Border Radius</h1>
+    <p class="kx-subtitle">Round each corner on its own, in px or %, circular or elliptical.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">One box, four corners</h2>
+    <div id="stage" class="stage">
+      <div id="rb" class="rb"><div id="rc" class="rc"></div></div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">top-left · top-right</span><span id="rTop" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">bottom-right · bottom-left</span><span id="rBottom" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">neighbours overlap</span><span id="rScale" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Corners</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="tl">Top-left: <span id="tlValue" class="kx-mono">40</span></label>
+          <input id="tl" class="kx-range" type="range" min="0" max="50" step="5" value="40">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="tr">Top-right: <span id="trValue" class="kx-mono">0</span></label>
+          <input id="tr" class="kx-range" type="range" min="0" max="50" step="5" value="0">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="br">Bottom-right: <span id="brValue" class="kx-mono">40</span></label>
+          <input id="br" class="kx-range" type="range" min="0" max="50" step="5" value="40">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="bl">Bottom-left: <span id="blValue" class="kx-mono">0</span></label>
+          <input id="bl" class="kx-range" type="range" min="0" max="50" step="5" value="0">
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Box</h2>
+      <div class="kx-stack">
+        <div class="pair">
+          <div class="kx-field narrow">
+            <label class="kx-label" for="unit">Unit</label>
+            <select id="unit" class="kx-select sm">
+              <option value="px" selected>px</option>
+              <option value="%">%</option>
+            </select>
+          </div>
+          <div class="kx-field">
+            <label class="kx-label" for="size">Size</label>
+            <select id="size" class="kx-select sm">
+              <option value="180x120" selected>180 × 120</option>
+              <option value="120x120">120 × 120</option>
+              <option value="180x60">180 × 60</option>
+            </select>
+          </div>
+        </div>
+        <label class="kx-check"><input id="ell" type="checkbox"> Elliptical (vertical = half)</label>
+        <label class="kx-check"><input id="bd" type="checkbox"> Border (8px)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

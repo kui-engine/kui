@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — ECS Components</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* ECS 组件：行为由「实体带了哪些组件、组件里的数据是什么」决定。一个木箱实体（Transform + Renderable，可再挂 Spin / Bob / Velocity）与一个落球实体（Transform + Renderable + RigidBody）：
+   勾选 = ecsAddComponent / ecsRemoveComponent，改滑块或下拉 = 用新数据覆盖同名组件。系统按帧推动（宿主每帧 stepPhysics(1) + ecsStep(1/60)；Pause 后 Step / Step x10 精确走帧）。
+   左边的读数全是 ecsGetComponent / ecsHasComponent 读回的组件数据：木箱带哪些组件、Transform、Spin（转轴与角速度）、Bob（振幅、频率、累计时间）、Velocity（速度与边界）；
+   落球一行对比 Transform 里的高度与刚体（getRigidbodyPosition）的真实高度：摘掉 RigidBody 组件，PhysicsSync 不再管它，Transform 停住而刚体照落。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 58px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; padding-top: 3px; padding-bottom: 3px; }
+.info { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.line .kx-check { flex: 1 1 0; font-weight: 600; }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+.btn-row.tight .kx-btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">ECS Components</h1>
+    <p class="kx-subtitle">Attach, edit and remove component data; the systems pick it up.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Running</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <dl class="facts">
+      <dt>Crate</dt><dd id="compInfo">—</dd>
+      <dt>Transform</dt><dd id="posInfo">—</dd>
+      <dt>Spin</dt><dd id="spinInfo">—</dd>
+      <dt>Bob</dt><dd id="bobInfo">—</dd>
+      <dt>Velocity</dt><dd id="velInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation</h2>
+      <div class="btn-row tight">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button" disabled>Step x10</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Crate components">
+      <h2 class="card-title">Crate components</h2>
+      <div class="line"><label class="kx-check"><input id="chkSpin" type="checkbox" checked> Spin</label>
+        <select id="spinAxis" class="kx-select" aria-label="Spin axis">
+          <option value="x">Axis X</option>
+          <option value="y" selected>Axis Y</option>
+          <option value="z">Axis Z</option>
+        </select></div>
+      <div class="line"><span class="lab">Speed</span><input id="spinSpeed" class="kx-range" type="range" min="-8" max="8" step="1" value="3"><span id="spinSpeedVal" class="val">1.5 r/s</span></div>
+      <div class="line"><label class="kx-check"><input id="chkBob" type="checkbox"> Bob</label></div>
+      <div class="line"><span class="lab">Amplitude</span><input id="bobAmp" class="kx-range" type="range" min="1" max="10" step="1" value="5"><span id="bobAmpVal" class="val">0.5 m</span></div>
+      <div class="line"><span class="lab">Frequency</span><input id="bobFreq" class="kx-range" type="range" min="1" max="8" step="1" value="4"><span id="bobFreqVal" class="val">1.00 Hz</span></div>
+      <div class="line"><label class="kx-check"><input id="chkVel" type="checkbox"> Velocity</label></div>
+      <div class="line"><span class="lab">Speed</span><input id="velX" class="kx-range" type="range" min="-6" max="6" step="1" value="2"><span id="velXVal" class="val">1.0 m/s</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Ball">
+      <h2 class="card-title">Ball</h2>
+      <div class="line"><label class="kx-check"><input id="chkBody" type="checkbox" checked> RigidBody</label>
+        <button id="drop" class="kx-btn kx-btn-sm" type="button">Drop again</button></div>
+      <p id="ballInfo" class="info">—</p>
+    </section>
+  </div>
+</div>
+</body>
+</html>

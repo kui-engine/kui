@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Theme Switching</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示主题是怎么来的：所有颜色都是 var(--kx-*)，主题只是根元素上的 data-theme 属性；
+   再在根元素的内联样式里覆盖 --kx-accent / --kx-accent-soft，就能不改主题只换强调色。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.pv-head { justify-content: space-between; align-items: center; margin-bottom: var(--kx-space-2); }
+.pv-title { font-size: var(--kx-text-lg); font-weight: 700; color: var(--kx-text); }
+.pv-text { margin: 0 0 var(--kx-space-3) 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.pv-actions { gap: var(--kx-space-2); margin-bottom: var(--kx-space-3); }
+.src { padding: var(--kx-space-3); background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); line-height: 1.7; color: var(--kx-muted); }
+.src-line { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.src-key { color: var(--kx-faint); width: 96px; }
+.src-val { color: var(--kx-text); }
+.swatches { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.swatch { width: 30px; height: 30px; border-radius: 15px; border: 2px solid var(--kx-border-strong); padding: 0; cursor: pointer; }
+.swatch-on { border-color: var(--kx-text); }
+.sw-default { background: var(--kx-border-strong); }
+.sw-orange { background: #f97316; }
+.sw-green { background: #10b981; }
+.sw-pink { background: #ec4899; }
+.sw-violet { background: #8b5cf6; }
+.seg { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.seg .kx-btn { flex: 1; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Theme Switching</h1>
+    <p class="kx-subtitle">A theme is one attribute on the root element; every colour below is a --kx-* variable that attribute re-points.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section id="preview" class="kx-card">
+      <h2 class="kx-card-title">Preview</h2>
+      <div class="kx-row pv-head">
+        <span class="pv-title">Quarterly report</span>
+        <span id="pvTag" class="kx-tag kx-tag-accent">draft</span>
+      </div>
+      <p class="pv-text">Cards, buttons, tags and inputs take their colours from the theme; nothing here is styled per theme.</p>
+      <div class="kx-row pv-actions">
+        <button id="pvSave" class="kx-btn kx-btn-primary" type="button">Save</button>
+        <button class="kx-btn" type="button">Cancel</button>
+        <span class="kx-tag kx-tag-success">ok</span>
+        <span class="kx-tag kx-tag-danger">late</span>
+      </div>
+      <input class="kx-input" type="text" value="Search reports">
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Read back</h2>
+      <div class="src">
+        <div class="src-line"><span class="src-key">html</span><span id="srcTheme" class="src-val">&lt;html data-theme="dark"&gt;</span></div>
+        <div class="src-line"><span class="src-key">--kx-accent</span><span id="srcAccent" class="src-val">from the theme</span></div>
+        <div class="src-line"><span class="src-key">card</span><span id="srcCard" class="src-val">background-color</span></div>
+        <div class="src-line"><span class="src-key">draft tag</span><span id="srcTag" class="src-val">color</span></div>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Theme</h2>
+      <div class="kx-stack">
+        <div class="seg">
+          <button id="themeDark" class="kx-btn kx-btn-primary" type="button">Dark</button>
+          <button id="themeLight" class="kx-btn" type="button">Light</button>
+        </div>
+        <div class="kx-field">
+          <span class="kx-label">Accent override</span>
+          <div class="swatches">
+            <button id="accDefault" class="swatch sw-default swatch-on" type="button" title="theme default"></button>
+            <button id="accOrange" class="swatch sw-orange" type="button" title="orange"></button>
+            <button id="accGreen" class="swatch sw-green" type="button" title="green"></button>
+            <button id="accPink" class="swatch sw-pink" type="button" title="pink"></button>
+            <button id="accViolet" class="swatch sw-violet" type="button" title="violet"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <div id="log" class="kx-log">#1 start</div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

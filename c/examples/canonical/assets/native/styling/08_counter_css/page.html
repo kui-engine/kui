@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — CSS Counters</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：CSS 计数器——counter-reset 让一个容器开始数数（可以带起始值）、counter-increment 让每个条目加一（可以带步长）、
+   content: counter(名字, 样式) 在 ::before 里画出当前的数（十进制 / 补零 / 罗马数字 / 字母）、counters(名字, ".") 把嵌套的每一层连起来（1.1、2.3.1）。
+   左边是编号步骤：下拉改编号样式（类名决定用哪条 content 规则）、起始值（写在容器的内联 counter-reset 上）、步长（写在每个条目的内联 counter-increment 上），按钮增减条目；
+   右边是文档大纲：嵌套列表用 counters() 画出 1、1.1、1.2、2 这样的层级编号，按钮加章 / 加节。
+   生成的编号文字不在 DOM 里，宿主读不到文字本身，所以量它占的宽度：每个标签是等宽字体的行内块，条目文字（.t）的 x 减去条目的 x 就是标签占的宽度，
+   除以同一字体下一个字符的宽度（#ruler 量出来的）得到「标签有几个字符」——罗马数字 VIII. 比 8. 长，起始值 99 数到 100 时标签多出一位。 */
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.list { display: block; height: 164px; overflow: auto; margin: 0; padding: 0; list-style: none; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.steps { counter-reset: step; padding: 0 10px; }
+.steps li { counter-increment: step; display: block; padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 20px; color: var(--kx-text); }
+.steps li:last-child { border-bottom: none; }
+.steps li::before { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 10px; background: var(--kx-accent-soft); color: var(--kx-accent); font-family: var(--kx-font-mono); font-size: 12px; font-weight: 700; line-height: 20px; }
+.fmt-decimal li::before { content: counter(step) "."; }
+.fmt-zero li::before { content: counter(step, decimal-leading-zero) "."; }
+.fmt-roman li::before { content: counter(step, upper-roman) "."; }
+.fmt-alpha li::before { content: counter(step, upper-alpha) "."; }
+.outline { counter-reset: sec; padding: 8px 10px; }
+.outline ul { counter-reset: sec; list-style: none; margin: 0; padding: 0 0 0 20px; }
+.outline li { counter-increment: sec; display: block; padding: 2px 0; font-size: var(--kx-text-sm); line-height: 20px; color: var(--kx-text); }
+.outline li::before { content: counters(sec, ".") "."; display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 10px; background: var(--kx-accent-soft); color: var(--kx-accent); font-family: var(--kx-font-mono); font-size: 12px; font-weight: 700; line-height: 20px; }
+.ruler { position: absolute; left: -9999px; top: 0; font-family: var(--kx-font-mono); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 150px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.trio { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-3); margin-top: var(--kx-space-3); }
+.btns { display: flex; flex-direction: row; gap: var(--kx-space-2); margin-top: var(--kx-space-3); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">CSS Counters</h1>
+    <p class="kx-subtitle">Numbering made by CSS: counter-reset, counter-increment, counter() and counters().</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<span id="ruler" class="ruler">0000000000</span>
+<main class="kx-split">
+  <section class="kx-card col">
+    <h2 class="kx-card-title">Numbered steps</h2>
+    <ol id="steps" class="list steps fmt-decimal" style="counter-reset: step 0">
+      <li id="st0" style="counter-increment: step 1"><span id="st0t" class="t">Initialize the platform</span></li>
+      <li id="st1" style="counter-increment: step 1"><span id="st1t" class="t">Create a window</span></li>
+      <li id="st2" style="counter-increment: step 1"><span id="st2t" class="t">Load the HTML</span></li>
+      <li id="st3" style="counter-increment: step 1"><span id="st3t" class="t">Parse the CSS</span></li>
+      <li id="st4" style="counter-increment: step 1"><span id="st4t" class="t">Compute the layout</span></li>
+    </ol>
+    <div class="trio">
+      <div class="kx-field">
+        <label class="kx-label" for="fmt">Numbers as</label>
+        <select id="fmt" class="kx-select sm">
+          <option value="decimal" selected>1, 2, 3</option>
+          <option value="zero">01, 02, 03</option>
+          <option value="roman">I, II, III</option>
+          <option value="alpha">A, B, C</option>
+        </select>
+      </div>
+      <div class="kx-field">
+        <label class="kx-label" for="start">Start at</label>
+        <select id="start" class="kx-select sm">
+          <option value="1" selected>1</option>
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="99">99</option>
+        </select>
+      </div>
+      <div class="kx-field">
+        <label class="kx-label" for="by">Count by</label>
+        <select id="by" class="kx-select sm">
+          <option value="1" selected>1</option>
+          <option value="2">2</option>
+          <option value="5">5</option>
+          <option value="10">10</option>
+        </select>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="addStep" class="kx-btn kx-btn-sm" type="button">Add step</button>
+      <button id="delStep" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Remove last</button>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Steps</span><span id="rSteps" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Longest label</span><span id="rLabel" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <section class="kx-card col">
+    <h2 class="kx-card-title">Outline</h2>
+    <ol id="outline" class="list outline">
+      <li id="ch0"><span id="ch0t" class="t">Chapter</span>
+        <ul>
+          <li id="ch0s0"><span id="ch0s0t" class="t">Section</span></li>
+          <li id="ch0s1"><span id="ch0s1t" class="t">Section</span></li>
+        </ul>
+      </li>
+      <li id="ch1"><span id="ch1t" class="t">Chapter</span></li>
+    </ol>
+    <div class="btns">
+      <button id="addChapter" class="kx-btn kx-btn-sm" type="button">Add chapter</button>
+      <button id="addSection" class="kx-btn kx-btn-sm" type="button">Add section</button>
+      <button id="delOutline" class="kx-btn kx-btn-sm kx-btn-ghost" type="button">Remove last</button>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">Chapters</span><span id="rChapters" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Sections</span><span id="rSections" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">Longest label</span><span id="rOutLabel" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

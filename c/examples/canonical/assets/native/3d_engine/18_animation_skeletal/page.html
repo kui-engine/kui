@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Skeletal Animation</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 骨骼动画（蒙皮）：一根带 5 个关节的蒙皮圆管（createSkinnedTube），关节 k 的父关节是 k-1；每一帧宿主按公式给关节 1～4 设局部旋转（setJointTransform，绕 Z 弯曲）：
+   第 k 个关节的角度 = Bias + Amplitude x sin(2π x Frequency x t - k x Lag)（行波），顶点按权重跟着骨骼走。
+   宿主自己掌管帧循环（每帧 t 加 1/60 秒）：Run / Pause，Step / Step x10 精确走 1 / 10 帧，Reset 回到第 0 帧。读数是向扩展读回的真实状态：
+   种类与关节数 = getEntityKind / getJointCount，Joint 1～4 的世界位置 = getJointWorldPosition（含整根管子的位置、关节层级一路累乘的结果），Frames 是宿主推过的帧数。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 76px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); align-items: center; }
+.btn-row .kx-btn { flex: 1 1 0; }
+.btn-row.tight .kx-btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Skeletal Animation</h1>
+    <p class="kx-subtitle">A skinned tube follows a five-joint skeleton driven frame by frame.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Running</span> <span id="skinInfo" class="kx-tag kx-tag-info">—</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <dl class="facts">
+      <dt>Frames</dt><dd id="framesInfo">—</dd>
+      <dt>Joint 1</dt><dd id="j1Info">—</dd>
+      <dt>Joint 2</dt><dd id="j2Info">—</dd>
+      <dt>Joint 3</dt><dd id="j3Info">—</dd>
+      <dt>Joint 4</dt><dd id="j4Info">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation</h2>
+      <div class="btn-row tight">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button" disabled>Step x10</button>
+        <button id="reset" class="kx-btn kx-btn-sm" type="button">Reset</button>
+      </div>
+    </section>
+    <section class="panel kx-card" aria-label="Pose">
+      <h2 class="card-title">Joint angles</h2>
+      <div class="line"><span class="lab">Bias</span><input id="bias" class="kx-range" type="range" min="-4" max="4" step="1" value="0"><span id="biasVal" class="val">0°</span></div>
+      <div class="line"><span class="lab">Amplitude</span><input id="amp" class="kx-range" type="range" min="0" max="6" step="1" value="3"><span id="ampVal" class="val">30°</span></div>
+      <div class="line"><span class="lab">Frequency</span><input id="freq" class="kx-range" type="range" min="1" max="6" step="1" value="4"><span id="freqVal" class="val">1.00 Hz</span></div>
+      <div class="line"><span class="lab">Lag</span><input id="lag" class="kx-range" type="range" min="0" max="6" step="1" value="2"><span id="lagVal" class="val">30°</span></div>
+    </section>
+    <section class="panel kx-card" aria-label="Presets">
+      <h2 class="card-title">Presets</h2>
+      <div class="btn-row">
+        <button id="presetStraight" class="kx-btn kx-btn-sm" type="button">Straight</button>
+        <button id="presetCurl" class="kx-btn kx-btn-sm" type="button">Curl</button>
+        <button id="presetWave" class="kx-btn kx-btn-sm" type="button">Wave</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

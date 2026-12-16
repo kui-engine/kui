@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Hot Reload</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 热重载：宿主每 250ms 看一眼两个文件（theme.css、card.html）的修改时间与大小，变了就重新读进来：CSS 换进预览里的 style 元素、HTML 换进预览卡片，
+   窗口不重启、不重新载入页面。「Act as your editor」里的按钮替你把文件改一遍；也可以在真正的编辑器里打开这两个文件（路径写在左上角）改了存盘。 */
+body.kx-page { display: flex; flex-direction: column; gap: var(--kx-space-3); height: 100vh; }
+.top { flex: none; display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--kx-space-3); }
+.top .kx-title { font-size: 22px; }
+.lead { margin: var(--kx-space-1) 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); max-width: 520px; }
+.top-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--kx-space-2); }
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.left { flex: none; width: 330px; display: flex; flex-direction: column; gap: var(--kx-space-3); min-height: 0; }
+.right { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.kx-card-title { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-md); }
+.files, .edit { flex: none; padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.folder { margin: 0; padding: 4px 8px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); font-family: var(--kx-font-mono); font-size: 11px; color: var(--kx-muted); overflow-wrap: anywhere; }
+.file { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.file .fname { flex: 1 1 0; min-width: 0; font-family: var(--kx-font-mono); color: var(--kx-text); }
+.file .fstate { flex: none; width: 58px; color: var(--kx-muted); font-size: var(--kx-text-xs); }
+.file .fstate.is-missing { color: var(--kx-danger); }
+.file .floads { flex: none; width: 54px; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.file .floads b { color: var(--kx-accent); font-family: var(--kx-font-mono); }
+.bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2); }
+.grid2 .kx-btn { width: 100%; padding-left: var(--kx-space-2); padding-right: var(--kx-space-2); }
+.preview { flex: none; padding: var(--kx-space-3) var(--kx-space-4); }
+.stage { padding: var(--kx-space-3); background: var(--kx-inset); border: 1px dashed var(--kx-border-strong); border-radius: var(--kx-radius-sm); }
+.logcard { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); }
+.logcard .kx-log { flex: 1 1 0; min-height: 48px; height: auto; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+
+/* 预览：theme.css 与 card.html 这两个文件的内容就是下面这张卡片的样式与内容；换主题按钮不影响它（它的颜色全由 theme.css 给） */
+.hot-card { padding: 12px; border-radius: 8px; background: #334155; color: #e2e8f0; }
+.hot-title { margin: 0 0 6px 0; font-size: 16px; }
+.hot-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #94a3b8; color: #0f172a; font-size: 11px; font-weight: 700; }
+</style>
+</head>
+<body class="kx-page">
+<header class="top">
+  <div>
+    <h1 class="kx-title">Hot Reload</h1>
+    <p class="lead">The window re-reads a stylesheet and an HTML file as soon as they change on disk. No restart, no page reload.</p>
+  </div>
+  <div class="top-actions">
+    <span id="watchState" class="kx-tag kx-tag-success">Watching</span>
+    <button id="themeBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Light theme</button>
+  </div>
+</header>
+<main class="cols">
+  <div class="left">
+    <section class="files kx-card" aria-label="Watched files">
+      <h2 class="kx-card-title">Watched files</h2>
+      <p id="folder" class="folder">—</p>
+      <div class="file"><span class="fname">theme.css</span><span class="kx-tag kx-tag-info">CSS</span><span id="cssState" class="fstate">—</span><span class="floads">loads <b id="cssLoads">0</b></span></div>
+      <div class="file"><span class="fname">card.html</span><span class="kx-tag kx-tag-accent">HTML</span><span id="htmlState" class="fstate">—</span><span class="floads">loads <b id="htmlLoads">0</b></span></div>
+      <div class="bar">
+        <label class="kx-check"><input id="watchToggle" type="checkbox" checked> Watch for changes</label>
+        <button id="reloadBtn" class="kx-btn kx-btn-sm" type="button">Reload now</button>
+      </div>
+    </section>
+    <section class="edit kx-card" aria-label="Act as your editor">
+      <h2 class="kx-card-title">Act as your editor</h2>
+      <div class="grid2">
+        <button id="editCss" class="kx-btn kx-btn-sm" type="button">Edit theme.css</button>
+        <button id="editHtml" class="kx-btn kx-btn-sm" type="button">Edit card.html</button>
+      </div>
+      <button id="restoreBtn" class="kx-btn kx-btn-ghost kx-btn-sm" type="button">Restore the sample files</button>
+      <p class="hint">Or open the files in your own editor, change a colour or a word and save.</p>
+    </section>
+  </div>
+  <div class="right">
+    <section class="preview kx-card" aria-label="Live preview">
+      <h2 class="kx-card-title">Live preview</h2>
+      <div class="stage">
+        <style id="live"></style>
+        <div id="hotCard" class="hot-card"><div id="preview"></div></div>
+      </div>
+    </section>
+    <section class="logcard kx-card" aria-label="Reload log">
+      <h2 class="kx-card-title">Reload log</h2>
+      <div id="log" class="kx-log" role="log">Nothing yet.</div>
+    </section>
+  </div>
+</main>
+<!-- 三份样例内容（宿主把它们当作「编辑器存盘」写进文件；textarea 里的文字原样不解析） -->
+<textarea id="cssV0" hidden>.hot-card { background: #0c4a6e; color: #e0f2fe; border-radius: 8px; }
+.hot-title { color: #7dd3fc; font-size: 18px; }
+.hot-badge { background: #0ea5e9; color: #082f49; }
+</textarea>
+<textarea id="cssV1" hidden>.hot-card { background: #14532d; color: #dcfce7; border-radius: 2px; }
+.hot-title { color: #86efac; font-size: 22px; letter-spacing: 1px; }
+.hot-badge { background: #22c55e; color: #052e16; }
+/* forest */
+</textarea>
+<textarea id="cssV2" hidden>.hot-card { background: #7c2d12; color: #ffedd5; border-radius: 24px; }
+.hot-title { color: #fdba74; font-size: 16px; text-transform: uppercase; }
+.hot-badge { background: #f97316; color: #431407; }
+/* sunset, rounder and louder */
+</textarea>
+<textarea id="htmlV0" hidden><h3 class="hot-title">Hot reload</h3>
+<p>This card is the file <b>card.html</b>.</p>
+<span class="hot-badge">v1</span>
+</textarea>
+<textarea id="htmlV1" hidden><h3 class="hot-title">Saved again</h3>
+<p>The words changed, the window did not restart.</p>
+<p><i>Second edit.</i></p>
+<span class="hot-badge">v2</span>
+</textarea>
+<textarea id="htmlV2" hidden><h3 class="hot-title">Third time</h3>
+<ul><li>HTML changes</li><li>CSS changes</li><li>nothing else does</li></ul>
+<span class="hot-badge">v3</span>
+</textarea>
+</body>
+</html>

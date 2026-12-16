@@ -30,6 +30,7 @@
 #include <kui/dom/mutation_observer.h>
 #include <kui/dom/node.h>
 #include <kui/dom/resize_observer.h>
+#include <kui/layout/layout_box.h>
 #include <kui/router/router.h>
 
 #include <algorithm>
@@ -677,8 +678,13 @@ KuiStatus kui_resize_observer_create(KuiResizeFn fn, void* user_data,
                 item.content_height = entry.contentBoxSize.blockSize;
                 item.border_width = entry.borderBoxSize.inlineSize;
                 item.border_height = entry.borderBoxSize.blockSize;
-                item.content_x = entry.contentRectX;
-                item.content_y = entry.contentRectY;
+                // kui_c.h：content_x / content_y 是内容盒在 border box 里的偏移（border + padding）。
+                // 原生的 contentRectX / contentRectY 按 W3C 是相对 padding box 的偏移（只有 padding），
+                // 语义不同，这里补上边框宽。回调与量尺寸在同一次布局后同步发生，盒还是量尺寸时那一个。
+                const kui::LayoutBox* box = entry.target ? entry.target->layoutBox() : nullptr;
+                const kui::EdgeInsets border = box ? box->resolvedBorder() : kui::EdgeInsets{};
+                item.content_x = entry.contentRectX + border.left;
+                item.content_y = entry.contentRectY + border.top;
                 out.push_back(item);
             }
             CallbackScope<KuiObserver> scope(self);

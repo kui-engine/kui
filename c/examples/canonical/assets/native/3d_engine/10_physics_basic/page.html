@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Basic Physics</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 基础物理：一个球在重力下落到一块静态平面上（Bullet）。球是一个刚体（createRigidbody）链接着一个渲染实体（linkRigidbody），物理每一步都把位姿写回渲染实体。
+   物理在扩展里按固定步长 1/60 秒推进；暂停（setPhysicsPaused）后 Step / Step x10 用 stepPhysics 精确走 1 / 10 步，所以任何时刻的高度和速度都可以确定地读。
+   页面上的 Height / Velocity 是向扩展读回的刚体状态（getRigidbodyPosition / getLinearVelocity），Gravity 是 getGravity，Physics 一行是 getPhysicsStats，
+   Render 是链接的渲染实体的世界位置（getEntityTransform），应该与刚体高度一致。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--kx-space-2); padding: var(--kx-space-3) var(--kx-space-4); }
+.view-card { flex: none; width: 418px; gap: var(--kx-space-2); }
+.side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.card-title { margin: 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+kui-3d-view { display: block; border-radius: var(--kx-radius-sm); }
+.stats { display: flex; flex-direction: row; gap: var(--kx-space-3); }
+.stats .kx-stat { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: 62px 1fr; gap: var(--kx-space-1) var(--kx-space-3); margin: 0; }
+.facts dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-faint); }
+.facts dd { margin: 0; min-width: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow-wrap: anywhere; }
+.line { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.line .lab { flex: none; width: 62px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.line .kx-range { flex: 1 1 0; min-width: 0; }
+.line .kx-select { flex: 1 1 0; min-width: 0; }
+.line .val { flex: none; width: 56px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.btn-row { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.btn-row .kx-btn { flex: 1 1 0; }
+.hint { margin: 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Basic Physics</h1>
+    <p class="kx-subtitle">A ball falling under gravity onto a static plane (Bullet).</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="work">
+  <section class="view-card panel kx-card" aria-label="Scene">
+    <h2 class="card-title">Scene <span id="state" class="kx-tag kx-tag-success">Running</span></h2>
+    <kui-3d-view id="view3d" width="384" height="288"></kui-3d-view>
+    <div class="stats">
+      <div class="kx-stat"><span id="posY" class="kx-stat-value">—</span><span class="kx-stat-label">Height (m)</span></div>
+      <div class="kx-stat"><span id="velY" class="kx-stat-value">—</span><span class="kx-stat-label">Velocity (m/s)</span></div>
+      <div class="kx-stat"><span id="phase" class="kx-stat-value">—</span><span class="kx-stat-label">Status</span></div>
+    </div>
+    <dl class="facts">
+      <dt>Gravity</dt><dd id="gravityInfo">—</dd>
+      <dt>Physics</dt><dd id="statsInfo">—</dd>
+      <dt>Render</dt><dd id="renderInfo">—</dd>
+    </dl>
+  </section>
+  <div class="side">
+    <section class="panel kx-card" aria-label="Simulation">
+      <h2 class="card-title">Simulation</h2>
+      <div class="btn-row">
+        <button id="toggle" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Pause</button>
+        <button id="step" class="kx-btn kx-btn-sm" type="button" disabled>Step</button>
+        <button id="step10" class="kx-btn kx-btn-sm" type="button" disabled>Step x10</button>
+      </div>
+      <p class="hint">Pause to advance the world by exactly 1/60 s per step.</p>
+    </section>
+    <section class="panel kx-card" aria-label="Drop">
+      <h2 class="card-title">Drop</h2>
+      <div class="line"><span class="lab">Height</span><input id="height" class="kx-range" type="range" min="1" max="8" step="1" value="5"><span id="heightVal" class="val">5.0 m</span></div>
+      <div class="line"><span class="lab">Gravity</span>
+        <select id="gravity" class="kx-select" aria-label="Gravity">
+          <option value="earth" selected>Earth 9.81</option>
+          <option value="moon">Moon 1.62</option>
+          <option value="jupiter">Jupiter 24.79</option>
+          <option value="zero">Zero</option>
+        </select></div>
+      <div class="btn-row">
+        <button id="drop" class="kx-btn kx-btn-sm kx-btn-primary" type="button">Drop again</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

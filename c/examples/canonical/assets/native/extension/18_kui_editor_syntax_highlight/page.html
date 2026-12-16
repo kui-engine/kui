@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Syntax Highlighting</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 编辑器的语法高亮来自 tree-sitter：每种语言一套语法，解析出来的每一段文字归到一种类别（关键字 kw、函数 fn、类型 type、字符串 str、数字 num、注释 cmt……），再按主题上色。
+   右边 Caret line 是编辑器对光标所在行的真实分类（getLineTokens），点编辑器里别的行它就跟着变。括号配色（rainbow brackets）按嵌套深度给括号上色，但注释和字符串里的括号不是代码，
+   保持注释 / 字符串的颜色——右下角列出这一行每个括号：代码里的写嵌套深度（彩虹色按深度轮换），「in comment」「in string」就是被跳过、保持原色的。选「Plain text」看没有高亮是什么样子。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.bar .grp { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.bar .lab { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.bar .kx-select { width: 140px; }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.side { flex: 0 0 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.insp { padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); min-height: 0; }
+.insp.grow { flex: 1 1 0; }
+.insp .head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.insp .kx-card-title { margin: 0; }
+#lineText { margin: 0; padding: var(--kx-space-2); border-radius: var(--kx-radius-sm); background: var(--kx-inset); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); white-space: pre; overflow: hidden; }
+.rows { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.rowi { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--kx-space-2); font-size: var(--kx-text-sm); }
+.rowi code { font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); overflow: hidden; white-space: pre; }
+.rowi .kx-tag { flex: none; }
+.empty { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Syntax Highlighting</h1>
+    <p class="kx-subtitle">Tree-sitter classifies every run of text; the panel shows what the editor decided for the caret line.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Highlighting options">
+  <div class="grp"><label class="lab" for="lang">Language</label>
+    <select id="lang" class="kx-select">
+      <option value="js" selected>JavaScript</option>
+      <option value="py">Python</option>
+      <option value="c">C</option>
+      <option value="lua">Lua</option>
+      <option value="plain">Plain text</option>
+    </select></div>
+  <div class="grp"><label class="kx-check"><input id="rainbow" type="checkbox" checked> Rainbow brackets</label></div>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="side">
+    <section class="insp grow kx-card" aria-label="Tokens">
+      <div class="head"><h2 class="kx-card-title">Caret line</h2><span id="lineNo" class="kx-tag kx-tag-info">line 1</span></div>
+      <p id="lineText"></p>
+      <div id="tokens" class="rows"></div>
+    </section>
+    <section class="insp grow kx-card" aria-label="Brackets">
+      <div class="head"><h2 class="kx-card-title">Brackets</h2><span id="bracketCount" class="kx-tag">0</span></div>
+      <div id="brackets" class="rows"></div>
+    </section>
+  </aside>
+</main>
+
+<script type="text/lua">
+local samples = {}
+
+samples.js = [[// Brackets in comments ( [ { } ] ) are not code.
+function total(items) {
+    const label = "items (not code): [ { } ]";
+    return items.map((it) => [it.id, it.value]).reduce((a, b) => a + b[1], 0);
+}
+console.log(total([{ id: 1, value: 2 }]), 42);
+]]
+
+samples.py = [[# Brackets in comments ( [ { } ] ) are not code.
+def total(items):
+    label = "items (not code): [ { } ]"
+    return sum([it["value"] for it in items])
+
+print(total([{"id": 1, "value": 2}]), 42)
+]]
+
+samples.c = [[// Brackets in comments ( [ { } ] ) are not code.
+#include <stdio.h>
+int total(const int* values, int n) {
+    const char* label = "values (not code): [ { } ]";
+    int sum = 0;
+    for (int i = 0; i < n; ++i) { sum += values[i]; }
+    return sum;
+}
+]]
+
+samples.lua = [[-- Brackets in comments ( [ { } ] ) are not code.
+local function total(items)
+    local label = "items (not code): [ { } ]"
+    local sum = 0
+    for _, it in ipairs(items) do sum = sum + it.value end
+    return sum
+end
+print(total({ { id = 1, value = 2 } }), 42)
+]]
+
+samples.plain = samples.js
+
+local grammar = { js = "javascript", py = "python", c = "c", lua = "lua", plain = "plain" }
+
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+byId("lang"):addEventListener("change", function()
+  local key = byId("lang").value
+  ed:setValue(samples[key])
+  ed:setLanguage(grammar[key])
+  ed:setCaret(0, 0)
+  ed:focus()
+end)
+byId("rainbow"):addEventListener("change", function()
+  ed:setBracketColorsEnabled(byId("rainbow").checked)
+  ed:focus()
+end)
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then shown[id] = text; byId(id).textContent = text end
+end
+
+local function fill(box, rows, emptyText)
+  box.textContent = ""
+  if #rows == 0 then
+    local empty = document:createElement("div"); empty.className = "empty"; empty.textContent = emptyText
+    box:appendChild(empty)
+    return
+  end
+  for _, r in ipairs(rows) do
+    local row = document:createElement("div"); row.className = "rowi"
+    local code = document:createElement("code"); code.textContent = r.text
+    local tag = document:createElement("span"); tag.className = "kx-tag " .. (r.cls or ""); tag.textContent = r.kind
+    row:appendChild(code); row:appendChild(tag)
+    box:appendChild(row)
+  end
+end
+
+-- 光标所在行：编辑器给出的每一段分类（getLineTokens 返回 "起,止,类别;..."，字节偏移，止不含）与每个括号的嵌套深度。
+local KIND_CLASS = { kw = "kx-tag-accent", fn = "kx-tag-info", type = "kx-tag-warning", str = "kx-tag-success", num = "kx-tag-warning", cmt = "", prop = "kx-tag-info", const = "kx-tag-warning" }
+local function inspect()
+  local line = ed:getCaretLine()
+  local text = ed:getLineText(line)
+  local key = line .. "|" .. text .. "|" .. ed:getLanguage() .. "|" .. tostring(ed:getBracketColorsEnabled()) .. "|" .. ed:getVersion()
+  if shown.key == key then return end
+  shown.key = key
+  show("lineNo", "line " .. (line + 1))
+  byId("lineText").textContent = text
+  local tokens = {}
+  for s, e, kind in (ed:getLineTokens(line) or ""):gmatch("(%d+),(%d+),(%a+)") do
+    tokens[#tokens + 1] = { text = text:sub(tonumber(s) + 1, tonumber(e)), kind = kind, cls = KIND_CLASS[kind] }
+  end
+  fill(byId("tokens"), tokens, "No tokens: plain text has no highlighting.")
+  -- 括号：编辑器给出的嵌套深度（getBracketDepthAt 对注释和字符串里的括号也照数），再看这个括号落在哪段记号里：
+  -- 注释或字符串里的括号不是代码，彩虹着色会跳过它们、保持注释 / 字符串的颜色；关掉彩虹括号时所有括号都保持原色。
+  local spans = {}
+  for s, e, kind in (ed:getLineTokens(line) or ""):gmatch("(%d+),(%d+),(%a+)") do spans[#spans + 1] = { tonumber(s), tonumber(e), kind } end
+  local function kindAt(col)
+    for _, span in ipairs(spans) do
+      if col >= span[1] and col < span[2] then return span[3] end
+    end
+    return nil
+  end
+  local rainbow = ed:getBracketColorsEnabled()
+  local brackets, count = {}, 0
+  for col = 0, #text - 1 do
+    local ch = text:sub(col + 1, col + 1)
+    if ch:find("[%(%)%[%]{}]") then
+      local depth = ed:getBracketDepthAt(line, col)
+      local kind = kindAt(col)
+      local label, cls
+      if not rainbow then label, cls = "plain", ""
+      elseif kind == "cmt" then label, cls = "in comment", ""
+      elseif kind == "str" then label, cls = "in string", ""
+      else label, cls = "depth " .. depth, "kx-tag-accent" end
+      count = count + 1
+      brackets[#brackets + 1] = { text = ch .. "  col " .. col, kind = label, cls = cls }
+    end
+  end
+  show("bracketCount", tostring(count))
+  fill(byId("brackets"), brackets, "No brackets on this line.")
+end
+
+ed:setValue(samples.js)
+ed:setLanguage("javascript")
+syncTheme()
+ed:setBracketColorsEnabled(true)
+ed:setCaret(1, 0)
+ed:focus()
+inspect()
+setInterval(inspect, 100)
+</script>
+</body>
+</html>

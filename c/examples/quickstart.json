@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "count": 11,
+  "examples": [
+    {
+      "name": "01_dom_basics",
+      "source": "quickstart/01_dom_basics/main.c",
+      "page": "quickstart/01_dom_basics/page.html",
+      "headless": true
+    },
+    {
+      "name": "02_window",
+      "source": "quickstart/02_window/main.c",
+      "page": "quickstart/02_window/page.html",
+      "headless": false
+    },
+    {
+      "name": "03_lua_script",
+      "source": "quickstart/03_lua_script/main.c",
+      "page": "quickstart/03_lua_script/page.html",
+      "headless": true
+    },
+    {
+      "name": "04_canvas_webgl",
+      "source": "quickstart/04_canvas_webgl/main.c",
+      "page": "quickstart/04_canvas_webgl/page.html",
+      "headless": false
+    },
+    {
+      "name": "05_custom_element",
+      "source": "quickstart/05_custom_element/main.c",
+      "page": "quickstart/05_custom_element/page.html",
+      "headless": true
+    },
+    {
+      "name": "06_platform_info",
+      "source": "quickstart/06_platform_info/main.c",
+      "page": "quickstart/06_platform_info/page.html",
+      "headless": true
+    },
+    {
+      "name": "07_http_client",
+      "source": "quickstart/07_http_client/main.c",
+      "page": "quickstart/07_http_client/page.html",
+      "headless": true
+    },
+    {
+      "name": "08_media_lottie",
+      "source": "quickstart/08_media_lottie/main.c",
+      "page": "quickstart/08_media_lottie/page.html",
+      "assets": [
+        "quickstart/08_media_lottie/pulse.json"
+      ],
+      "headless": false
+    },
+    {
+      "name": "09_extension_3d",
+      "source": "quickstart/09_extension_3d/main.c",
+      "page": "quickstart/09_extension_3d/page.html",
+      "headless": true
+    },
+    {
+      "name": "10_pdf_export",
+      "source": "quickstart/10_pdf_export/main.c",
+      "page": "quickstart/10_pdf_export/page.html",
+      "headless": false
+    },
+    {
+      "name": "11_devtools",
+      "source": "quickstart/11_devtools/main.c",
+      "page": "quickstart/11_devtools/page.html",
+      "headless": false
+    }
+  ]
+}

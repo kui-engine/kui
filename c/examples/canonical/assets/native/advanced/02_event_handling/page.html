@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Event Handling</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示事件监听：宿主给 #target 挂 mouseenter / mouseleave / click / dblclick / focus / blur / keydown，同一个处理函数先看事件的类型标签再取鼠标 /
+   键盘字段；嵌套的三个盒子演示捕获、冒泡与 stopPropagation。聚焦的 #target 用 :focus-visible 画键盘焦点环（鼠标点进去不画）。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 268px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.pad { display: flex; align-items: center; justify-content: center; height: 84px; padding: var(--kx-space-3); text-align: center; background: var(--kx-inset); border: 2px dashed var(--kx-border-strong); border-radius: var(--kx-radius); color: var(--kx-muted); font-size: var(--kx-text-sm); cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.pad:hover { border-color: var(--kx-accent); background: var(--kx-accent-soft); }
+.pad:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: 2px; }
+.counts { margin: var(--kx-space-3) 0 0 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.box { position: relative; padding: 22px 12px 12px 12px; border: 2px solid var(--kx-border-strong); border-radius: var(--kx-radius); color: var(--kx-muted); font-size: var(--kx-text-xs); font-family: var(--kx-font-mono); }
+.box > .tag { position: absolute; top: 3px; left: 8px; }
+#outer { background: var(--kx-accent-soft); border-color: var(--kx-accent); }
+#middle { background: var(--kx-warning-soft); border-color: var(--kx-warning); }
+#inner { background: var(--kx-success-soft); border-color: var(--kx-success); height: 44px; padding-top: 22px; cursor: pointer; }
+.opts { display: flex; flex-direction: row; gap: var(--kx-space-5); margin-top: var(--kx-space-3); }
+#log { height: 184px; }
+.last { margin: 0 0 var(--kx-space-2) 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Event Handling</h1>
+    <p class="kx-subtitle">Mouse, keyboard and propagation events, logged as the listeners see them.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Event pad</h2>
+      <div id="target" class="pad" tabindex="0">Click, double-click or hover here. Click or Tab to focus it, then press keys.</div>
+      <p id="counts" class="counts">click 0 | dblclick 0 | enter 0 | leave 0 | key 0</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Propagation</h2>
+      <div id="outer" class="box"><span class="tag">outer</span>
+        <div id="middle" class="box"><span class="tag">middle</span>
+          <div id="inner" class="box"><span class="tag">inner (click me)</span></div>
+        </div>
+      </div>
+      <div class="opts">
+        <label class="kx-check"><input id="chkCapture" type="checkbox"> Capture on outer</label>
+        <label class="kx-check"><input id="chkStop" type="checkbox"> Stop at middle</label>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Log</h2>
+      <p id="last" class="last">last: none</p>
+      <div id="log" class="kx-log">#1 start</div>
+      <div style="margin-top: 12px;"><button id="clearBtn" class="kx-btn kx-btn-sm" type="button">Clear log</button></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

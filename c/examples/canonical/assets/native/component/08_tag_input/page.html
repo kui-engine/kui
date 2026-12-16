@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tag Input</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个标签输入组件：标签和输入框在同一个会换行的盒子里（#tagList 用 display: contents，标签与输入框在同一个 flex 行里排）。
+   键入后回车或逗号加标签，输入框为空时退格删最后一个，标签上的 × 删掉它；重复的（不分大小写）、过长的、超过上限的都不加并说明原因。
+   下面的建议是一组可点的快捷标签，已经加过的会 disabled。标签由宿主每次重画，输入框不在被重画的范围里，所以焦点与草稿不丢。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tc { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 48px; padding: 8px; background: var(--kx-inset); border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius); }
+.tc:focus-within { border-color: var(--kx-accent); }
+.taglist { display: contents; }
+.tag { display: inline-flex; flex-direction: row; align-items: center; gap: 2px; padding: 3px 4px 3px 10px; border-radius: 6px; font-size: var(--kx-text-sm); font-weight: 600; }
+.tag.c0 { background: var(--kx-accent-soft); color: var(--kx-accent); }
+.tag.c1 { background: var(--kx-success-soft); color: var(--kx-success); }
+.tag.c2 { background: var(--kx-warning-soft); color: var(--kx-warning); }
+.tag-x { width: 20px; height: 20px; padding: 0; background: none; border: none; border-radius: 4px; font-family: inherit; font-size: 15px; line-height: 20px; text-align: center; color: inherit; cursor: pointer; }
+.tag-x:hover { background: var(--kx-border); }
+.tag-x:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: 1px; }
+.tag-field { flex: 1 1 120px; min-width: 120px; padding: 4px 2px; background: none; border: none; outline: none; font-family: inherit; font-size: var(--kx-text-md); color: var(--kx-text); }
+.msg { margin: var(--kx-space-3) 0 0 0; min-height: 20px; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.sugs { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--kx-space-2); }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.hint { margin: var(--kx-space-3) 0 var(--kx-space-3) 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tag Input</h1>
+    <p class="kx-subtitle">Add tags by typing, pasting a list or picking a suggestion.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <div class="kx-grow col">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Tags</h2>
+      <p class="kx-card-hint">Press Enter or type a comma to add. Backspace in an empty box removes the last tag.</p>
+      <div id="tc" class="tc" role="group" aria-label="Tags">
+        <div id="tagList" class="taglist" role="list"></div>
+        <input id="tagInput" class="tag-field" type="text" placeholder="Add a tag" aria-label="New tag" autocomplete="off">
+      </div>
+      <p id="msg" class="msg" role="status" aria-live="polite">Ready.</p>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Suggestions</h2>
+      <div class="sugs">
+        <button id="s0" class="kx-btn kx-btn-sm" type="button" data-tag="JavaScript">JavaScript</button>
+        <button id="s1" class="kx-btn kx-btn-sm" type="button" data-tag="Lua">Lua</button>
+        <button id="s2" class="kx-btn kx-btn-sm" type="button" data-tag="WebGL">WebGL</button>
+        <button id="s3" class="kx-btn kx-btn-sm" type="button" data-tag="Flexbox">Flexbox</button>
+        <button id="s4" class="kx-btn kx-btn-sm" type="button" data-tag="Grid">Grid</button>
+        <button id="s5" class="kx-btn kx-btn-sm" type="button" data-tag="Canvas">Canvas</button>
+      </div>
+    </section>
+  </div>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Count</span><span id="count" class="row-val">3 of 6</span></div>
+      <div class="row-kv"><span class="row-key">Tags</span><span id="tagsInfo" class="row-val">HTML, CSS, C++</span></div>
+      <div class="row-kv"><span class="row-key">Draft</span><span id="draft" class="row-val">-</span></div>
+      <p class="hint">A tag may be 20 characters long. Duplicates are matched without regard to case.</p>
+      <button id="clearBtn" class="kx-btn kx-btn-sm" type="button">Clear all</button>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

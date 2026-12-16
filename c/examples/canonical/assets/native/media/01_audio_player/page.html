@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Audio Player</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 一个真的在播放的音频播放器：页面里只有一个 <audio src="clip.mp3">（26 秒的 MP3，和页面放在同一个目录），所有控件都是宿主用 <audio> 自己的接口做的——
+   播放 / 暂停、前后跳 10 秒、静音、音量、循环、进度条与时间；右侧的「Player state」每 200 毫秒从元素读回真实状态（paused / ended / currentTime / duration /
+   volume / muted / loop / readyState / networkState / error），不是页面自己记的。进度条以 0.1 秒为一格：拖动、点击与方向键都会跳转到对应的时间。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.player { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--kx-space-3); padding: var(--kx-space-4) var(--kx-space-5); }
+.disc { width: 150px; height: 150px; flex: none; border-radius: 75px; background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 55%, #ec4899 100%); box-shadow: var(--kx-shadow); display: flex; align-items: center; justify-content: center; }
+.disc-hole { width: 34px; height: 34px; border-radius: 17px; background: var(--kx-surface); border: 3px solid rgba(255, 255, 255, 0.55); }
+.info { text-align: center; }
+.title { margin: 0; font-size: var(--kx-text-xl); font-weight: 700; color: var(--kx-text); }
+.sub { margin: 2px 0 0 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.seekbar { width: 100%; }
+.times { display: flex; flex-direction: row; justify-content: space-between; margin-top: 2px; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.transport { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--kx-space-3); }
+.ctl { min-width: 64px; }
+.ctl-play { min-width: 92px; }
+.extras { width: 100%; display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); }
+.extras .kx-range { flex: 1 1 0; min-width: 0; width: auto; }
+.extras .kx-btn { flex: none; }
+.vol { flex: none; width: 44px; text-align: right; font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-btn.on { background: var(--kx-accent-soft); border-color: var(--kx-accent); color: var(--kx-accent); }
+.state { width: 290px; flex: none; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); }
+.state-title { margin: 0 0 var(--kx-space-2) 0; font-size: var(--kx-text-md); font-weight: 600; color: var(--kx-muted); }
+.rows { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.row { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; gap: var(--kx-space-2); padding: 3px 0; border-bottom: 1px solid var(--kx-border); }
+.row dt { margin: 0; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.row dd { margin: 0; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); text-align: right; min-width: 0; }
+.note { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); color: var(--kx-faint); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Audio Player</h1>
+    <p class="kx-subtitle">A real &lt;audio&gt; element: play, pause, seek, skip ten seconds, volume, mute and loop.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<div class="stage">
+  <section class="player kx-card" aria-label="Player">
+    <div class="disc" aria-hidden="true"><div class="disc-hole"></div></div>
+    <div class="info">
+      <h2 class="title">Sample clip</h2>
+      <p id="clipInfo" class="sub">clip.mp3 · MP3 · 16 kHz mono</p>
+    </div>
+    <audio id="media" src="clip.mp3" preload="auto"></audio>
+    <div class="seekbar">
+      <input id="seek" class="kx-range" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
+      <div class="times"><span id="curTime">0:00</span><span id="durTime">0:00</span></div>
+    </div>
+    <div class="transport">
+      <button id="backBtn" class="kx-btn ctl" type="button" aria-label="Back 10 seconds">-10s</button>
+      <button id="playBtn" class="kx-btn kx-btn-primary ctl ctl-play" type="button" aria-label="Play">Play</button>
+      <button id="fwdBtn" class="kx-btn ctl" type="button" aria-label="Forward 10 seconds">+10s</button>
+    </div>
+    <div class="extras">
+      <button id="muteBtn" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">Mute</button>
+      <input id="volume" class="kx-range" type="range" min="0" max="100" step="5" value="75" aria-label="Volume">
+      <span id="volumeVal" class="vol">75%</span>
+      <button id="loopBtn" class="kx-btn kx-btn-sm" type="button" aria-pressed="false">Loop</button>
+    </div>
+  </section>
+  <section class="state kx-card" aria-label="Player state">
+    <h2 class="state-title">Player state</h2>
+    <dl class="rows">
+      <div class="row"><dt>State</dt><dd id="stState">Paused</dd></div>
+      <div class="row"><dt>Position</dt><dd id="stPos">0.0 s</dd></div>
+      <div class="row"><dt>Duration</dt><dd id="stDur">0.0 s</dd></div>
+      <div class="row"><dt>Volume</dt><dd id="stVol">0.75</dd></div>
+      <div class="row"><dt>Muted</dt><dd id="stMuted">no</dd></div>
+      <div class="row"><dt>Loop</dt><dd id="stLoop">off</dd></div>
+      <div class="row"><dt>Ready state</dt><dd id="stReady">0</dd></div>
+      <div class="row"><dt>Network state</dt><dd id="stNet">0</dd></div>
+      <div class="row"><dt>Error</dt><dd id="stError">none</dd></div>
+    </dl>
+    <p id="backend" class="note">Checking the media backend…</p>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Inline Flow</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的布局：行内流——inline-block 盒子和文字一起排进行盒，放不下就换行；vertical-align 决定盒子在行里怎么对齐（baseline 对齐文字基线，
+   top / bottom 贴行盒上下沿，middle 对齐小写字母中线）。#line 是一个行高固定的容器，里面是六个大小不同的 inline-block
+   （A 到 F，各自行高等于自身高度，所以标签文字在盒子正中）和几个单词。右边的控件改容器宽度、行高、vertical-align 和是否允许换行，
+   左下角的读数是引擎排好版之后的真实结果：行数、容器高度、六个盒子的上沿（相对容器上沿）。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 268px; padding: 10px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.line { width: 400px; padding: 0; font-size: 14px; line-height: 20px; color: var(--kx-text); background: var(--kx-surface); box-shadow: 0 0 0 1px var(--kx-accent); }
+.ib { display: inline-block; vertical-align: baseline; text-align: center; font-size: var(--kx-text-xs); font-weight: 600; color: #ffffff; border-radius: 6px; }
+.ib1 { width: 56px; height: 32px; line-height: 32px; background: var(--kx-demo-1); }
+.ib2 { width: 72px; height: 56px; line-height: 56px; background: var(--kx-demo-2); }
+.ib3 { width: 48px; height: 24px; line-height: 24px; background: var(--kx-demo-3); }
+.ib4 { width: 80px; height: 40px; line-height: 40px; background: var(--kx-demo-4); }
+.ib5 { width: 64px; height: 48px; line-height: 48px; background: var(--kx-demo-5); }
+.ib6 { width: 56px; height: 28px; line-height: 28px; background: var(--kx-demo-1); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 200px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Inline Flow</h1>
+    <p class="kx-subtitle">Inline-block boxes in a line box: wrapping and vertical alignment.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">One paragraph of boxes</h2>
+    <div id="stage" class="stage">
+      <div id="line" class="line">
+        Flow
+        <div id="ib1" class="ib ib1">A</div>
+        <div id="ib2" class="ib ib2">B</div>
+        inline
+        <div id="ib3" class="ib ib3">C</div>
+        <div id="ib4" class="ib ib4">D</div>
+        text
+        <div id="ib5" class="ib ib5">E</div>
+        <div id="ib6" class="ib ib6">F</div>
+        baseline
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">lines</span><span id="rLines" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">container height</span><span id="rHeight" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">box tops A · B · C · D · E · F</span><span id="rTops" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Line box</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="lw">Container width: <span id="lwValue" class="kx-mono">400px</span></label>
+          <input id="lw" class="kx-range" type="range" min="160" max="400" step="60" value="400">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="va">vertical-align (boxes)</label>
+          <select id="va" class="kx-select sm">
+            <option value="baseline" selected>baseline</option>
+            <option value="top">top</option>
+            <option value="middle">middle</option>
+            <option value="bottom">bottom</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="lh">Container line-height</label>
+          <select id="lh" class="kx-select sm">
+            <option value="20px" selected>20px</option>
+            <option value="32px">32px</option>
+            <option value="48px">48px</option>
+          </select>
+        </div>
+        <label class="kx-check"><input id="nowrap" type="checkbox"> No wrapping (nowrap)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

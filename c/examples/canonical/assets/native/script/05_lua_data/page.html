@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Lua Data</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的是 Lua 数据（一张表）渲染成页面上的活视图：刷新、排序、增加记录、定时自动刷新。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.data-card { display: flex; flex-direction: column; }
+.data-head { justify-content: space-between; margin-bottom: var(--kx-space-3); }
+.data-head .kx-card-title { margin: 0; }
+#rows { height: 320px; padding: var(--kx-space-2); overflow-y: auto; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.metric { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); padding: 7px var(--kx-space-3); margin: var(--kx-space-1) 0; background: var(--kx-raised); border: 1px solid var(--kx-border); border-left: 4px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); font-size: var(--kx-text-sm); }
+.metric .name { width: 64px; flex: 0 0 auto; }
+.metric .bar { flex: 1 1 0; height: 8px; background: var(--kx-inset); border-radius: 4px; overflow: hidden; }
+.metric .fill { display: block; height: 8px; border-radius: 4px; }
+.metric .val { width: 40px; flex: 0 0 auto; text-align: right; font-family: var(--kx-font-mono); }
+.stats { display: flex; flex-direction: row; justify-content: space-between; margin-top: var(--kx-space-3); }
+.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--kx-space-2); }
+.seg .kx-btn { padding-left: 0; padding-right: 0; }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Lua Data</h1>
+    <p class="kx-subtitle">A Lua table drives a live view. Refresh, sort, add records or let a timer refresh it.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow data-card">
+    <div class="kx-row data-head">
+      <h2 class="kx-card-title">Records</h2>
+      <span id="status" class="kx-tag">Idle</span>
+    </div>
+    <div id="rows"></div>
+    <div class="stats">
+      <div class="kx-stat"><span id="count" class="kx-stat-value">0</span><span class="kx-stat-label">Records</span></div>
+      <div class="kx-stat"><span id="average" class="kx-stat-value">0</span><span class="kx-stat-label">Average</span></div>
+      <div class="kx-stat"><span id="updates" class="kx-stat-value">0</span><span class="kx-stat-label">Updates</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Data</h2>
+      <div class="kx-stack">
+        <button id="refresh" class="kx-btn kx-btn-primary" type="button">Refresh values</button>
+        <button id="add" class="kx-btn" type="button">Add record</button>
+        <label class="kx-check"><input id="live" type="checkbox"> Live (every 1 s)</label>
+      </div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Order</h2>
+      <div class="seg">
+        <button class="kx-btn kx-btn-sm kx-btn-primary sort" data-sort="none" type="button">Added</button>
+        <button class="kx-btn kx-btn-sm sort" data-sort="value" type="button">Value</button>
+        <button class="kx-btn kx-btn-sm sort" data-sort="name" type="button">Name</button>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="text/lua">
+-- 数据是一张 Lua 表（名字、数值、颜色）；render() 每次把它按当前排序方式重新画成 DOM 行。
+-- 「Refresh values」用一个固定种子的线性同余发生器给每条记录换一个 40 ～ 99 的数（每次结果都一样，便于核对），
+-- 「Live」用 setInterval 每秒刷新一次，勾掉就 clearInterval。
+local records = {
+  { name = "Parser", value = 97, color = "#60a5fa" },
+  { name = "Layout", value = 82, color = "#34d399" },
+  { name = "Paint", value = 74, color = "#fbbf24" },
+  { name = "Input", value = 91, color = "#c084fc" },
+}
+local PALETTE = { "#60a5fa", "#34d399", "#fbbf24", "#c084fc", "#f472b6", "#38bdf8" }
+local MAX_RECORDS = 8
+local state = { sort = "none", updates = 0, timer = nil }
+local seed = 2024
+
+local function byId(id) return document:getElementById(id) end
+local function nextValue()
+  seed = (seed * 1103515245 + 12345) % 2147483648
+  return 40 + (seed // 65536) % 60
+end
+
+local function render()
+  local view = {}
+  for i, record in ipairs(records) do view[i] = record end
+  if state.sort == "value" then
+    table.sort(view, function(a, b) return a.value > b.value end)
+  elseif state.sort == "name" then
+    table.sort(view, function(a, b) return a.name < b.name end)
+  end
+  local rows = byId("rows")
+  rows.textContent = ""
+  local total = 0
+  for _, record in ipairs(view) do
+    total = total + record.value
+    local row = document:createElement("div")
+    row.className = "metric"
+    row.style:setProperty("border-left-color", record.color)
+    local name = document:createElement("span"); name.className = "name"; name.textContent = record.name
+    local bar = document:createElement("i"); bar.className = "bar"
+    local fill = document:createElement("u"); fill.className = "fill"
+    fill.style:setProperty("width", record.value .. "%")
+    fill.style:setProperty("background", record.color)
+    bar:appendChild(fill)
+    local val = document:createElement("b"); val.className = "val"; val.textContent = record.value .. "%"
+    row:appendChild(name); row:appendChild(bar); row:appendChild(val)
+    rows:appendChild(row)
+  end
+  byId("count").textContent = tostring(#records)
+  byId("average").textContent = tostring(#records > 0 and math.floor(total / #records + 0.5) or 0)
+  byId("updates").textContent = tostring(state.updates)
+  if #records >= MAX_RECORDS then byId("add"):setAttribute("disabled", "disabled") else byId("add"):removeAttribute("disabled") end
+end
+
+local function refresh()
+  for _, record in ipairs(records) do record.value = nextValue() end
+  state.updates = state.updates + 1
+  render()
+end
+
+byId("refresh"):addEventListener("click", refresh)
+byId("add"):addEventListener("click", function()
+  if #records >= MAX_RECORDS then return end
+  local n = #records + 1
+  records[n] = { name = "Task " .. n, value = nextValue(), color = PALETTE[(n - 1) % #PALETTE + 1] }
+  render()
+end)
+byId("live"):addEventListener("change", function(e)
+  local tag = byId("status")
+  if e.target.checked then
+    state.timer = setInterval(refresh, 1000)
+    tag.textContent = "Live"; tag.classList:add("kx-tag-success")
+  else
+    if state.timer then clearInterval(state.timer); state.timer = nil end
+    tag.textContent = "Idle"; tag.classList:remove("kx-tag-success")
+  end
+end)
+local sorts = document:querySelectorAll(".sort")
+for i = 0, sorts.length - 1 do
+  local btn = sorts[i]
+  btn:addEventListener("click", function()
+    state.sort = btn:getAttribute("data-sort")
+    for j = 0, sorts.length - 1 do
+      if sorts[j]:getAttribute("data-sort") == state.sort then sorts[j].classList:add("kx-btn-primary") else sorts[j].classList:remove("kx-btn-primary") end
+    end
+    render()
+  end)
+end
+
+local themeBtn = byId("themeBtn")
+themeBtn:addEventListener("click", function()
+  local light = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", light and "light" or "dark")
+  themeBtn.textContent = light and "Dark theme" or "Light theme"
+end)
+
+render()
+</script>
+</body>
+</html>

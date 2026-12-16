@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Multi-Column</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例演示的布局：多栏（column-count / column-width / column-gap / column-rule）。注意：多栏不在 KUI 的支持范围内——引擎能跑简单的多栏内容，
+   栏宽、栏数、栏间距和栏线都按规范算，但各栏里内容的分配（平衡高度）、跨栏元素和碎片化的画法与浏览器不完全一样，所以本页只读回引擎算得准的东西：
+   实际的栏宽（栏里标题的宽度）和栏数；容器高度与文字落在第几栏不读，也不拿来和浏览器比。
+   #cols 是多栏容器，里面是一个标题和三段文字；右边的控件写 column-count / column-width / column-gap / column-rule。标题没有被断开，它的宽度就是栏宽。 */
+.side { width: 232px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.stage { position: relative; height: 252px; padding: 10px; overflow: hidden; background: var(--kx-inset); border-radius: var(--kx-radius-sm); box-shadow: inset 0 0 0 1px var(--kx-border); }
+.cols { background: var(--kx-surface); column-count: 3; column-gap: 16px; padding: 0; }
+.mh { margin: 0 0 6px 0; font-size: var(--kx-text-sm); font-weight: 700; color: var(--kx-text); }
+.mp { margin: 0 0 8px 0; font-size: var(--kx-text-xs); line-height: 16px; color: var(--kx-muted); }
+.notice { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-3); margin-bottom: var(--kx-space-3); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.read { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.read-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 2px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); line-height: 16px; }
+.read-row:last-child { border-bottom: none; }
+.c-name { width: 220px; font-weight: 600; color: var(--kx-text); white-space: nowrap; }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+.side .kx-stack { gap: var(--kx-space-3); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Multi-Column</h1>
+    <p class="kx-subtitle">Columns by count or by width, with gap and rule. Not a supported layout mode.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <div class="notice"><span class="kx-tag kx-tag-warning">Out of scope</span><span>KUI runs simple multi-column content, but how it balances and breaks it can differ from a browser.</span></div>
+    <div id="stage" class="stage">
+      <div id="cols" class="cols">
+        <h3 id="c1" class="mh">Columns</h3>
+        <p class="mp">Text in a multi-column container flows from the bottom of one column to the top of the next, so the content decides where each column ends.</p>
+        <p class="mp">The column width comes from column-count or column-width, minus the gaps. Every column is the same width, and the rule is drawn in the middle of each gap.</p>
+        <p class="mp">Balancing the columns, breaking inside paragraphs and spanning all columns are where an engine can differ from a browser.</p>
+      </div>
+    </div>
+    <div class="read">
+      <div class="read-row"><span class="c-name">column width (heading width)</span><span id="rWidth" class="c-val kx-mono">-</span></div>
+      <div class="read-row"><span class="c-name">columns (from width and gap)</span><span id="rCount" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Columns</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="mode">Column size</label>
+          <select id="mode" class="kx-select sm">
+            <option value="count" selected>column-count</option>
+            <option value="w120">column-width: 120px</option>
+            <option value="w180">column-width: 180px</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="count">column-count: <span id="countValue" class="kx-mono">3</span></label>
+          <input id="count" class="kx-range" type="range" min="1" max="4" step="1" value="3">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="gap">column-gap: <span id="gapValue" class="kx-mono">16px</span></label>
+          <input id="gap" class="kx-range" type="range" min="0" max="48" step="16" value="16">
+        </div>
+        <label class="kx-check"><input id="rule" type="checkbox"> Column rule (2px solid)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

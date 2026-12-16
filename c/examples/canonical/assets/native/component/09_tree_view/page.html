@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Tree View</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例是一个树形视图组件（ARIA tree 模式）：一棵项目文件树，文件夹可以展开 / 收起（箭头跟着换 ▶ / ▼，aria-expanded 同步），选中的行用 .sel 高亮
+   （aria-selected 同步），整棵树只有一个行是 tab 停靠点（roving tabindex），键盘走 ARIA 的树键盘模型：上下移动、右展开 / 进入子项、左收起 / 回到父项、Home / End、回车或空格激活。
+   树由宿主从一份节点数据每次重画成一列扁平的 role="treeitem"（层级用 aria-level 与缩进表示）。 */
+.col { display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.side { width: 252px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.tree { padding: 6px; background: var(--kx-inset); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-sm); }
+.node { display: flex; flex-direction: row; align-items: center; gap: 6px; height: 26px; padding-right: 8px; border-radius: 6px; font-size: var(--kx-text-sm); color: var(--kx-muted); cursor: pointer; }
+.node:hover { background: var(--kx-raised); }
+.node.sel { background: var(--kx-accent-soft); color: var(--kx-accent); font-weight: 600; }
+.node:focus-visible { outline: 2px solid var(--kx-accent); outline-offset: -2px; }
+.arr { width: 14px; flex: none; text-align: center; font-size: 10px; color: var(--kx-faint); }
+.ico-folder { width: 16px; height: 12px; flex: none; border-radius: 3px; background: var(--kx-warning); }
+.ico-file { width: 11px; height: 14px; flex: none; margin: 0 2.5px; border: 1.5px solid var(--kx-faint); border-radius: 2px; }
+.row-kv { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: var(--kx-space-3); padding: 6px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.row-key { color: var(--kx-muted); white-space: nowrap; }
+.row-val { font-family: var(--kx-font-mono); font-weight: 600; color: var(--kx-text); text-align: right; }
+.actions { display: flex; flex-direction: row; gap: var(--kx-space-2); }
+.hint { margin: var(--kx-space-3) 0 0 0; font-size: var(--kx-text-xs); line-height: 1.5; color: var(--kx-muted); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Tree View</h1>
+    <p class="kx-subtitle">An expandable project tree with keyboard navigation.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Project files</h2>
+    <div id="tree" class="tree" role="tree" aria-label="Project files"></div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">State</h2>
+      <div class="row-kv"><span class="row-key">Selected</span><span id="sel" class="row-val">none</span></div>
+      <div class="row-kv"><span class="row-key">Expanded</span><span id="expInfo" class="row-val">3 of 6 folders</span></div>
+      <div class="row-kv"><span class="row-key">Visible</span><span id="visInfo" class="row-val">9 rows</span></div>
+      <div class="row-kv"><span class="row-key">Last</span><span id="last" class="row-val">none</span></div>
+    </section>
+    <section class="kx-card">
+      <h2 class="kx-card-title">Actions</h2>
+      <div class="actions">
+        <button id="expandAll" class="kx-btn kx-btn-sm" type="button">Expand all</button>
+        <button id="collapseAll" class="kx-btn kx-btn-sm" type="button">Collapse all</button>
+      </div>
+      <p class="hint">Arrow keys move, Right / Left expand and collapse, Enter or Space activates.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

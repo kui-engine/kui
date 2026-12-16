@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — Autocomplete</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 宿主驱动的自动补全，不需要语言服务器：宿主在编辑器每次 input 事件之后取光标前的那个词、从自己的词表里挑候选、把第一个候选的「还没写出来的部分」作为幽灵文字（ghost text）交给编辑器淡淡地画在光标后面。
+   Tab 接受整个幽灵文字、Esc 放弃（这两个键编辑器自己处理，随后发出 ghostaccept / ghostdismiss 事件），Accept word 一次只接受幽灵文字里的下一个词。
+   右边 Candidates 是同一份词表的匹配结果，点一个候选就把幽灵文字换成它；Events 记录编辑器发出的三种事件。 */
+body.kx-page { display: flex; flex-direction: column; height: 100vh; }
+.bar { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--kx-space-2) var(--kx-space-4); margin-bottom: var(--kx-space-3); padding: var(--kx-space-2) var(--kx-space-4); }
+.bar .hint { font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.bar kbd { padding: 1px 6px; border: 1px solid var(--kx-border-strong); border-radius: var(--kx-radius-sm); background: var(--kx-inset); font-family: var(--kx-font-mono); font-size: var(--kx-text-xs); color: var(--kx-text); }
+.work { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; gap: var(--kx-space-4); }
+.editor-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: var(--kx-space-2); }
+kui-editor { display: block; flex: 1 1 0; min-height: 120px; border-radius: var(--kx-radius-sm); }
+.side { flex: 0 0 280px; min-width: 0; display: flex; flex-direction: column; gap: var(--kx-space-3); }
+.cands { flex: none; padding: var(--kx-space-3) var(--kx-space-4); display: flex; flex-direction: column; gap: var(--kx-space-2); }
+.cands .kx-card-title { margin: 0; }
+.prefix-line { display: flex; flex-direction: row; justify-content: space-between; font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.prefix-line code { font-family: var(--kx-font-mono); color: var(--kx-text); }
+#candList { display: flex; flex-direction: column; gap: 2px; min-height: 96px; }
+.cand { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 3px var(--kx-space-2); border-radius: var(--kx-radius-sm); cursor: pointer; font-family: var(--kx-font-mono); font-size: var(--kx-text-sm); color: var(--kx-text); }
+.cand:hover { background: var(--kx-accent-soft); }
+.cand.on { background: var(--kx-accent-soft); border: 1px solid var(--kx-accent); }
+.cand .tail { color: var(--kx-muted); font-size: var(--kx-text-xs); }
+.empty { padding: var(--kx-space-2); font-size: var(--kx-text-sm); color: var(--kx-muted); }
+.counters { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--kx-space-2) var(--kx-space-3); padding: var(--kx-space-3) var(--kx-space-4); }
+.events { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--kx-space-3) var(--kx-space-4); gap: var(--kx-space-2); }
+.events .kx-card-title { margin: 0; }
+#log { flex: 1 1 0; min-height: 0; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">Autocomplete</h1>
+    <p class="kx-subtitle">Ghost-text completion driven by the host: type a prefix, press Tab to accept, Esc to dismiss.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<section class="bar kx-card" aria-label="Completion commands">
+  <button id="acceptWord" class="kx-btn kx-btn-sm" type="button">Accept word</button>
+  <button id="acceptAll" class="kx-btn kx-btn-sm" type="button">Accept all</button>
+  <button id="dismiss" class="kx-btn kx-btn-sm" type="button">Dismiss</button>
+  <span class="hint">Try <kbd>fun</kbd> <kbd>con</kbd> <kbd>doc</kbd> <kbd>add</kbd> · <kbd>Tab</kbd> accepts · <kbd>Esc</kbd> dismisses</span>
+</section>
+<main class="work">
+  <section class="editor-card kx-card" aria-label="Editor">
+    <kui-editor id="ed" line-numbers="true"></kui-editor>
+  </section>
+  <aside class="side">
+    <section class="cands kx-card" aria-label="Candidates">
+      <h2 class="kx-card-title">Candidates</h2>
+      <div class="prefix-line"><span>Prefix <code id="prefix">—</code></span><span>Ghost <code id="ghost">—</code></span></div>
+      <div id="candList"></div>
+    </section>
+    <section class="counters kx-card" aria-label="Counters">
+      <div class="kx-stat"><span id="nAccept" class="kx-stat-value">0</span><span class="kx-stat-label">Accepted</span></div>
+      <div class="kx-stat"><span id="nDismiss" class="kx-stat-value">0</span><span class="kx-stat-label">Dismissed</span></div>
+    </section>
+    <section class="events kx-card" aria-label="Events">
+      <h2 class="kx-card-title">Events</h2>
+      <div id="log" class="kx-log"></div>
+    </section>
+  </aside>
+</main>
+
+<script type="text/lua">
+local function byId(id) return document:getElementById(id) end
+local ed = byId("ed")
+
+local function syncTheme()
+  local light = document.documentElement:getAttribute("data-theme") == "light"
+  ed:setTheme(light and "latte" or "mocha")
+end
+byId("themeBtn"):addEventListener("click", function()
+  local dark = document.documentElement:getAttribute("data-theme") ~= "light"
+  document.documentElement:setAttribute("data-theme", dark and "light" or "dark")
+  byId("themeBtn").textContent = dark and "Dark theme" or "Light theme"
+  syncTheme()
+end)
+
+-- 词表：真实应用里这里是语言服务器或补全模型；候选可以是单个词，也可以是带点的调用（演示一次只接受一个词）。
+local DICT = {
+  "function", "return", "const", "continue", "console.log", "document.getElementById",
+  "addEventListener", "getElementById", "for", "forEach", "filter", "Array.from",
+}
+
+-- 日志里的文字一律写成一行：%q 会把换行写成「反斜杠 + 真换行」，改成 \n。
+local function quote(text)
+  return (string.format("%q", text):gsub("\\\n", "\\n"))
+end
+
+local logLines = {}
+local function logLine(text)
+  logLines[#logLines + 1] = text
+  if #logLines > 30 then table.remove(logLines, 1) end
+  local box = byId("log")
+  box.textContent = table.concat(logLines, "\n")
+  box.scrollTop = box.scrollHeight
+end
+
+local accepted, dismissed = 0, 0
+local picked = 1            -- 当前候选序号（点候选可以改）
+local candidates = {}
+local suppressed = false    -- Esc 之后到下一次输入之前不再给建议
+
+-- 光标前面紧挨着的那个词（字母数字下划线与点）。
+local function prefixBeforeCaret()
+  local text = ed:getLineText(ed:getCaretLine())
+  local before = text:sub(1, ed:getCaretCol())
+  return before:match("[%w_%.]+$") or ""
+end
+
+local function matches(prefix)
+  local list = {}
+  if prefix == "" then return list end
+  for _, word in ipairs(DICT) do
+    if #word > #prefix and word:sub(1, #prefix) == prefix then list[#list + 1] = word end
+  end
+  return list
+end
+
+local shown = {}
+local function show(id, text)
+  if shown[id] ~= text then shown[id] = text; byId(id).textContent = text end
+end
+
+local listBox = byId("candList")
+local listKey = nil
+local function renderCandidates(prefix)
+  local key = prefix .. "|" .. picked .. "|" .. table.concat(candidates, ",")
+  if key == listKey then return end
+  listKey = key
+  listBox.textContent = ""
+  if #candidates == 0 then
+    local empty = document:createElement("div"); empty.className = "empty"
+    empty.textContent = prefix == "" and "Type a prefix." or "No match."
+    listBox:appendChild(empty)
+    return
+  end
+  for i, word in ipairs(candidates) do
+    local row = document:createElement("div")
+    row.className = "cand" .. (i == picked and " on" or "")
+    row:setAttribute("data-word", word)
+    local name = document:createElement("span"); name.textContent = word
+    local tail = document:createElement("span"); tail.className = "tail"; tail.textContent = i == picked and "ghost" or ""
+    row:appendChild(name); row:appendChild(tail)
+    row:addEventListener("click", function()
+      picked = i
+      local prefixNow = prefixBeforeCaret()
+      ed:setGhostText(word:sub(#prefixNow + 1))
+      renderCandidates(prefixNow)
+      ed:focus()
+    end)
+    listBox:appendChild(row)
+  end
+end
+
+-- 每次 input / 候选变化之后：重算候选，把当前候选的剩余部分放成幽灵文字。
+local function suggest()
+  local prefix = prefixBeforeCaret()
+  candidates = suppressed and {} or matches(prefix)
+  if picked > #candidates then picked = 1 end
+  if #candidates > 0 then
+    ed:setGhostText(candidates[picked]:sub(#prefix + 1))
+  elseif ed:hasGhostText() == 1 then
+    ed:clearGhostText()
+  end
+  show("prefix", prefix ~= "" and prefix or "—")
+  renderCandidates(prefix)
+end
+
+-- 编辑器每次编辑发一个 input 事件（键入、退格、粘贴、Lua 方法都一样），每次都重新建议。
+ed:addEventListener("input", function(e)
+  suppressed = false
+  picked = 1
+  logLine("input " .. (e.inputType or "?") .. " " .. quote(e.data or ""))
+  suggest()
+end)
+ed:addEventListener("ghostaccept", function(e)
+  accepted = accepted + 1
+  show("nAccept", tostring(accepted))
+  logLine("ghostaccept " .. (e.inputType or "?") .. " " .. quote(e.data or ""))
+  picked = 1
+  suggest()
+end)
+ed:addEventListener("ghostdismiss", function(e)
+  dismissed = dismissed + 1
+  show("nDismiss", tostring(dismissed))
+  logLine("ghostdismiss " .. (e.inputType or "?"))
+  if e.inputType == "escape" then suppressed = true; candidates = {}; renderCandidates(prefixBeforeCaret()) end
+end)
+
+byId("acceptWord"):addEventListener("click", function()
+  if ed:hasGhostText() == 1 then ed:acceptGhostWord() end
+  ed:focus()
+end)
+byId("acceptAll"):addEventListener("click", function()
+  if ed:hasGhostText() == 1 then ed:acceptGhostText() end
+  ed:focus()
+end)
+byId("dismiss"):addEventListener("click", function()
+  if ed:hasGhostText() == 1 then
+    ed:clearGhostText()
+    dismissed = dismissed + 1
+    show("nDismiss", tostring(dismissed))
+    logLine("clearGhostText (button)")
+    suppressed = true
+    candidates = {}
+    renderCandidates(prefixBeforeCaret())
+  end
+  ed:focus()
+end)
+
+ed:setValue("// Type a prefix on the empty line below.\nfunction main() {\n    \n}\n")
+ed:setLanguage("javascript")
+syncTheme()
+ed:setCaret(2, 4)
+ed:focus()
+renderCandidates("")
+setInterval(function() show("ghost", ed:hasGhostText() == 1 and ed:getGhostText() or "—") end, 100)
+</script>
+</body>
+</html>

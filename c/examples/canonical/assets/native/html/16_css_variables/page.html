@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>KUI — CSS Variables</title>
+<link rel="stylesheet" href="../../../_shared/kui-example.css">
+<style>
+/* 本例要演示的样式：自定义属性（--primary / --bg / --radius / --gap …）与 var()、calc(var(--radius) / 2)、var(--missing, 备用值)、在子树上重新定义变量（.theme-dark）。
+   #scope 是一块「小应用预览」，变量定义在它自己身上；右边的控件把调色板、圆角、间距写成 #scope 的内联自定义属性，勾上 Dark scope 给它加 theme-dark 类
+   （那个类重新定义同一批变量）。左边的读数是引擎解析 var() 之后的结果：卡片内容离卡片左边多远（= --gap）、卡片与按钮的圆角、按钮底色、备用色。 */
+.side { width: 276px; display: flex; flex-direction: column; gap: var(--kx-space-4); }
+.scope { --primary: #3b82f6; --primary-dark: #2563eb; --on-primary: #ffffff; --bg: #e8eef7; --surface: #ffffff; --text: #1e293b; --muted: #64748b; --radius: 12px; --gap: 16px; padding: var(--gap); background-color: var(--bg); color: var(--text); border-radius: var(--radius); }
+.scope.theme-dark { --primary: #818cf8; --primary-dark: #6366f1; --on-primary: #0b1220; --bg: #0f172a; --surface: #1e293b; --text: #f8fafc; --muted: #94a3b8; }
+.scope.pal-green { --primary: #22c55e; --primary-dark: #16a34a; }
+.scope.pal-orange { --primary: #f97316; --primary-dark: #ea580c; }
+.scope.pal-pink { --primary: #ec4899; --primary-dark: #db2777; }
+.pv-card { padding: var(--gap); background-color: var(--surface); border-radius: var(--radius); }
+.pv-card h3 { margin: 0 0 6px 0; font-size: var(--kx-text-lg); color: var(--text); }
+.pv-note { margin: 0 0 var(--gap) 0; font-size: var(--kx-text-sm); color: var(--missing, #f59e0b); }
+.pv-row { display: flex; flex-direction: row; align-items: center; gap: var(--gap); }
+.sw { width: 44px; height: 28px; border: 1px solid var(--muted); border-radius: calc(var(--radius) / 3); }
+.pv-btn { padding: 8px 16px; font-size: var(--kx-text-sm); font-weight: 600; color: var(--on-primary); background-color: var(--primary); border: none; border-radius: calc(var(--radius) / 2); cursor: pointer; }
+.pv-btn:hover { background-color: var(--primary-dark); }
+.pv-info { margin: var(--gap) 0 0 0; font-size: var(--kx-text-xs); color: var(--muted); }
+.tbl { display: flex; flex-direction: column; margin-top: var(--kx-space-3); }
+.tbl-row { display: flex; flex-direction: row; align-items: center; gap: var(--kx-space-2); padding: 4px 0; border-bottom: 1px solid var(--kx-border); font-size: var(--kx-text-sm); }
+.tbl-row:last-child { border-bottom: none; }
+.c-name { width: 150px; font-weight: 600; color: var(--kx-text); }
+.c-val { flex: 1; min-width: 0; text-align: right; font-size: var(--kx-text-xs); color: var(--kx-muted); }
+.kx-select.sm { padding: 6px 8px; font-size: var(--kx-text-xs); }
+</style>
+</head>
+<body class="kx-page">
+<header class="kx-header">
+  <div>
+    <h1 class="kx-title">CSS Variables</h1>
+    <p class="kx-subtitle">Custom properties, var(), calc() and fallbacks: change a variable and everything that reads it follows.</p>
+  </div>
+  <button id="themeBtn" class="kx-btn kx-btn-ghost" type="button">Light theme</button>
+</header>
+<main class="kx-split">
+  <section class="kx-card kx-grow">
+    <h2 class="kx-card-title">Preview scope</h2>
+    <div id="scope" class="scope">
+      <div id="pvCard" class="pv-card">
+        <h3 id="pvTitle">Theme colors</h3>
+        <p id="pvNote" class="pv-note">color: var(--missing, #f59e0b) falls back</p>
+        <div class="pv-row">
+          <span id="sw1" class="sw" style="background-color: var(--primary)"></span>
+          <span id="sw2" class="sw" style="background-color: var(--primary-dark)"></span>
+          <span id="sw3" class="sw" style="background-color: var(--bg)"></span>
+          <span id="sw4" class="sw" style="background-color: var(--surface)"></span>
+          <button id="pvBtn" class="pv-btn" type="button">Button</button>
+        </div>
+      </div>
+      <p class="pv-info">Defined on the scope and read by var(): --primary, --bg, --surface, --radius, --gap.</p>
+    </div>
+    <div class="tbl">
+      <div class="tbl-row"><span class="c-name">card padding (--gap)</span><span id="vGap" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">card radius (--radius)</span><span id="vRadius" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">button radius (calc)</span><span id="vBtnRadius" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">button color (--primary)</span><span id="vPrimary" class="c-val kx-mono">-</span></div>
+      <div class="tbl-row"><span class="c-name">note color (fallback)</span><span id="vNote" class="c-val kx-mono">-</span></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="kx-card">
+      <h2 class="kx-card-title">Variables</h2>
+      <div class="kx-stack">
+        <div class="kx-field">
+          <label class="kx-label" for="palette">--primary</label>
+          <select id="palette" class="kx-select sm">
+            <option value="blue" selected>Blue</option>
+            <option value="green">Green</option>
+            <option value="orange">Orange</option>
+            <option value="pink">Pink</option>
+          </select>
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="radius">--radius: <span id="radiusValue" class="kx-mono">12px</span></label>
+          <input id="radius" class="kx-range" type="range" min="0" max="32" step="4" value="12">
+        </div>
+        <div class="kx-field">
+          <label class="kx-label" for="gap">--gap: <span id="gapValue" class="kx-mono">16px</span></label>
+          <input id="gap" class="kx-range" type="range" min="8" max="32" step="4" value="16">
+        </div>
+        <label class="kx-check"><input id="darkScope" type="checkbox"> Dark scope (.theme-dark)</label>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

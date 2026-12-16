@@ -28,7 +28,7 @@ git clone --depth 1 https://github.com/kui-engine/kui.git
 $KUI = "$PWD\kui"
 ```
 
-要固定版本时写成 `git clone --depth 1 --branch v3.61.8 https://github.com/kui-engine/kui.git`。
+要固定版本时写成 `git clone --depth 1 --branch v3.62.0 https://github.com/kui-engine/kui.git`。
 
 > 请保留 `--depth 1`：每个版本都把运行库提交进历史，完整历史很大。
 
@@ -93,10 +93,13 @@ int main(void) {
 
     /* The window owns its document; this hands back a counted reference. */
     kui_window_get_document(win, &doc);
-    /* A relative path is resolved against the current directory. */
-    kui_document_load_html_file(doc, "app.html", 0);
-    if (kui_document_get_element_by_id(doc, "count", 0, &app.count) != KUI_OK) {
+    /* A relative path is resolved against the current directory. KUI_ERR_IO: the file cannot be
+     * opened (the document is left as it was). */
+    if (kui_document_load_html_file(doc, "app.html", 0) != KUI_OK) {
         fprintf(stderr, "app.html not found in the current directory\n");
+        exit_code = 1;
+    } else if (kui_document_get_element_by_id(doc, "count", 0, &app.count) != KUI_OK) {
+        fprintf(stderr, "app.html has no #count\n");
         exit_code = 1;
     } else {
         kui_document_get_element_by_id(doc, "inc", 0, &button);
@@ -251,7 +254,8 @@ int main(void) {
 
 `kui_document_get_element_by_id` 只查一次 `#count`，把句柄存在 `app` 里；每次点击用
 `kui_element_set_text_content` 把它的文字换成新的数字。字符串都是 UTF-8，长度传 0 表示以 NUL 结尾。
-读回文字要调两次（先取长度、再填缓冲区），见 `c/examples/hello_world.c`。
+读回文字要调两次（先取长度、再填缓冲区），见 SDK 包里的 `examples/quickstart/01_dom_basics/main.c`
+（本仓库里是 `c/examples/quickstart/01_dom_basics/main.c`）。
 
 ## 7. 一个事件监听
 
@@ -290,9 +294,9 @@ Linux 与 macOS：本页只在 Windows x64 上验证过。差异在于运行库�
 
 ## 10. 常见问题
 
-- **提示 "app.html not found in the current directory"，或窗口一片空白。** 页面路径相对的是当前目录，不是 exe 所在
-  目录。从程序自己的目录启动（在资源管理器里双击就是这样），或者传绝对路径。`kui_document_load_html_file` 目前对
-  不存在的文件也返回成功，所以程序改为检查能不能找到 `#count`。
+- **提示 "app.html not found in the current directory"。** 页面路径相对的是当前目录，不是 exe 所在目录。从程序自己的
+  目录启动（在资源管理器里双击就是这样），或者传绝对路径。`kui_document_load_html_file` 对打不开的文件返回
+  `KUI_ERR_IO`（文档保持不变），程序检查的就是这个返回值。
 - **提示「由于找不到 kui_c.dll，无法继续执行代码」（系统错误框，或退出码 `0xc0000135`）。** DLL 不在 exe 旁边：
   保留 `kui_c_copy_runtime_dlls(...)`，或把 `$KUI/runtime/windows-x64/bin/*` 复制到 exe 旁边。
 - **Debug 构建。** 只带 Release 运行库。`--config Debug` 链接的是同一个 `kui_c.dll`，这没有问题，因为 C ABI 不跨边界

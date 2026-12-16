@@ -102,7 +102,8 @@ KuiStatus kui_document_load_html(KuiDocument* d, const char* html, size_t html_l
 KuiStatus kui_document_load_html_file(KuiDocument* d, const char* path, size_t path_len) {
     if (!d || !path) return KUI_ERR_INVALID_ARG;
     KUI_C_BEGIN
-        doc(d)->loadFile(str(path, path_len));
+        // 核心 Document::loadFile 打不开（不存在 / 是目录 / 无权限）时返回 false 且不改动文档。
+        if (!doc(d)->loadFile(str(path, path_len))) return KUI_ERR_IO;
         return KUI_OK;
     KUI_C_END
 }
