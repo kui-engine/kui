@@ -89,7 +89,7 @@ extern "C" {
  * ------------------------------------------------------------------------- */
 #define KUI_C_API_VERSION_MAJOR 3
 #define KUI_C_API_VERSION_MINOR 62
-#define KUI_C_API_VERSION_PATCH 0
+#define KUI_C_API_VERSION_PATCH 1
 
 /* Return library version (runtime, possibly different from compile-time macros). */
 typedef struct {

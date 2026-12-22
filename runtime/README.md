@@ -8,6 +8,6 @@ KUI runtimes for three platforms, byte-identical to the same-platform SDK packag
 |---|---:|---:|
 | `runtime/windows-x64/` | 17 | 168.4 MiB |
 | `runtime/linux-x64/` | 16 | 230.6 MiB |
-| `runtime/macos-arm64/` | 16 | 83.3 MiB |
+| `runtime/macos-arm64/` | 16 | 84.2 MiB |
 
 Each folder holds the C package's `bin/` (`kui_c`, `kui`, extension and media plugins, pdfium, FFmpeg and its license texts) and `lib/` (the Windows import library `kui_c.lib`; `libkui_c` and `libkui` on Linux / macOS), byte-identical to the same-platform SDK package on the Release and in the same relative layout (the Linux / macOS RPATHs rely on it).

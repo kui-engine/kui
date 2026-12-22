@@ -21,7 +21,7 @@ the [Releases](https://github.com/kui-engine/kui/releases) page. The KUI engine
 itself is not open source; the SDK (binaries, headers, the C++ Wrapper and Go / Rust binding sources, examples, documentation) is
 released under the MIT license and is free for commercial use.
 
-Current version: **KUI 3.62.0** (the C ABI, the C++ Wrapper, Go and Rust share one version line).
+Current version: **KUI 3.62.1** (the C ABI, the C++ Wrapper, Go and Rust share one version line).
 
 Jump to: [Which one](#which-one) · [Getting it](#getting-it) · [Building and running a C example](#building-and-running-a-c-example) · [Releases](https://github.com/kui-engine/kui/releases)
 
@@ -98,8 +98,8 @@ The same desktop application screens (a dashboard and a settings page, both page
 |---|---|---|---|
 | C++ | [kui-cpp](https://github.com/kui-engine/kui-cpp) (recommended) | `kui-cpp-wrapper-sdk` | Headers compile in your project with your compiler; the only binary boundary is the pure C ABI. MSVC, clang-cl, gcc and Apple clang all work; on Windows `/MD`, `/MDd`, `/MT` and `/MTd` are all fine |
 | C | this repository | `kui-c-sdk` | `kui_c.h` plus the runtime; the C ABI only grows within 3.x, so upgrading means swapping the runtime |
-| Go | [kui-go](https://github.com/kui-engine/kui-go) | `kui-go-sdk` | `go get github.com/kui-engine/kui-go/v3@v3.62.0` (the module carries no runtime; the runtime is in the repository's `runtime/` or the SDK package) |
-| Rust | [kui-rust](https://github.com/kui-engine/kui-rust) | `kui-rust-sdk` | git dependency `kui = { git = "https://github.com/kui-engine/kui-rust", tag = "v3.62.0" }`; `kui-sys` uses the repository's `runtime/<platform>` automatically (`KUI_C_SDK` can point elsewhere) |
+| Go | [kui-go](https://github.com/kui-engine/kui-go) | `kui-go-sdk` | `go get github.com/kui-engine/kui-go/v3@v3.62.1` (the module carries no runtime; the runtime is in the repository's `runtime/` or the SDK package) |
+| Rust | [kui-rust](https://github.com/kui-engine/kui-rust) | `kui-rust-sdk` | git dependency `kui = { git = "https://github.com/kui-engine/kui-rust", tag = "v3.62.1" }`; `kui-sys` uses the repository's `runtime/<platform>` automatically (`KUI_C_SDK` can point elsewhere) |
 
 ### Getting it
 
@@ -107,7 +107,7 @@ The same desktop application screens (a dashboard and a settings page, both page
 git clone --depth 1 https://github.com/kui-engine/kui.git
 ```
 
-The repository carries the runtimes for all three platforms (`runtime/`, 482.3 MiB in this version), so you can build and run right after cloning. **Please use `--depth 1`**: every version commits its runtimes, so the full history grows with each release (roughly one `runtime/` per version). To get another version use `git clone --depth 1 --branch v<version> …`, or `git fetch --depth 1 origin tag v<version>` in an existing clone.
+The repository carries the runtimes for all three platforms (`runtime/`, 483.3 MiB in this version), so you can build and run right after cloning. **Please use `--depth 1`**: every version commits its runtimes, so the full history grows with each release (roughly one `runtime/` per version). To get another version use `git clone --depth 1 --branch v<version> …`, or `git fetch --depth 1 origin tag v<version>` in an existing clone.
 
 ### Building and running a C example
 
@@ -139,7 +139,9 @@ Toolchains actually verified for this release:
 |---|---|---|---|---|
 | Windows x64 | Windows 10 | CMake 3.31.6, MSVC 19.43 (Visual Studio 2022); LLVM clang 22.1.6 for Go's cgo | 1.26.7 | 1.98.0 |
 | Linux x64 | Debian 12.15 (Xvfb) | CMake 4.4.0, gcc 12.2.0 | 1.26.7 | 1.98.0 |
-| macOS arm64 | macOS 15.7.2 | CMake 4.0.2, Apple clang 17.0.0 | 1.26.7 | 1.98.0 |
+| macOS arm64 | macOS 27.0.1 | CMake 4.0.2, Apple clang 21.0.0 (Xcode 27.1) | 1.26.7 | 1.98.0 |
+
+The macOS row is the machine the packages were built on, not a requirement: the minimum macOS version of the macOS packages is macOS 15.0.
 
 Drop `--target` to build all 11. The 222 canonical examples live in `c/examples/canonical/`: the pages and assets are copied next
 to the programs only by a **full build** (the asset target depends on all 222 programs; building and running a single target fails
@@ -180,13 +182,13 @@ runtime too, MSVC gets `/utf-8`).
 |---|---:|---:|
 | `runtime/windows-x64/` | 17 | 168.4 MiB |
 | `runtime/linux-x64/` | 16 | 230.6 MiB |
-| `runtime/macos-arm64/` | 16 | 83.3 MiB |
+| `runtime/macos-arm64/` | 16 | 84.2 MiB |
 
 Each folder holds the C package's `bin/` (`kui_c`, `kui`, extension and media plugins, pdfium, FFmpeg and its license texts) and `lib/` (the Windows import library `kui_c.lib`; `libkui_c` and `libkui` on Linux / macOS), byte-identical to the same-platform SDK package on the Release and in the same relative layout (the Linux / macOS RPATHs rely on it).
 
 ### What is on the Release
 
-Each version's [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.62.0) has three kinds of attachments:
+Each version's [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.62.1) has three kinds of attachments:
 
 1. **SDK packages** `kui-<language>-sdk-<version>-<platform>.zip`: the corresponding source repository packed for one platform (`runtime/<platform>/` is `bin/` and `lib/` in the package, `native/` for Go / Rust), without prebuilt example programs; download one if you prefer not to `git clone`.
 2. **Prebuilt examples packages** `kui-<language>-examples-<version>-<platform>.zip`: example programs plus the runtime; extract and run them from `bin/`, no compiler needed.
@@ -194,22 +196,22 @@ Each version's [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.6
 
 | Package | Contents | Windows x64 | Linux x64 | macOS arm64 |
 |---|---|---|---|---|
-| `kui-c-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-sdk-3.62.0-macos-arm64.zip) |
-| `kui-cpp-wrapper-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-sdk-3.62.0-macos-arm64.zip) |
-| `kui-go-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-sdk-3.62.0-macos-arm64.zip) |
-| `kui-rust-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-sdk-3.62.0-macos-arm64.zip) |
-| `kui-c-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-examples-3.62.0-macos-arm64.zip) |
-| `kui-cpp-wrapper-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-examples-3.62.0-macos-arm64.zip) |
-| `kui-go-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-examples-3.62.0-macos-arm64.zip) |
-| `kui-rust-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-examples-3.62.0-macos-arm64.zip) |
+| `kui-c-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-sdk-3.62.1-macos-arm64.zip) |
+| `kui-cpp-wrapper-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-sdk-3.62.1-macos-arm64.zip) |
+| `kui-go-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-sdk-3.62.1-macos-arm64.zip) |
+| `kui-rust-sdk` | SDK (= the source repository for one platform) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-sdk-3.62.1-macos-arm64.zip) |
+| `kui-c-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-examples-3.62.1-macos-arm64.zip) |
+| `kui-cpp-wrapper-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-examples-3.62.1-macos-arm64.zip) |
+| `kui-go-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-examples-3.62.1-macos-arm64.zip) |
+| `kui-rust-examples` | Prebuilt examples (run right after extraction) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-examples-3.62.1-macos-arm64.zip) |
 
 ### Platforms
 
 | Platform | Status | Checks actually run before this release |
 |---|---|---|
 | Windows x64 | Most complete | The 4 SDK packages were extracted and every example rebuilt from the package sources; for the C and C++ Wrapper packages a consumer program was also built outside the package with MSVC and clang-cl (`/MD`, `/MDd`, `/MTd`). Every program in the 4 prebuilt examples packages was started one by one and all passed: C 233, C++ Wrapper 232, Go 233, Rust 233. After export, the four repositories were built from real `git clone`s with the README commands and the programs started (including the parameterless `build.ps1`) |
-| Linux x64 | Same interface as Windows; some platform features differ | The 4 SDK packages rebuild from their own sources; every program in the prebuilt examples packages was started under Xvfb and all passed: C 233, C++ Wrapper 232, Go 233, Rust 233, the tray examples included, none skipped. After export, the four repositories were built from real `git clone`s with the README commands and the programs started under Xvfb (including the parameterless `./build.sh`) |
-| macOS arm64 | Same interface as Windows; some platform features differ | The 4 SDK packages rebuild from their own sources (C 11 + 222 examples, C++ Wrapper 232 examples plus its tests, Go / Rust 11 + 222 examples each); the prebuilt examples packages were checked for their file list, runtimes byte-identical to the SDK packages, dependencies and RPATHs, and the windowless programs were run (6 C, 1 C++ Wrapper). After export, the four repositories were built from real `git clone`s with the README commands (including the parameterless `./build.sh`), the programs found the runtime in the clone, and windowless quickstarts were run there. **No windowed program was started on macOS** (the build Mac is a shared machine) |
+| Linux x64 | Same interface as Windows; some platform features differ | The 4 SDK packages rebuild from their own sources; every program in the prebuilt examples packages was started under Xvfb and all passed: C 233, C++ Wrapper 232, Go 233, Rust 233, the tray examples included, none skipped |
+| macOS arm64 | Same interface as Windows; some platform features differ | The 4 SDK packages rebuild from their own sources (C 11 + 222 examples, C++ Wrapper 232 examples plus its tests, Go / Rust 11 + 222 examples each); the prebuilt examples packages were checked for their file list, runtimes byte-identical to the SDK packages, dependencies and RPATHs, and the windowless programs were run (6 C, 1 C++ Wrapper). **No windowed program was started on macOS** (the build Mac is a shared machine) |
 
 All three platforms ship Release runtimes only, without debug symbols; your Debug builds link the same runtime (the C ABI passes no CRT objects across the boundary). Platform capabilities are not fully symmetric; see `docs/known_issues.md` for known differences.
 
@@ -227,7 +229,7 @@ MIT, see `LICENSE` (copyright Alloy).
 
 KUI itself is MIT. The video plugin `kui_media_video` loads FFmpeg (LGPL-3.0-or-later, an LGPL build without `--enable-gpl` / `--enable-nonfree`) as separate shared libraries; if you do not need video, leave out `kui_media_video` and the FFmpeg libraries (the audio plugin does not use FFmpeg). In the repository's `runtime/<platform>/` and in every package, `LICENSE.FFmpeg.txt` (LGPLv3) and `LICENSE.FFmpeg.GPLv3.txt` sit next to the FFmpeg libraries; all other third-party components are under permissive licenses, see `THIRD_PARTY_NOTICES.md`.
 
-**The corresponding source of the FFmpeg libraries distributed with the binaries** is attached to the [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.62.0); checksums are in `FFMPEG_SOURCE_SHA256SUMS.txt`:
+**The corresponding source of the FFmpeg libraries distributed with the binaries** is attached to the [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.62.1); checksums are in `FFMPEG_SOURCE_SHA256SUMS.txt`:
 
 - Windows x64 / Linux x64 (BtbN build `autobuild-2026-10-31-12-59`, FFmpeg `n9.0.2-39-g7adfbe40dc`): `ffmpeg-7adfbe40dcde598f93a6963d2f7b22cd75202ccc.tar.gz` (source of FFmpeg commit `7adfbe40dcde598f93a6963d2f7b22cd75202ccc`) and `FFmpeg-Builds-autobuild-2026-10-31-12-59.tar.gz` (the build scripts);
 - macOS arm64 (built from the official release tarball): `ffmpeg-9.0.2.tar.xz` and its signature `ffmpeg-9.0.2.tar.xz.asc`.

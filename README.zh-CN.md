@@ -18,7 +18,7 @@ Alloy KUI（简称 KUI）是一个跨平台框架，让你用 HTML 和 CSS 写�
 [Releases](https://github.com/kui-engine/kui/releases) 上。KUI 引擎本身不开源；SDK（二进制、头文件、C++ Wrapper 与 Go / Rust 绑定源码、示例、文档）以 MIT 许可证发布，
 可免费用于商业项目。
 
-当前版本：**KUI 3.62.0**（C ABI、C++ Wrapper、Go、Rust 同一版本线）。
+当前版本：**KUI 3.62.1**（C ABI、C++ Wrapper、Go、Rust 同一版本线）。
 
 直接跳到：[选哪个包](#选哪个) · [获取](#获取) · [编译并运行一个 C 示例](#编译并运行一个-c-示例) · [Releases](https://github.com/kui-engine/kui/releases)
 
@@ -95,8 +95,8 @@ Alloy KUI（简称 KUI）是一个跨平台框架，让你用 HTML 和 CSS 写�
 |---|---|---|---|
 | C++ | [kui-cpp](https://github.com/kui-engine/kui-cpp)（推荐） | `kui-cpp-wrapper-sdk` | 头文件在你的工程里用你的编译器编译，唯一的二进制边界是纯 C ABI；MSVC、clang-cl、gcc、Apple clang 都行，Windows 上 `/MD`、`/MDd`、`/MT`、`/MTd` 随意 |
 | C | 本仓库 | `kui-c-sdk` | `kui_c.h` 加运行库；C ABI 在 3.x 内只追加，升级换运行库即可 |
-| Go | [kui-go](https://github.com/kui-engine/kui-go) | `kui-go-sdk` | `go get github.com/kui-engine/kui-go/v3@v3.62.0`（模块里不带运行库，运行库在仓库的 `runtime/` 或 SDK 包里） |
-| Rust | [kui-rust](https://github.com/kui-engine/kui-rust) | `kui-rust-sdk` | git 依赖 `kui = { git = "https://github.com/kui-engine/kui-rust", tag = "v3.62.0" }`，`kui-sys` 自动用仓库里的 `runtime/<平台>`（`KUI_C_SDK` 可改指别处） |
+| Go | [kui-go](https://github.com/kui-engine/kui-go) | `kui-go-sdk` | `go get github.com/kui-engine/kui-go/v3@v3.62.1`（模块里不带运行库，运行库在仓库的 `runtime/` 或 SDK 包里） |
+| Rust | [kui-rust](https://github.com/kui-engine/kui-rust) | `kui-rust-sdk` | git 依赖 `kui = { git = "https://github.com/kui-engine/kui-rust", tag = "v3.62.1" }`，`kui-sys` 自动用仓库里的 `runtime/<平台>`（`KUI_C_SDK` 可改指别处） |
 
 ### 获取
 
@@ -104,7 +104,7 @@ Alloy KUI（简称 KUI）是一个跨平台框架，让你用 HTML 和 CSS 写�
 git clone --depth 1 https://github.com/kui-engine/kui.git
 ```
 
-仓库自带三个平台的运行库（`runtime/`，本版共 482.3 MiB），克隆完就能编译、运行。**请用 `--depth 1`**：每个版本都把运行库提交进历史，完整历史会随版本增加而变大（每个版本约多一份 runtime/ 的大小）。要换版本时用 `git clone --depth 1 --branch v<版本> …`，或在已有克隆里 `git fetch --depth 1 origin tag v<版本>`。
+仓库自带三个平台的运行库（`runtime/`，本版共 483.3 MiB），克隆完就能编译、运行。**请用 `--depth 1`**：每个版本都把运行库提交进历史，完整历史会随版本增加而变大（每个版本约多一份 runtime/ 的大小）。要换版本时用 `git clone --depth 1 --branch v<版本> …`，或在已有克隆里 `git fetch --depth 1 origin tag v<版本>`。
 
 ### 编译并运行一个 C 示例
 
@@ -136,7 +136,9 @@ cmake --build build/c-examples --target kui_c_example_02_window
 |---|---|---|---|---|
 | Windows x64 | Windows 10 | CMake 3.31.6、MSVC 19.43（Visual Studio 2022）；Go 的 cgo 用 LLVM clang 22.1.6 | 1.26.7 | 1.98.0 |
 | Linux x64 | Debian 12.15（Xvfb） | CMake 4.4.0、gcc 12.2.0 | 1.26.7 | 1.98.0 |
-| macOS arm64 | macOS 15.7.2 | CMake 4.0.2、Apple clang 17.0.0 | 1.26.7 | 1.98.0 |
+| macOS arm64 | macOS 27.0.1 | CMake 4.0.2、Apple clang 21.0.0（Xcode 27.1） | 1.26.7 | 1.98.0 |
+
+macOS 一行写的是构建用的机器，不是运行要求：macOS 包的最低系统版本是 macOS 15.0。
 
 去掉 `--target` 就编全部 11 个。222 个 canonical 示例在 `c/examples/canonical/`：页面与素材只有**整体编译**时才复制到程序旁边
 （复制素材的目标依赖全部 222 个程序；只编单个目标再运行会报 `asset not found`），程序输出在 `build/c-canonical/Release/`
@@ -172,13 +174,13 @@ Windows 把 DLL 放在程序旁边即可。
 |---|---:|---:|
 | `runtime/windows-x64/` | 17 | 168.4 MiB |
 | `runtime/linux-x64/` | 16 | 230.6 MiB |
-| `runtime/macos-arm64/` | 16 | 83.3 MiB |
+| `runtime/macos-arm64/` | 16 | 84.2 MiB |
 
 内容取自 C 包的 `bin/`（`kui_c`、`kui`、扩展与媒体插件、pdfium、FFmpeg 与许可文本）与 `lib/`（Windows 导入库 `kui_c.lib`；Linux / macOS 的 `libkui_c`、`libkui`）。它们与 Release 上同平台 SDK 包里的那份逐字节相同、相对位置不变（Linux / macOS 的 RPATH 依赖这个相对位置）。
 
 ### Release 上有什么
 
-每个版本的 [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.62.0) 上有三类东西：
+每个版本的 [kui Release](https://github.com/kui-engine/kui/releases/tag/v3.62.1) 上有三类东西：
 
 1. **SDK 包** `kui-<语言>-sdk-<版本>-<平台>.zip`：就是对应源码仓库在一个平台上的打包（`runtime/<平台>/` 在包里是 `bin/`、`lib/`，Go / Rust 是 `native/`），不带预编译示例程序；不想 `git clone` 时下载它。
 2. **预编译示例包** `kui-<语言>-examples-<版本>-<平台>.zip`：示例程序加运行库，解压后进 `bin/` 直接运行，不需要编译器。
@@ -186,22 +188,22 @@ Windows 把 DLL 放在程序旁边即可。
 
 | 包 | 内容 | Windows x64 | Linux x64 | macOS arm64 |
 |---|---|---|---|---|
-| `kui-c-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-sdk-3.62.0-macos-arm64.zip) |
-| `kui-cpp-wrapper-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-sdk-3.62.0-macos-arm64.zip) |
-| `kui-go-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-sdk-3.62.0-macos-arm64.zip) |
-| `kui-rust-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-sdk-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-sdk-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-sdk-3.62.0-macos-arm64.zip) |
-| `kui-c-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-c-examples-3.62.0-macos-arm64.zip) |
-| `kui-cpp-wrapper-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-cpp-wrapper-examples-3.62.0-macos-arm64.zip) |
-| `kui-go-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-go-examples-3.62.0-macos-arm64.zip) |
-| `kui-rust-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-examples-3.62.0-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-examples-3.62.0-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.0/kui-rust-examples-3.62.0-macos-arm64.zip) |
+| `kui-c-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-sdk-3.62.1-macos-arm64.zip) |
+| `kui-cpp-wrapper-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-sdk-3.62.1-macos-arm64.zip) |
+| `kui-go-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-sdk-3.62.1-macos-arm64.zip) |
+| `kui-rust-sdk` | SDK（= 源码仓库的单平台打包） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-sdk-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-sdk-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-sdk-3.62.1-macos-arm64.zip) |
+| `kui-c-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-c-examples-3.62.1-macos-arm64.zip) |
+| `kui-cpp-wrapper-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-cpp-wrapper-examples-3.62.1-macos-arm64.zip) |
+| `kui-go-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-go-examples-3.62.1-macos-arm64.zip) |
+| `kui-rust-examples` | 预编译示例（解压即运行） | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-examples-3.62.1-windows-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-examples-3.62.1-linux-x64.zip) | [zip](https://github.com/kui-engine/kui/releases/download/v3.62.1/kui-rust-examples-3.62.1-macos-arm64.zip) |
 
 ### 平台
 
 | 平台 | 状态 | 发布前实际做过的检查 |
 |---|---|---|
 | Windows x64 | 功能最全 | 4 个 SDK 包解压后用包里的源码重新构建全部示例，C 与 C++ Wrapper 两个包另在包外用 MSVC 和 clang-cl 编译使用方程序（`/MD`、`/MDd`、`/MTd`）；4 个预编译示例包的程序逐个启动，全部通过：C 233 个、C++ Wrapper 232 个、Go 233 个、Rust 233 个。导出后另在四个仓库的真实 `git clone` 里按 README 的命令构建并启动（含零参数 `build.ps1`） |
-| Linux x64 | 接口与 Windows 相同，部分平台能力有差异 | 4 个 SDK 包用包里的源码重新构建全部通过；预编译示例包的程序在 Xvfb 下逐个启动，全部通过：C 233 个、C++ Wrapper 232 个、Go 233 个、Rust 233 个，托盘示例也在内，没有跳过任何程序。导出后另在四个仓库的真实 `git clone` 里按 README 的命令构建并在 Xvfb 下启动（含零参数 `./build.sh`） |
-| macOS arm64 | 接口与 Windows 相同，部分平台能力有差异 | 4 个 SDK 包用包里的源码重新构建全部通过（C 11 + 222 个示例、C++ Wrapper 232 个示例与测试、Go / Rust 各 11 + 222 个示例）；预编译示例包核对了文件清单、运行库与 SDK 包逐字节相同、依赖与 RPATH，并运行了不开窗口的程序（C 6 个、C++ Wrapper 1 个）。导出后另在四个仓库的真实 `git clone` 里按 README 的命令构建（含零参数 `./build.sh`），程序找得到 clone 里的运行库，并运行了不开窗口的快速示例。**带窗口的程序没有在 macOS 上启动**（构建用的 Mac 是共用设备） |
+| Linux x64 | 接口与 Windows 相同，部分平台能力有差异 | 4 个 SDK 包用包里的源码重新构建全部通过；预编译示例包的程序在 Xvfb 下逐个启动，全部通过：C 233 个、C++ Wrapper 232 个、Go 233 个、Rust 233 个，托盘示例也在内，没有跳过任何程序 |
+| macOS arm64 | 接口与 Windows 相同，部分平台能力有差异 | 4 个 SDK 包用包里的源码重新构建全部通过（C 11 + 222 个示例、C++ Wrapper 232 个示例与测试、Go / Rust 各 11 + 222 个示例）；预编译示例包核对了文件清单、运行库与 SDK 包逐字节相同、依赖与 RPATH，并运行了不开窗口的程序（C 6 个、C++ Wrapper 1 个）。**带窗口的程序没有在 macOS 上启动**（构建用的 Mac 是共用设备） |
 
 三个平台都只带 Release 运行库、不带调试符号；你的 Debug 构建同样链接它（C ABI 不跨边界传 CRT 对象）。平台能力并非完全对称，已知差异见 `docs/known_issues.md`。
 
@@ -219,7 +221,7 @@ MIT，见 `LICENSE`（版权方 Alloy）。
 
 KUI 本体是 MIT。视频插件 `kui_media_video` 以独立动态库方式加载 FFmpeg（LGPL-3.0-or-later，LGPL 构建，没有 `--enable-gpl` / `--enable-nonfree`）；不需要视频时不部署 `kui_media_video` 与 FFmpeg 库即可，音频插件不用 FFmpeg。仓库的 `runtime/<平台>/` 与每个包里，FFmpeg 库旁都有 `LICENSE.FFmpeg.txt`（LGPLv3）与 `LICENSE.FFmpeg.GPLv3.txt`，其余第三方组件均为宽松许可证，详见 `THIRD_PARTY_NOTICES.md`。
 
-**随二进制分发的 FFmpeg 库的对应源码**作为 [kui 的 Release](https://github.com/kui-engine/kui/releases/tag/v3.62.0) 附件提供，校验值见 `FFMPEG_SOURCE_SHA256SUMS.txt`：
+**随二进制分发的 FFmpeg 库的对应源码**作为 [kui 的 Release](https://github.com/kui-engine/kui/releases/tag/v3.62.1) 附件提供，校验值见 `FFMPEG_SOURCE_SHA256SUMS.txt`：
 
 - Windows x64 / Linux x64（BtbN 构建 `autobuild-2026-10-31-12-59`，FFmpeg `n9.0.2-39-g7adfbe40dc`）：`ffmpeg-7adfbe40dcde598f93a6963d2f7b22cd75202ccc.tar.gz`（FFmpeg 提交 `7adfbe40dcde598f93a6963d2f7b22cd75202ccc` 的源码）与 `FFmpeg-Builds-autobuild-2026-10-31-12-59.tar.gz`（该构建的脚本）；
 - macOS arm64（官方发布包源码构建）：`ffmpeg-9.0.2.tar.xz` 与签名 `ffmpeg-9.0.2.tar.xz.asc`。
